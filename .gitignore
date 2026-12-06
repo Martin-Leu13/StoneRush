@@ -39,3 +39,6 @@ Thumbs.db
 
 # Claude
 .claude/
+
+# StoneRush Spielstand
+StoneRush/save.json

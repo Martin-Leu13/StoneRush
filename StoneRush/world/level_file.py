@@ -1,0 +1,153 @@
+"""
+Level-Dateien für den Level-Editor (levels/level_01.json ... level_10.json).
+Gibt es für ein Level eine Datei, lädt das Spiel sie statt des automatisch erzeugten Levels.
+
+Format (Zeile 0 = oben, Spalte 0 = links, ein Feld = ein 32x32-Block):
+{
+  "rows": ["....", ...],          20 Zeilen à 100 Zeichen: "." leer, "#" Boden, "C" rissiger Block
+  "player": [spalte, zeile],      Startfeld des Spielers
+  "goal": [spalte, zeile],        Feld unten links des Ziels (Ziel ist 2 Felder breit, 3 hoch)
+  "enemies": [[spalte, zeile]]    ein Schleim pro Feld
+}
+"""
+import json
+import os
+from enums import BlockType
+import config
+
+LEVELS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "levels")
+
+EMPTY = "."
+GROUND = "#"
+CRACKED = "C"
+CHAR_TO_BLOCK = {GROUND: BlockType.GROUND, CRACKED: BlockType.CRACKED}
+BLOCK_TO_CHAR = {BlockType.GROUND: GROUND, BlockType.CRACKED: CRACKED}
+
+GOAL_WIDTH_CELLS = 2
+GOAL_HEIGHT_CELLS = 3
+
+
+class LevelLayout:
+    """Ein Level als Raster: Blöcke, Startfeld, Ziel und Schleime"""
+
+    def __init__(self):
+        self.width = config.LEVEL_WIDTH_BLOCKS
+        self.height = config.LEVEL_HEIGHT_BLOCKS
+        self.cells = [[EMPTY] * self.width for _ in range(self.height)]  # cells[zeile][spalte]
+        self.player = (2, self.height - 4)
+        self.goal = (self.width - 4, self.height - 4)
+        self.enemies = set()
+
+    def copy(self):
+        other = LevelLayout()
+        other.cells = [row[:] for row in self.cells]
+        other.player = self.player
+        other.goal = self.goal
+        other.enemies = set(self.enemies)
+        return other
+
+    def in_bounds(self, col, row):
+        return 0 <= col < self.width and 0 <= row < self.height
+
+    def get(self, col, row):
+        return self.cells[row][col] if self.in_bounds(col, row) else EMPTY
+
+    def set(self, col, row, char):
+        if self.in_bounds(col, row):
+            self.cells[row][col] = char
+
+    def clamp_goal(self, col, row):
+        """Ziel-Feld (unten links) so begrenzen, dass das ganze Ziel im Level liegt"""
+        col = max(0, min(self.width - GOAL_WIDTH_CELLS, col))
+        row = max(GOAL_HEIGHT_CELLS - 1, min(self.height - 1, row))
+        return col, row
+
+    def drop_to_floor(self, col, row, width_cells=1):
+        """Feld direkt über dem ersten Block unterhalb von (col, row). Ohne Boden: unverändert."""
+        for r in range(max(0, row), self.height):
+            if any(self.get(c, r) != EMPTY for c in range(col, col + width_cells)):
+                return max(0, r - 1)
+        return row
+
+    # ------------------------------------------------------------ JSON
+
+    def to_dict(self):
+        return {
+            "rows": ["".join(row) for row in self.cells],
+            "player": list(self.player),
+            "goal": list(self.goal),
+            "enemies": [list(cell) for cell in sorted(self.enemies)],
+        }
+
+    @classmethod
+    def from_dict(cls, data):
+        layout = cls()
+        rows = data["rows"]
+        for r in range(min(len(rows), layout.height)):
+            for c, char in enumerate(rows[r][:layout.width]):
+                if char in CHAR_TO_BLOCK:
+                    layout.cells[r][c] = char
+        col, row = (int(v) for v in data["player"])
+        if layout.in_bounds(col, row):
+            layout.player = (col, row)
+        layout.goal = layout.clamp_goal(*(int(v) for v in data["goal"]))
+        for cell in data.get("enemies", []):
+            col, row = int(cell[0]), int(cell[1])
+            if layout.in_bounds(col, row):
+                layout.enemies.add((col, row))
+        return layout
+
+
+def level_path(level_number):
+    return os.path.join(LEVELS_DIR, f"level_{level_number:02d}.json")
+
+
+def load_layout(level_number):
+    """Level aus der Datei laden. None, wenn es keine (gültige) Datei gibt."""
+    path = level_path(level_number)
+    if not os.path.exists(path):
+        return None
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return LevelLayout.from_dict(json.load(f))
+    except (OSError, ValueError, KeyError, TypeError, IndexError) as e:
+        print(f"[WARNUNG] {path} ist fehlerhaft, nehme das erzeugte Level: {e}")
+        return None
+
+
+def save_layout(level_number, layout):
+    os.makedirs(LEVELS_DIR, exist_ok=True)
+    with open(level_path(level_number), "w", encoding="utf-8") as f:
+        json.dump(layout.to_dict(), f, indent=1)
+
+
+def generated_layout(level_number):
+    """Das automatisch erzeugte Level als Raster (Startpunkt für den Editor)"""
+    from world.level import Level  # hier importiert, sonst gibt es einen Import-Kreis
+    data = Level._create_level_data(level_number)
+    layout = LevelLayout()
+    size = config.BLOCK_SIZE
+
+    for x in range(data.get_width()):
+        for y in range(data.get_height()):
+            char = BLOCK_TO_CHAR.get(data.get_block(x, y))
+            if char:
+                layout.set(x, data.get_height() - 1 - y, char)  # LibGDX: y=0 unten
+
+    # Spawn-Punkte sind LibGDX-Pixel (y von unten) -> Felder, dann auf den Boden fallen lassen
+    spawn = data.get_player_spawn()
+    col = int(spawn.x // size)
+    pixel_y = config.WINDOW_HEIGHT - spawn.y - config.PLAYER_SIZE
+    layout.player = (col, layout.drop_to_floor(col, int(pixel_y // size)))
+
+    for spawn in data.get_enemy_spawns():
+        col = int(spawn.x // size)
+        pixel_y = config.WINDOW_HEIGHT - spawn.y - config.ENEMY_SIZE
+        layout.enemies.add((col, layout.drop_to_floor(col, int(pixel_y // size))))
+
+    # Ziel: Unterkante im Spiel liegt bei WINDOW_HEIGHT - goal.y -> auf den Boden stellen
+    goal = data.get_goal_position()
+    bottom_row = int((config.WINDOW_HEIGHT - goal.y - 1) // size)
+    col, row = layout.clamp_goal(int(goal.x // size), bottom_row)
+    layout.goal = layout.clamp_goal(col, layout.drop_to_floor(col, row, GOAL_WIDTH_CELLS))
+    return layout

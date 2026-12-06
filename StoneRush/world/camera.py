@@ -19,16 +19,26 @@ class Camera:
         self.level_width = config.LEVEL_WIDTH_BLOCKS * config.BLOCK_SIZE
         self.level_height = config.LEVEL_HEIGHT_BLOCKS * config.BLOCK_SIZE
 
+    def _target(self):
+        """Target position: player position with offset"""
+        return (self.player.position.x - self.offset_x,
+                self.player.position.y - config.WINDOW_HEIGHT / 2)
+
+    def snap_to_target(self):
+        """Jump straight to the player (no smooth follow), e.g. at level start"""
+        self.position.x, self.position.y = self._target()
+        self._clamp()
+
     def update(self, delta):
         """Update camera position to follow player smoothly"""
-        # Target position: player position with offset
-        target_x = self.player.position.x - self.offset_x
-        target_y = self.player.position.y - config.WINDOW_HEIGHT / 2
+        target_x, target_y = self._target()
 
         # Lerp towards target (smooth follow)
         self.position.x += (target_x - self.position.x) * self.lerp_speed
         self.position.y += (target_y - self.position.y) * self.lerp_speed
+        self._clamp()
 
+    def _clamp(self):
         # Clamp camera to level bounds
         # Don't go past left edge
         if self.position.x < 0:

@@ -4,6 +4,7 @@ Ported from CollisionSystem.java
 """
 import pygame
 from enums import BlockType
+import config
 
 
 class CollisionSystem:
@@ -25,7 +26,10 @@ class CollisionSystem:
         # Player vs Enemies
         self._handle_player_enemy_collisions(player)
 
-        # Enemies vs Blocks (for grounding)
+        # Enemies vs Enemies (nicht alle zu einem Klumpen verschmelzen)
+        self._separate_enemies()
+
+        # Enemies vs Blocks
         for enemy in self.level.get_enemies():
             self._handle_enemy_block_collisions(enemy)
 
@@ -73,89 +77,91 @@ class CollisionSystem:
 
         nearby_blocks = self.level.get_blocks_in_range(search_area)
 
-        # Check if player is grounded with tolerance
-        # Instead of setting to False immediately, check if there's a block below
-        grounded = False
-        ground_tolerance = 3.0  # Pixels of tolerance for ground detection
+        # Ground check: Prüfe ob der Spieler DIREKT auf einem Block steht
+        # Der Spieler muss mindestens zur Hälfte horizontal auf dem Block sein
+        is_on_ground = False
+        player_center_x = player_bounds.centerx
+        player_bottom = player_bounds.bottom
 
-        # First check if player is on or very close to ground
         for block in nearby_blocks:
             b_bounds = block.get_bounds()
-            # Check if player is standing on top of this block (with small tolerance)
-            if (player_bounds.x + player_bounds.width > b_bounds.x and
-                player_bounds.x < b_bounds.x + b_bounds.width and
-                player_bounds.y + player_bounds.height >= b_bounds.y - ground_tolerance and
-                player_bounds.y + player_bounds.height <= b_bounds.y + ground_tolerance):
-                grounded = True
+
+            # 1. Vertikale Prüfung: Spieler muss direkt auf dem Block stehen (max 3 Pixel Abstand)
+            vertical_distance = player_bottom - b_bounds.top
+            if vertical_distance < 0 or vertical_distance > 3:
+                continue  # Nicht nah genug am Block
+
+            # 2. Horizontale Prüfung: Spieler-Mitte muss über dem Block sein
+            if player_center_x >= b_bounds.left and player_center_x <= b_bounds.right:
+                is_on_ground = True
                 break
 
-        # Debug: Track grounded status changes
-        old_grounded = player.is_grounded
-        player.set_grounded(grounded)
-        if old_grounded != grounded:
-            print(f"Grounded changed: {old_grounded} -> {grounded}")
+        player.set_grounded(is_on_ground)
 
-        # Now handle collisions
         for block in nearby_blocks:
             player_bounds = player.get_bounds()  # Refresh bounds after each collision
             if player_bounds.colliderect(block.get_bounds()):
                 self._resolve_player_block_collision(player, block)
 
     def _resolve_player_block_collision(self, player, block):
-        """Resolve collision between player and block using AABB"""
+        """
+        Resolve collision using minimum overlap method.
+        Resolves the axis with the SMALLEST overlap first.
+        """
         p_bounds = player.get_bounds()
         b_bounds = block.get_bounds()
-
-        # Calculate overlap on each side
-        overlap_left = (p_bounds.x + p_bounds.width) - b_bounds.x
-        overlap_right = (b_bounds.x + b_bounds.width) - p_bounds.x
-        overlap_top = (p_bounds.y + p_bounds.height) - b_bounds.y
-        overlap_bottom = (b_bounds.y + b_bounds.height) - p_bounds.y
-
-        # Find minimum overlap
-        min_overlap = min(overlap_left, overlap_right, overlap_top, overlap_bottom)
-
         pos = player.get_position()
         vel = player.get_velocity()
 
-        if min_overlap == overlap_top and vel.y >= 0:  # Changed > to >= for better ground detection
-            # Collision from top (player landing on block from above)
-            # In Pygame: positive y velocity = falling down
-            pos.y = b_bounds.y - p_bounds.height
-            vel.y = 0  # Stop all downward movement
-            player.set_grounded(True)
-            player.update_bounds()  # Update immediately
-        elif min_overlap == overlap_bottom and vel.y < 0:
-            # Collision from bottom (player hitting head while jumping)
-            # In Pygame: negative y velocity = going up
-            pos.y = b_bounds.y + b_bounds.height
+        # Calculate overlap on each side
+        overlap_left = p_bounds.right - b_bounds.left
+        overlap_right = b_bounds.right - p_bounds.left
+        overlap_top = p_bounds.bottom - b_bounds.top
+        overlap_bottom = b_bounds.bottom - p_bounds.top
+
+        # Find the minimum overlap - this tells us which direction to push
+        min_overlap = min(overlap_left, overlap_right, overlap_top, overlap_bottom)
+
+        # Resolve based on minimum overlap
+        if min_overlap == overlap_top:
+            # Push player UP (landing on block)
+            pos.y = b_bounds.top - p_bounds.height
             vel.y = 0
-            player.update_bounds()  # Update immediately
-        elif min_overlap == overlap_left and vel.x > 0:
-            # Collision from left
-            pos.x = b_bounds.x - p_bounds.width
-            vel.x = 0
-            player.update_bounds()  # Update immediately
+            player.set_grounded(True)
+            player.update_bounds()
 
-            # If ramming, destroy cracked blocks or stop dash
+            if player.is_ramming() and block.get_type() == BlockType.CRACKED:
+                block.destroy()
+
+        elif min_overlap == overlap_bottom:
+            # Push player DOWN (hitting ceiling)
+            pos.y = b_bounds.bottom
+            vel.y = 0
+            player.update_bounds()
+
+        elif min_overlap == overlap_left:
+            # Push player LEFT (hitting wall from left side)
+            pos.x = b_bounds.left - p_bounds.width
+            vel.x = 0
+            player.update_bounds()
+
             if player.is_ramming():
                 if block.get_type() == BlockType.CRACKED:
                     block.destroy()
-                # Stop dash immediately when hitting any block while dashing
-                player.stop_ram()
+                else:
+                    player.stop_ram()
 
-        elif min_overlap == overlap_right and vel.x < 0:
-            # Collision from right
-            pos.x = b_bounds.x + b_bounds.width
+        elif min_overlap == overlap_right:
+            # Push player RIGHT (hitting wall from right side)
+            pos.x = b_bounds.right
             vel.x = 0
-            player.update_bounds()  # Update immediately
+            player.update_bounds()
 
-            # If ramming, destroy cracked blocks or stop dash
             if player.is_ramming():
                 if block.get_type() == BlockType.CRACKED:
                     block.destroy()
-                # Stop dash immediately when hitting any block while dashing
-                player.stop_ram()
+                else:
+                    player.stop_ram()
 
     def _handle_player_enemy_collisions(self, player):
         """Handle collisions between player and enemies"""
@@ -167,8 +173,9 @@ class CollisionSystem:
 
             if player_bounds.colliderect(enemy.get_bounds()):
                 if player.is_ramming():
-                    # Destroy enemy
+                    # Destroy enemy and trigger impact freeze
                     enemy.die()
+                    player.trigger_impact_freeze()
                 else:
                     # Player takes damage
                     player.take_damage()
@@ -176,74 +183,107 @@ class CollisionSystem:
         # Clean up dead enemies
         self.level.remove_dead_enemies()
 
+    ENEMY_SEPARATION_STEP = 1.5  # px pro Frame, mit denen sich überlappende Gegner wegschieben
+    EPSILON = 0.01
+
+    def _separate_enemies(self):
+        """Überlappende Gegner sanft auseinanderschieben"""
+        enemies = [e for e in self.level.get_enemies() if not e.is_dead]
+        for i, a in enumerate(enemies):
+            for b in enemies[i + 1:]:
+                overlap_x = (min(a.position.x + a.width, b.position.x + b.width)
+                             - max(a.position.x, b.position.x))
+                overlap_y = (min(a.position.y + a.height, b.position.y + b.height)
+                             - max(a.position.y, b.position.y))
+                if overlap_x <= 0 or overlap_y <= 0:
+                    continue
+                push = min(overlap_x / 2, self.ENEMY_SEPARATION_STEP)
+                direction = -1 if a.position.x <= b.position.x else 1
+                self._push_enemy(a, direction * push)
+                self._push_enemy(b, -direction * push)
+
+    def _push_enemy(self, enemy, amount):
+        """Gegner seitlich schieben - aber nie über eine Kante in den Abgrund"""
+        new_center = enemy.position.x + amount + enemy.width / 2
+        feet_row = int((enemy.position.y + enemy.height + 2) // config.BLOCK_SIZE)
+        if not self.level.column_has_floor(int(new_center // config.BLOCK_SIZE), feet_row):
+            return
+        enemy.position.x += amount
+
     def _handle_enemy_block_collisions(self, enemy):
-        """Handle collisions between enemy and blocks (for grounding)"""
-        enemy_bounds = enemy.get_bounds()
+        """Gegner aus Blöcken herausschieben. Die Seite wird über die Position im
+        letzten Frame bestimmt - so bleibt der Schleim nicht an Blockkanten im Boden hängen."""
+        if enemy.is_dead:
+            return
 
-        search_area = pygame.Rect(
-            enemy_bounds.x - 16,
-            enemy_bounds.y - 16,
-            enemy_bounds.width + 32,
-            enemy_bounds.height + 32
-        )
-
-        nearby_blocks = self.level.get_blocks_in_range(search_area)
-
-        # Check for platform edge (prevent falling)
-        vel = enemy.get_velocity()
-        if abs(vel.x) > 0:  # Only check if enemy is moving
-            # Calculate position slightly ahead of enemy in movement direction
-            check_distance = enemy_bounds.width  # Check one body width ahead
-            check_x = enemy_bounds.x + check_distance if vel.x > 0 else enemy_bounds.x - check_distance
-            check_y = enemy_bounds.y + enemy_bounds.height + 5  # Check just below feet
-
-            # Check if there's ground ahead
-            has_ground_ahead = False
-            for block in nearby_blocks:
-                b_bounds = block.get_bounds()
-                # Check if there's a block below the position ahead
-                if (check_x >= b_bounds.x and check_x <= b_bounds.x + b_bounds.width and
-                    check_y >= b_bounds.y and check_y <= b_bounds.y + b_bounds.height):
-                    has_ground_ahead = True
-                    break
-
-            # If no ground ahead, turn around
-            if not has_ground_ahead:
-                vel.x = -vel.x
-
-        for block in nearby_blocks:
-            if enemy_bounds.colliderect(block.get_bounds()):
-                self._resolve_enemy_block_collision(enemy, block)
-
-    def _resolve_enemy_block_collision(self, enemy, block):
-        """Resolve collision between enemy and block (simple ground collision)"""
-        e_bounds = enemy.get_bounds()
-        b_bounds = block.get_bounds()
-
-        # Calculate overlap on each side
-        overlap_left = (e_bounds.x + e_bounds.width) - b_bounds.x
-        overlap_right = (b_bounds.x + b_bounds.width) - e_bounds.x
-        overlap_top = (e_bounds.y + e_bounds.height) - b_bounds.y
-        overlap_bottom = (b_bounds.y + b_bounds.height) - e_bounds.y
-
-        # Find minimum overlap
-        min_overlap = min(overlap_left, overlap_right, overlap_top, overlap_bottom)
-
-        vel = enemy.get_velocity()
         pos = enemy.get_position()
+        vel = enemy.get_velocity()
+        prev = enemy.prev_position
+        width, height = enemy.width, enemy.height
+        eps = self.EPSILON
 
-        # Ground collision - enemy landing on top of block
-        if min_overlap == overlap_top and vel.y > 0:
-            # In Pygame: positive y velocity = falling down
-            pos.y = b_bounds.y - e_bounds.height
-            vel.y = 0
-            enemy.update_bounds()
-        # Side collisions - reverse direction for patrolling
-        elif min_overlap == overlap_left and vel.x > 0:
-            pos.x = b_bounds.x - e_bounds.width
-            vel.x = -vel.x  # Reverse direction
-            enemy.update_bounds()
-        elif min_overlap == overlap_right and vel.x < 0:
-            pos.x = b_bounds.x + b_bounds.width
-            vel.x = -vel.x  # Reverse direction
-            enemy.update_bounds()
+        # Unsichtbare Wände links und rechts
+        if pos.x < 0:
+            pos.x = 0
+            vel.x = 0
+        elif pos.x + width > self.level.pixel_width:
+            pos.x = self.level.pixel_width - width
+            vel.x = 0
+
+        search_area = pygame.Rect(int(pos.x) - 2, int(pos.y) - 2, int(width) + 4, int(height) + 4)
+        for block in self.level.get_blocks_in_range(search_area):
+            b = block.get_bounds()
+            if not (pos.x < b.right and pos.x + width > b.left and
+                    pos.y < b.bottom and pos.y + height > b.top):
+                continue  # schon durch einen anderen Block herausgeschoben
+
+            if prev.y + height <= b.top + eps:
+                # Kam von oben -> landen
+                pos.y = b.top - height
+                if vel.y > 0:
+                    vel.y = 0
+            elif prev.y >= b.bottom - eps:
+                # Kam von unten -> Kopf gestoßen
+                pos.y = b.bottom
+                if vel.y < 0:
+                    vel.y = 0
+            elif prev.x + width <= b.left + eps:
+                # Kam von links -> Wand
+                pos.x = b.left - width
+                if vel.x > 0:
+                    vel.x = 0
+            elif prev.x >= b.right - eps:
+                # Kam von rechts -> Wand
+                pos.x = b.right
+                if vel.x < 0:
+                    vel.x = 0
+            else:
+                # Steckte schon vorher drin (z.B. vom Nachbarn reingeschoben) -> kürzester Weg raus
+                push_left = pos.x + width - b.left
+                push_right = b.right - pos.x
+                push_up = pos.y + height - b.top
+                smallest = min(push_left, push_right, push_up)
+                if smallest == push_up:
+                    pos.y = b.top - height
+                    if vel.y > 0:
+                        vel.y = 0
+                elif smallest == push_left:
+                    pos.x = b.left - width
+                else:
+                    pos.x = b.right
+
+        enemy.update_bounds()
+        enemy.set_grounded(self._is_enemy_on_ground(enemy))
+
+    def _is_enemy_on_ground(self, enemy):
+        """Steht der Gegner auf einem Block (0-2 px Toleranz)?"""
+        if enemy.velocity.y < 0:
+            return False
+        pos = enemy.position
+        feet = pos.y + enemy.height
+        probe = pygame.Rect(int(pos.x), int(feet) - 1, int(enemy.width) + 1, 4)
+        for block in self.level.get_blocks_in_range(probe):
+            b = block.get_bounds()
+            if pos.x < b.right and pos.x + enemy.width > b.left and -0.5 <= b.top - feet <= 2:
+                return True
+        return False

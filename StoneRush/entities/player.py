@@ -72,6 +72,23 @@ class Player(GameObject):
         self.dash_drain_rate = 50.0  # Drains 50 energy per second while dashing
         self.dash_regen_rate = 33.33  # Regenerates 100 energy in 3 seconds (100/3)
 
+        # Impact freeze system (for dash impact feel)
+        self.impact_freeze_timer = 0.0
+        self.impact_freeze_duration = 0.15  # 0.15-0.2 seconds pause on impact
+        self.is_impact_frozen = False
+        self.was_ramming_before_freeze = False  # Track if we should continue dash
+
+        # Dash direction lock - die Richtung wird beim Dash-Start gespeichert
+        self.locked_dash_direction = None  # Direction beim Dash-Start
+
+        # Grounded stabilization system (verhindert Flackern)
+        self.coyote_time = 0.0  # Zeit seit letztem Bodenkontakt
+        self.coyote_time_max = 0.08  # 80ms Coyote Time (ca. 5 Frames bei 60 FPS)
+        self.last_grounded_state = False  # Letzter stabiler Grounded-Status
+        self.state_change_timer = 0.0  # Timer für State-Wechsel-Verzögerung
+        self.state_change_delay = 0.03  # 30ms Verzögerung (ca. 2 Frames)
+        self.pending_state = None  # Anstehender State-Wechsel
+
         # Load sprites
         self.sprite_manager = SpriteManager()
         self.sprite_idle = self.sprite_manager.get_sprite("player_idle")
@@ -110,6 +127,17 @@ class Player(GameObject):
 
     def update(self, delta):
         """Update player state and timers"""
+        # Update impact freeze timer
+        if self.is_impact_frozen:
+            self.impact_freeze_timer -= delta
+            if self.impact_freeze_timer <= 0:
+                self.is_impact_frozen = False
+                self.impact_freeze_timer = 0
+                # Note: Dash continuation is handled by InputSystem checking shift key
+            # During freeze, skip most updates
+            self.animation_controller.update(delta, self.state)
+            return
+
         # Update ram timer
         if self.ram_timer > 0:
             self.ram_timer -= delta
@@ -146,6 +174,18 @@ class Player(GameObject):
                 spawn_y = self.position.y + self.height / 2
                 self.particle_system.spawn_ram_particles(spawn_x, spawn_y, self.facing_direction.get_value())
 
+        # Update grounded stabilization timers
+        if self.is_grounded:
+            self.coyote_time = self.coyote_time_max  # Reset Coyote Time
+        else:
+            # Countdown Coyote Time wenn nicht am Boden
+            if self.coyote_time > 0:
+                self.coyote_time -= delta
+
+        # Update state change delay timer
+        if self.state_change_timer > 0:
+            self.state_change_timer -= delta
+
         # Update state based on velocity and grounded status FIRST
         self._update_state()
 
@@ -155,23 +195,53 @@ class Player(GameObject):
         super().update(delta)
 
     def _update_state(self):
-        """Update player state based on current conditions"""
-        old_state = self.state
-
+        """Update player state based on current conditions with stabilization"""
         if self.state == PlayerState.RAMMING:
+            self.pending_state = None
+            self.state_change_timer = 0
             return  # Ramming overrides other states
 
-        if not self.is_grounded:
-            # In Pygame: negative y velocity = going up (jumping), positive = going down (falling)
-            self.state = PlayerState.JUMPING if self.velocity.y < 0 else PlayerState.FALLING
-        elif abs(self.velocity.x) > 10:
-            self.state = PlayerState.WALKING
-        else:
-            self.state = PlayerState.IDLE
+        # Bestimme den gewünschten neuen State
+        # Verwende stabilisierten Grounded-Status (mit Coyote Time)
+        effective_grounded = self._is_effectively_grounded()
 
-        # Debug: Print when state changes
-        if old_state != self.state:
-            print(f"State changed: {old_state.name} -> {self.state.name}")
+        if not effective_grounded:
+            # In Pygame: negative y velocity = going up (jumping), positive = going down (falling)
+            desired_state = PlayerState.JUMPING if self.velocity.y < 0 else PlayerState.FALLING
+        elif abs(self.velocity.x) > 10:
+            desired_state = PlayerState.WALKING
+        else:
+            desired_state = PlayerState.IDLE
+
+        # State Change Delay: Nur wechseln wenn Bedingung stabil ist
+        if desired_state != self.state:
+            if self.pending_state == desired_state:
+                # Gleicher pending state - Timer weiterlaufen lassen
+                # Timer wird in update() aktualisiert
+                if self.state_change_timer <= 0:
+                    # Verzögerung abgelaufen - State wechseln
+                    old_state = self.state
+                    self.state = desired_state
+                    self.pending_state = None
+                    print(f"State changed: {old_state.name} -> {self.state.name}")
+            else:
+                # Neuer pending state - Timer starten
+                self.pending_state = desired_state
+                self.state_change_timer = self.state_change_delay
+        else:
+            # State ist stabil - pending zurücksetzen
+            self.pending_state = None
+            self.state_change_timer = 0
+
+    def _is_effectively_grounded(self):
+        """Prüft ob Spieler effektiv am Boden ist (mit Coyote Time)"""
+        # Direkt am Boden
+        if self.is_grounded:
+            return True
+        # Coyote Time: Kurz nach Verlassen des Bodens noch als grounded behandeln
+        if self.coyote_time > 0:
+            return True
+        return False
 
     def move_left(self):
         """Move player left"""
@@ -191,25 +261,39 @@ class Player(GameObject):
             self.velocity.x = 0
 
     def jump(self):
-        """Make player jump"""
-        if self.is_grounded and self.state != PlayerState.RAMMING:
+        """Make player jump (mit Coyote Time Support)"""
+        # Sprung erlaubt wenn am Boden ODER innerhalb Coyote Time
+        can_jump = self._is_effectively_grounded() and self.state != PlayerState.RAMMING
+        if can_jump:
             self.velocity.y = config.PLAYER_JUMP_VELOCITY
             self.is_grounded = False
+            self.coyote_time = 0  # Coyote Time sofort verbrauchen nach Sprung
 
     def start_ram(self):
         """Start ramming attack"""
+        # Debug: Zeige warum Dash nicht startet
+        if self.state == PlayerState.RAMMING:
+            pass  # Bereits am Dashen - normal
+        elif self.dash_energy <= 0:
+            print(f"[DASH BLOCKED] Keine Energie: {self.dash_energy:.1f}")
+        elif self.ram_blocked:
+            print(f"[DASH BLOCKED] ram_blocked=True (Shift loslassen zum Reset)")
+
         if self.state != PlayerState.RAMMING and self.dash_energy > 0 and not self.ram_blocked:
             self.state = PlayerState.RAMMING
             self.ram_timer = config.PLAYER_RAM_DURATION
-            self.velocity.x = self.facing_direction.get_value() * config.PLAYER_RAM_SPEED
+            # Dash-Richtung beim Start einmalig speichern
+            self.locked_dash_direction = self.facing_direction
+            self.velocity.x = self.locked_dash_direction.get_value() * config.PLAYER_RAM_SPEED
+            print(f"[DASH START] Energy: {self.dash_energy:.1f}, Direction: {self.locked_dash_direction.name}")
 
     def keep_ramming(self):
         """Keep ramming while shift is held - reset timer to keep going"""
-        if self.state == PlayerState.RAMMING:
+        if self.state == PlayerState.RAMMING and self.locked_dash_direction is not None:
             # Reset timer to keep ramming
             self.ram_timer = config.PLAYER_RAM_DURATION
-            # Maintain ram speed
-            self.velocity.x = self.facing_direction.get_value() * config.PLAYER_RAM_SPEED
+            # Gesperrte Dash-Richtung beibehalten (ignoriert alle Pfeiltasten)
+            self.velocity.x = self.locked_dash_direction.get_value() * config.PLAYER_RAM_SPEED
 
     def stop_ram_if_active(self):
         """Stop ramming if currently ramming (called when shift is released)"""
@@ -218,16 +302,61 @@ class Player(GameObject):
         # Clear the ram block when shift is released
         self.ram_blocked = False
 
+    def clear_ram_block(self):
+        """Clear the ram block flag (called when shift is released, even after collision)"""
+        self.ram_blocked = False
+
     def _stop_ramming(self):
         """Stop ramming"""
         self.state = PlayerState.IDLE
         self.velocity.x = 0
+        self.locked_dash_direction = None  # Dash-Richtung freigeben
 
     def stop_ram(self):
         """Public method to stop ramming (called from collision system)"""
         self._stop_ramming()
         # Block ram from restarting until shift is released
         self.ram_blocked = True
+
+    def trigger_impact_freeze(self):
+        """Trigger impact freeze when hitting something while dashing"""
+        if self.state == PlayerState.RAMMING or self.was_ramming_before_freeze:
+            # Dash-Richtung vor dem Freeze speichern (falls noch nicht gesetzt)
+            saved_direction = self.locked_dash_direction
+            self.was_ramming_before_freeze = True
+            self.is_impact_frozen = True
+            self.impact_freeze_timer = self.impact_freeze_duration
+            self.velocity.x = 0  # Stop movement during freeze
+            self._stop_ramming()  # Stop ramming state
+            # Dash-Richtung wiederherstellen für continue_dash
+            self.locked_dash_direction = saved_direction
+            self.ram_blocked = False  # Allow dash to continue after freeze
+
+    def can_continue_dash_after_freeze(self):
+        """Check if dash can continue after impact freeze ends"""
+        return (not self.is_impact_frozen and
+                self.was_ramming_before_freeze and
+                self.dash_energy > 0)
+
+    def continue_dash(self):
+        """Continue dash after impact freeze (called when shift is still held)"""
+        if self.can_continue_dash_after_freeze():
+            self.was_ramming_before_freeze = False
+            self.state = PlayerState.RAMMING
+            self.ram_timer = config.PLAYER_RAM_DURATION
+            # Gesperrte Richtung beibehalten, falls vorhanden (sonst facing_direction)
+            if self.locked_dash_direction is None:
+                self.locked_dash_direction = self.facing_direction
+            self.velocity.x = self.locked_dash_direction.get_value() * config.PLAYER_RAM_SPEED
+
+    def cancel_dash_continuation(self):
+        """Cancel dash continuation (called when shift is released during freeze)"""
+        self.was_ramming_before_freeze = False
+        self.locked_dash_direction = None  # Dash-Richtung freigeben
+
+    def is_frozen(self):
+        """Check if player is in impact freeze state"""
+        return self.is_impact_frozen
 
     def take_damage(self):
         """Take damage (lose a life)"""

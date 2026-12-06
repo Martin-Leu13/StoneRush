@@ -8,12 +8,21 @@ from abc import ABC, abstractmethod
 class BaseScreen(ABC):
     """Abstract base class for game screens"""
 
-    def __init__(self):
-        pass
+    def __init__(self, game):
+        # game: StoneRushGame (main.py) - für Bildschirmwechsel und Spielfortschritt
+        self.game = game
 
     @abstractmethod
     def show(self):
         """Called when this screen becomes active"""
+        pass
+
+    def handle_event(self, event):
+        """Handle a single pygame event (keyboard, mouse)
+
+        Args:
+            event: pygame event
+        """
         pass
 
     @abstractmethod

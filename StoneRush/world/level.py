@@ -8,25 +8,68 @@ from entities.enemy import Enemy
 from entities.player import Player
 from enums import BlockType
 from world.level_data import LevelData
+from world import level_file
 import config
 
 
 class Level:
     """Manages level layout, entities, and rendering"""
 
-    def __init__(self, level_number=1):
+    def __init__(self, level_number=1, layout=None):
+        """layout: LevelLayout aus dem Editor. Ohne Angabe wird levels/level_XX.json geladen,
+        und gibt es die Datei nicht, wird das Level wie bisher automatisch erzeugt."""
         self.blocks = []
+        self.block_grid = {}  # (Spalte, Zeile) -> Block, für schnelle Abfragen
+        self.pixel_width = config.LEVEL_WIDTH_BLOCKS * config.BLOCK_SIZE
+        self.pixel_height = config.LEVEL_HEIGHT_BLOCKS * config.BLOCK_SIZE
         self.enemies = []
         self.player = None
         self.goal_bounds = None
         self.level_data = None
         self.level_number = level_number
 
-        # Create and build level based on level number
-        self.level_data = self._create_level_data(level_number)
-        self._build_level()
+        if layout is None:
+            layout = level_file.load_layout(level_number)
 
-    def _create_level_data(self, level_number):
+        if layout is not None:
+            # Selbst gebautes Level (Level-Editor)
+            self._build_from_layout(layout)
+        else:
+            # Create and build level based on level number
+            self.level_data = self._create_level_data(level_number)
+            self._build_level()
+
+    def _build_from_layout(self, layout):
+        """Build level from a LevelLayout (grid cells, row 0 = top)"""
+        size = config.BLOCK_SIZE
+        for row in range(layout.height):
+            for col in range(layout.width):
+                block_type = level_file.CHAR_TO_BLOCK.get(layout.get(col, row))
+                if block_type is not None:
+                    block = Block(col * size, row * size, block_type)
+                    self.blocks.append(block)
+                    self.block_grid[(col, row)] = block
+
+        player_col, player_row = layout.player
+        self.player = Player(player_col * size, player_row * size)
+
+        # Schleime stehen unten mittig in ihrem Feld
+        for col, row in sorted(layout.enemies):
+            enemy = Enemy(col * size, row * size, self)
+            enemy.position.update(col * size + (size - enemy.width) / 2, (row + 1) * size - enemy.height)
+            enemy.prev_position.update(enemy.position)
+            enemy.update_bounds()
+            self.enemies.append(enemy)
+
+        # Ziel: Feld unten links, 2 Felder breit und 3 hoch
+        goal_col, goal_row = layout.goal
+        goal_width = level_file.GOAL_WIDTH_CELLS * size
+        goal_height = level_file.GOAL_HEIGHT_CELLS * size
+        self.goal_bounds = pygame.Rect(goal_col * size, (goal_row + 1) * size - goal_height,
+                                       goal_width, goal_height)
+
+    @staticmethod
+    def _create_level_data(level_number):
         """Create level data based on level number (1-10)"""
         data = LevelData(config.LEVEL_WIDTH_BLOCKS, config.LEVEL_HEIGHT_BLOCKS)
 
@@ -143,10 +186,10 @@ class Level:
                 block_type = self.level_data.get_block(x, y)
                 if block_type != BlockType.EMPTY:
                     # Flip y-coordinate: LibGDX has y=0 at bottom, Pygame has y=0 at top
-                    pixel_y = (config.LEVEL_HEIGHT_BLOCKS - 1 - y) * config.BLOCK_SIZE
-                    self.blocks.append(
-                        Block(x * config.BLOCK_SIZE, pixel_y, block_type)
-                    )
+                    row = config.LEVEL_HEIGHT_BLOCKS - 1 - y
+                    block = Block(x * config.BLOCK_SIZE, row * config.BLOCK_SIZE, block_type)
+                    self.blocks.append(block)
+                    self.block_grid[(x, row)] = block
 
         # Create player (flip y-coordinate from LibGDX to Pygame)
         player_spawn = self.level_data.get_player_spawn()
@@ -156,7 +199,7 @@ class Level:
         # Create enemies (flip y-coordinate from LibGDX to Pygame)
         for spawn in self.level_data.get_enemy_spawns():
             enemy_y = config.WINDOW_HEIGHT - spawn.y - config.ENEMY_SIZE
-            self.enemies.append(Enemy(spawn.x, enemy_y))
+            self.enemies.append(Enemy(spawn.x, enemy_y, self))
 
         # Create goal (flip y-coordinate from LibGDX to Pygame)
         goal_pos = self.level_data.get_goal_position()
@@ -189,11 +232,33 @@ class Level:
         Returns:
             List of blocks that are solid and overlap with the area
         """
+        # Only look at the grid cells the area touches (same order as the
+        # old full scan: columns left to right, each column bottom to top)
+        size = config.BLOCK_SIZE
+        first_col = max(0, int(area.left // size))
+        last_col = min(config.LEVEL_WIDTH_BLOCKS - 1, int((area.right - 1) // size))
+        first_row = max(0, int(area.top // size))
+        last_row = min(config.LEVEL_HEIGHT_BLOCKS - 1, int((area.bottom - 1) // size))
+
         result = []
-        for block in self.blocks:
-            if block.is_solid() and area.colliderect(block.get_bounds()):
-                result.append(block)
+        for col in range(first_col, last_col + 1):
+            for row in range(last_row, first_row - 1, -1):
+                block = self.block_grid.get((col, row))
+                if block is not None and block.is_solid():
+                    result.append(block)
         return result
+
+    def is_solid_at(self, col, row):
+        """True if there is a solid block in this grid cell"""
+        block = self.block_grid.get((col, row))
+        return block is not None and block.is_solid()
+
+    def column_has_floor(self, col, from_row):
+        """True if the column has a solid block at from_row or anywhere below it"""
+        if not 0 <= col < config.LEVEL_WIDTH_BLOCKS:
+            return False
+        return any(self.is_solid_at(col, row)
+                   for row in range(max(0, from_row), config.LEVEL_HEIGHT_BLOCKS))
 
     def remove_dead_enemies(self):
         """Remove dead enemies from the list"""

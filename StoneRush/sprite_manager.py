@@ -44,6 +44,11 @@ class SpriteManager:
         self._sprites["block_cracked"] = pygame.image.load(block_cracked_path).convert_alpha()
         print(f"[OK] block_cracked.png geladen: {self._sprites['block_cracked'].get_size()}")
 
+        # Load enemy sprite (Schleim) - optional: fehlt die Datei, zeichnet der Gegner ein Rechteck
+        enemy_path = os.path.join(assets_path, "enemy.png")
+        if os.path.exists(enemy_path):
+            self._sprites["enemy"] = pygame.image.load(enemy_path).convert_alpha()
+
         # Load background
         self._sprites["background"] = pygame.image.load(
             os.path.join(assets_path, "background.png")

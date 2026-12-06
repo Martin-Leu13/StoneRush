@@ -14,8 +14,37 @@ class InputSystem:
     def update(self, delta):
         """Process keyboard input"""
         keys = pygame.key.get_pressed()
+        shift_held = keys[pygame.K_LSHIFT] or keys[pygame.K_RSHIFT]
 
-        # Horizontal movement
+        # Handle impact freeze state
+        if self.player.is_frozen():
+            # During freeze, track if shift is released to cancel continuation
+            if not shift_held:
+                self.player.cancel_dash_continuation()
+            return  # No other input during freeze
+
+        # Check if dash should continue after impact freeze
+        if self.player.can_continue_dash_after_freeze():
+            if shift_held:
+                self.player.continue_dash()
+            else:
+                self.player.cancel_dash_continuation()
+
+        # WÄHREND DASH AKTIV: Alle Pfeiltasten-Eingaben ignorieren
+        if self.player.is_ramming():
+            # Nur den Dash aufrechterhalten, keine anderen Eingaben verarbeiten
+            if shift_held:
+                self.player.keep_ramming()
+            else:
+                self.player.stop_ram_if_active()
+            return  # Keine weiteren Eingaben während des Dashes
+
+        # WICHTIG: ram_blocked zurücksetzen wenn Shift losgelassen wird
+        # (auch wenn nicht mehr im RAMMING state - z.B. nach Wand-Kollision)
+        if not shift_held:
+            self.player.clear_ram_block()
+
+        # Horizontal movement (only when not ramming)
         if keys[pygame.K_LEFT]:
             self.player.move_left()
         elif keys[pygame.K_RIGHT]:
@@ -27,11 +56,6 @@ class InputSystem:
         if keys[pygame.K_SPACE] or keys[pygame.K_UP]:
             self.player.jump()
 
-        # Ram (Shift) - continuous while held
-        if keys[pygame.K_LSHIFT] or keys[pygame.K_RSHIFT]:
+        # Ram (Shift) - start dash
+        if shift_held:
             self.player.start_ram()
-            # Keep ramming while shift is held
-            self.player.keep_ramming()
-        else:
-            # Stop ramming when shift is released
-            self.player.stop_ram_if_active()

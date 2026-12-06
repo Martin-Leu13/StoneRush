@@ -6,18 +6,33 @@ import random
 import math
 
 
+# Cache: one circle surface per (color, radius) instead of a new surface per particle per frame
+_surface_cache = {}
+
+
+def _get_particle_surface(color, radius):
+    key = (color, radius)
+    surface = _surface_cache.get(key)
+    if surface is None:
+        surface = pygame.Surface((radius * 2 + 1, radius * 2 + 1), pygame.SRCALPHA)
+        pygame.draw.circle(surface, (*color, 255), (radius, radius), radius)
+        _surface_cache[key] = surface
+    return surface
+
+
 class Particle:
     """Single particle with position, velocity, and lifetime"""
 
-    def __init__(self, x, y, color):
+    def __init__(self, x, y, color, vx=None, vy=None, lifetime=0.5, size=None, gravity=400.0):
         self.x = x
         self.y = y
-        self.vx = random.uniform(-150, 150)  # Random horizontal velocity
-        self.vy = random.uniform(-200, -50)  # Random upward velocity
+        self.vx = random.uniform(-150, 150) if vx is None else vx  # Random horizontal velocity
+        self.vy = random.uniform(-200, -50) if vy is None else vy  # Random upward velocity
         self.color = color
-        self.lifetime = 0.5  # 0.5 seconds
-        self.max_lifetime = 0.5
-        self.size = random.uniform(2, 4)  # Random size between 2-4 pixels
+        self.lifetime = lifetime
+        self.max_lifetime = lifetime
+        self.size = random.uniform(2, 4) if size is None else size  # Random size between 2-4 pixels
+        self.gravity = gravity
 
     def update(self, delta):
         """Update particle position and lifetime"""
@@ -26,7 +41,7 @@ class Particle:
         self.y += self.vy * delta
 
         # Apply gravity
-        self.vy += 400 * delta  # Gravity effect
+        self.vy += self.gravity * delta
 
         # Reduce lifetime
         self.lifetime -= delta
@@ -40,16 +55,16 @@ class Particle:
         screen_x = self.x - camera_offset[0]
         screen_y = self.y - camera_offset[1]
 
+        radius = int(self.size)
+        if radius < 1:
+            return
+
         # Calculate alpha based on remaining lifetime (fade out)
-        alpha_ratio = self.lifetime / self.max_lifetime
+        alpha_ratio = max(0.0, self.lifetime / self.max_lifetime)
         alpha = int(255 * alpha_ratio)
 
-        # Create a surface with alpha for transparency
-        particle_surface = pygame.Surface((int(self.size * 2), int(self.size * 2)), pygame.SRCALPHA)
-        color_with_alpha = (*self.color, alpha)
-        pygame.draw.circle(particle_surface, color_with_alpha,
-                         (int(self.size), int(self.size)), int(self.size))
-
+        particle_surface = _get_particle_surface(self.color, radius)
+        particle_surface.set_alpha(alpha)
         surface.blit(particle_surface, (int(screen_x - self.size), int(screen_y - self.size)))
 
 
@@ -90,6 +105,10 @@ class ParticleSystem:
             particle.vx = random.uniform(50, 200) * direction
 
             self.particles.append(particle)
+
+    def spawn_particle(self, x, y, color, vx, vy, lifetime=0.5, size=None, gravity=400.0):
+        """Spawn a single particle with explicit velocity"""
+        self.particles.append(Particle(x, y, color, vx, vy, lifetime, size, gravity))
 
     def update(self, delta):
         """Update all particles"""

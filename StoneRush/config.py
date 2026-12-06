@@ -8,6 +8,7 @@ WINDOW_WIDTH = 800
 WINDOW_HEIGHT = 600
 GAME_TITLE = "StoneRush"
 TARGET_FPS = 60
+MAX_DELTA = 1.0 / 30.0  # Größter Zeitschritt pro Frame (verhindert Durchfallen nach Lade-Rucklern)
 
 # World settings
 GRAVITY = 800.0  # Positive in Pygame (y increases downward)
@@ -21,10 +22,15 @@ PLAYER_RAM_SPEED = 500.0
 PLAYER_RAM_DURATION = 0.3
 PLAYER_MAX_LIVES = 3
 
-# Enemy settings
-ENEMY_SIZE = 32.0  # Smaller sprites (32x32 pixels)
-ENEMY_SPEED = 50.0
-ENEMY_PATROL_DISTANCE = 128.0
+# Enemy settings (Schleim)
+ENEMY_SIZE = 32.0  # Größe ohne Sprite; wird auch für die Spawn-Höhe benutzt
+ENEMY_SPRITE_SCALE = 2  # 16x16-Pixel-Grafik -> 32x32 (passt zur Blockgröße)
+ENEMY_CHASE_SPEED = 120.0  # px/s (Spieler: 200 px/s -> man kann weglaufen)
+ENEMY_JUMP_VELOCITY = -540.0  # ca. 180 px hoch (Spieler springt ca. 100 px)
+ENEMY_CHASE_RANGE = 450.0  # horizontaler Abstand, ab dem die Verfolgung startet
+ENEMY_CHASE_RANGE_Y = 320.0  # vertikaler Abstand, ab dem die Verfolgung startet
+ENEMY_LOSE_RANGE = 800.0  # ab diesem Abstand gibt der Schleim auf
+ENEMY_PARTICLE_COLORS = [(255, 0, 85), (196, 0, 65), (153, 0, 48)]  # Farben aus enemy.png
 
 # Block settings
 BLOCK_SIZE = 32.0
@@ -32,6 +38,7 @@ BLOCK_SIZE = 32.0
 # Level settings
 LEVEL_WIDTH_BLOCKS = 100
 LEVEL_HEIGHT_BLOCKS = 20
+LEVEL_COUNT = 10
 
 # Colors (RGB format, 0-255)
 # Converted from LibGDX Color (0.0-1.0) by multiplying by 255

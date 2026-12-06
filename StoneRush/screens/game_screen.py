@@ -17,77 +17,81 @@ import config
 class GameScreen(BaseScreen):
     """Main gameplay screen"""
 
-    def __init__(self):
-        super().__init__()
+    LEVEL_COMPLETE_DELAY = 2.0  # Sekunden "LEVEL COMPLETE", dann Levelauswahl
+    VICTORY_DELAY = 3.0  # nach dem letzten Level etwas länger
+
+    def __init__(self, game, level_number, layout=None):
+        super().__init__(game)
+        self.layout = layout  # LevelLayout zum Testen aus dem Editor (sonst Datei bzw. erzeugtes Level)
         self.level = None
         self.player = None
         self.camera = None
         self.physics_system = None
         self.collision_system = None
         self.input_system = None
-        self.particle_system = None
-        self.game_over = False
+        self.particle_system = None  # Ramm-Partikel des Spielers
+        self.enemy_particle_system = None  # Sprung-Partikel der Gegner
         self.level_complete = False
-        self.victory = False  # True when all 10 levels completed
-        self.current_level = 1  # Track current level (1-10)
+        self.victory = False  # True when the last level was completed
+        self.current_level = level_number
         self.font = None
+        self.small_font = None
         self.sprite_manager = SpriteManager()
         self.background = None
         self.transition_timer = 0  # Timer for level transition
 
     def show(self):
         """Initialize the game screen"""
-        # Initialize level with current level number (this creates the player too)
-        self.level = Level(self.current_level)
+        # Load background and scale it to window size
+        bg_image = self.sprite_manager.get_sprite("background")
+        self.background = pygame.transform.scale(bg_image, (config.WINDOW_WIDTH, config.WINDOW_HEIGHT))
+
+        # Initialize font for UI
+        self.font = pygame.font.Font(None, 36)
+        self.small_font = pygame.font.Font(None, 24)
+
+        self._load_level(config.PLAYER_MAX_LIVES)
+
+    def _load_level(self, lives, invulnerable=False):
+        """(Re)build the level. On respawn the remaining lives are carried over."""
+        self.level = Level(self.current_level, self.layout)
         self.player = self.level.get_player()
+        self.player.lives = lives
+        if invulnerable:
+            # Kurze Schonfrist nach dem Respawn (Blink-Effekt)
+            self.player.is_invulnerable = True
+            self.player.invulnerability_timer = self.player.INVULNERABILITY_DURATION
 
         # Initialize systems
         self.physics_system = PhysicsSystem()
         self.collision_system = CollisionSystem(self.level)
         self.input_system = InputSystem(self.player)
         self.particle_system = ParticleSystem()
+        self.enemy_particle_system = ParticleSystem()
 
-        # Set particle system for player
+        # Set particle systems
         self.player.set_particle_system(self.particle_system)
+        for enemy in self.level.get_enemies():
+            enemy.set_particle_system(self.enemy_particle_system)
 
-        # Initialize camera
+        # Initialize camera (sofort beim Spieler, auch wenn er weit rechts startet)
         self.camera = Camera(self.player)
+        self.camera.snap_to_target()
 
-        # Load background and scale it to window size
-        bg_image = self.sprite_manager.get_sprite("background")
-        self.background = pygame.transform.scale(bg_image, (config.WINDOW_WIDTH, config.WINDOW_HEIGHT))
-
-        # Initialize font for UI
-        pygame.font.init()
-        self.font = pygame.font.Font(None, 36)
-
-        # Initialize and play background music
-        pygame.mixer.init()
-        music_path = r"C:\@Martin\MADDIN\StoneRush\import\ovrworld.wav"
-        pygame.mixer.music.load(music_path)
-        pygame.mixer.music.play(-1)  # -1 = infinite loop
-
-        self.game_over = False
-        self.level_complete = False
+    def handle_event(self, event):
+        """ESC -> zurück zur Levelauswahl"""
+        if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+            self.game.show_level_select(self.current_level)
 
     def update(self, delta):
         """Update game logic"""
-        if self.game_over or self.victory:
-            return
-
         # Handle level transition
         if self.level_complete:
             self.transition_timer += delta
-            if self.transition_timer >= 2.0:  # Wait 2 seconds before next level
-                if self.current_level >= 10:
-                    # All levels complete - victory!
-                    self.victory = True
-                else:
-                    # Advance to next level
-                    self.current_level += 1
-                    self.level_complete = False
-                    self.transition_timer = 0
-                    self.show()  # Reinitialize with new level
+            delay = self.VICTORY_DELAY if self.victory else self.LEVEL_COMPLETE_DELAY
+            if self.transition_timer >= delay:
+                next_level = min(self.current_level + 1, config.LEVEL_COUNT)
+                self.game.show_level_select(next_level)
             return
 
         # Handle input
@@ -111,27 +115,34 @@ class GameScreen(BaseScreen):
         # Update camera
         self.camera.update(delta)
 
-        # Update particle system
+        # Update particle systems
         self.particle_system.update(delta)
+        self.enemy_particle_system.update(delta)
 
         # Check win/lose conditions
         self._check_game_state()
 
     def _check_game_state(self):
-        """Check if game is over or level is complete"""
+        """Check if the level is complete, the player fell or has no lives left"""
         # Check if player reached goal
         if self.player.get_bounds().colliderect(self.level.get_goal_bounds()):
             self.level_complete = True
+            self.victory = self.current_level >= config.LEVEL_COUNT
+            self.game.progress.complete_level(self.current_level)  # schaltet das nächste Level frei
+            return
 
-        # Check if player fell into abyss (below screen)
+        # Fell into the abyss: lose ONE life and restart the level
         if self.player.get_position().y > config.WINDOW_HEIGHT + 50:
-            # Player fell off the map - instant death
-            self.player.lives = 0
+            remaining_lives = self.player.get_lives() - 1
+            if remaining_lives > 0:
+                self._load_level(remaining_lives, invulnerable=True)
+            else:
+                self.game.show_game_over(self.current_level)
+            return
 
-        # Check if player is dead - respawn instead of game over
+        # No lives left (hit by enemies) -> Game Over
         if self.player.get_lives() <= 0:
-            # Respawn: reload the current level
-            self.show()  # This resets the entire level
+            self.game.show_game_over(self.current_level)
 
     def render(self, surface):
         """Render the game screen"""
@@ -143,6 +154,9 @@ class GameScreen(BaseScreen):
 
         # Render level (blocks and goal)
         self.level.render(surface, camera_offset)
+
+        # Enemy particles behind the enemies ("hinter sich")
+        self.enemy_particle_system.render(surface, camera_offset)
 
         # Render enemies
         for enemy in self.level.get_enemies():
@@ -158,13 +172,17 @@ class GameScreen(BaseScreen):
         self._render_ui(surface)
 
     def _render_ui(self, surface):
-        """Render UI elements (lives, game over, etc.)"""
+        """Render UI elements (lives, level, dash energy, messages)"""
         # Render lives and level number
         lives_text = self.font.render(f"Lives: {self.player.get_lives()}", True, config.COLOR_BLACK)
         surface.blit(lives_text, (10, 10))
 
-        level_text = self.font.render(f"Level: {self.current_level}/10", True, config.COLOR_BLACK)
+        level_text = self.font.render(f"Level: {self.current_level}/{config.LEVEL_COUNT}", True,
+                                      config.COLOR_BLACK)
         surface.blit(level_text, (10, 40))
+
+        menu_text = self.small_font.render("ESC: Level select", True, config.COLOR_BLACK)
+        surface.blit(menu_text, (config.WINDOW_WIDTH - menu_text.get_width() - 10, 10))
 
         # Render dash energy bar
         bar_x = 10
@@ -184,23 +202,16 @@ class GameScreen(BaseScreen):
         # Draw border (black)
         pygame.draw.rect(surface, config.COLOR_BLACK, (bar_x, bar_y, bar_width, bar_height), 2)
 
-        # Render game over message
-        if self.game_over:
-            game_over_text = self.font.render("GAME OVER!", True, config.COLOR_BLACK)
-            text_rect = game_over_text.get_rect(center=(config.WINDOW_WIDTH // 2, config.WINDOW_HEIGHT // 2))
-            surface.blit(game_over_text, text_rect)
+        center = (config.WINDOW_WIDTH // 2, config.WINDOW_HEIGHT // 2)
 
-        # Render level complete message
-        if self.level_complete and not self.victory:
-            if self.current_level < 10:
-                complete_text = self.font.render(f"LEVEL {self.current_level} COMPLETE!", True, config.COLOR_BLACK)
-            else:
-                complete_text = self.font.render("LEVEL 10 COMPLETE!", True, config.COLOR_BLACK)
-            text_rect = complete_text.get_rect(center=(config.WINDOW_WIDTH // 2, config.WINDOW_HEIGHT // 2))
-            surface.blit(complete_text, text_rect)
-
-        # Render victory screen after all 10 levels
+        # Render victory screen after the last level
         if self.victory:
             victory_text = self.font.render("VICTORY! ALL LEVELS COMPLETED!", True, config.COLOR_BLACK)
-            text_rect = victory_text.get_rect(center=(config.WINDOW_WIDTH // 2, config.WINDOW_HEIGHT // 2))
-            surface.blit(victory_text, text_rect)
+            surface.blit(victory_text, victory_text.get_rect(center=center))
+
+        # Render level complete message
+        elif self.level_complete:
+            complete_text = self.font.render(f"LEVEL {self.current_level} COMPLETE!", True, config.COLOR_BLACK)
+            surface.blit(complete_text, complete_text.get_rect(center=center))
+            unlock_text = self.font.render(f"Level {self.current_level + 1} unlocked!", True, config.COLOR_BLACK)
+            surface.blit(unlock_text, unlock_text.get_rect(center=(center[0], center[1] + 36)))
