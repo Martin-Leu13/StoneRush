@@ -210,9 +210,25 @@ class CollisionSystem:
             return
         enemy.position.x += amount
 
+    def _enemy_block_hits(self, x, y, width, height):
+        """Umrisse aller festen Blöcke, die eine Gegner-Box an dieser Stelle überlappen"""
+        eps = self.EPSILON
+        area = pygame.Rect(int(x) - 1, int(y) - 1, int(width) + 3, int(height) + 3)
+        hits = []
+        for block in self.level.get_blocks_in_range(area):
+            b = block.get_bounds()
+            if (x + eps < b.right and x + width - eps > b.left and
+                    y + eps < b.bottom and y + height - eps > b.top):
+                hits.append(b)
+        return hits
+
     def _handle_enemy_block_collisions(self, enemy):
-        """Gegner aus Blöcken herausschieben. Die Seite wird über die Position im
-        letzten Frame bestimmt - so bleibt der Schleim nicht an Blockkanten im Boden hängen."""
+        """Gegner aus Blöcken herausschieben - erst waagrecht, dann senkrecht.
+
+        Waagrecht wird auf der alten Höhe geprüft (Wände), senkrecht an der neuen
+        x-Position (Boden/Decke). So hält ein Schleim, der an einer hohen Wand
+        hochspringt oder herunterrutscht, die Fugen zwischen den Wandblöcken nicht
+        für Boden oder Decke und klebt nicht in der Luft an der Wand fest."""
         if enemy.is_dead:
             return
 
@@ -220,7 +236,6 @@ class CollisionSystem:
         vel = enemy.get_velocity()
         prev = enemy.prev_position
         width, height = enemy.width, enemy.height
-        eps = self.EPSILON
 
         # Unsichtbare Wände links und rechts
         if pos.x < 0:
@@ -230,47 +245,54 @@ class CollisionSystem:
             pos.x = self.level.pixel_width - width
             vel.x = 0
 
-        search_area = pygame.Rect(int(pos.x) - 2, int(pos.y) - 2, int(width) + 4, int(height) + 4)
-        for block in self.level.get_blocks_in_range(search_area):
-            b = block.get_bounds()
+        # Blöcke, in denen er schon vor diesem Frame steckte, löst Schritt 3 auf
+        stuck_before = self._enemy_block_hits(prev.x, prev.y, width, height)
+
+        # 1) Waagrecht (auf der alten Höhe): Wände
+        if pos.x != prev.x:
+            hits = [b for b in self._enemy_block_hits(pos.x, prev.y, width, height)
+                    if b not in stuck_before]
+            if hits:
+                if pos.x > prev.x:
+                    pos.x = min(b.left for b in hits) - width
+                    if vel.x > 0:
+                        vel.x = 0
+                else:
+                    pos.x = max(b.right for b in hits)
+                    if vel.x < 0:
+                        vel.x = 0
+
+        # 2) Senkrecht (an der neuen x-Position): landen / Kopf stoßen
+        if pos.y != prev.y:
+            hits = [b for b in self._enemy_block_hits(pos.x, pos.y, width, height)
+                    if b not in stuck_before]
+            if hits:
+                if pos.y > prev.y:
+                    pos.y = min(b.top for b in hits) - height
+                    if vel.y > 0:
+                        vel.y = 0
+                else:
+                    pos.y = max(b.bottom for b in hits)
+                    if vel.y < 0:
+                        vel.y = 0
+
+        # 3) Steckte schon vorher drin -> kürzester Weg raus (links, rechts oder nach oben)
+        for b in self._enemy_block_hits(pos.x, pos.y, width, height):
             if not (pos.x < b.right and pos.x + width > b.left and
                     pos.y < b.bottom and pos.y + height > b.top):
                 continue  # schon durch einen anderen Block herausgeschoben
-
-            if prev.y + height <= b.top + eps:
-                # Kam von oben -> landen
+            push_left = pos.x + width - b.left
+            push_right = b.right - pos.x
+            push_up = pos.y + height - b.top
+            smallest = min(push_left, push_right, push_up)
+            if smallest == push_up:
                 pos.y = b.top - height
                 if vel.y > 0:
                     vel.y = 0
-            elif prev.y >= b.bottom - eps:
-                # Kam von unten -> Kopf gestoßen
-                pos.y = b.bottom
-                if vel.y < 0:
-                    vel.y = 0
-            elif prev.x + width <= b.left + eps:
-                # Kam von links -> Wand
+            elif smallest == push_left:
                 pos.x = b.left - width
-                if vel.x > 0:
-                    vel.x = 0
-            elif prev.x >= b.right - eps:
-                # Kam von rechts -> Wand
-                pos.x = b.right
-                if vel.x < 0:
-                    vel.x = 0
             else:
-                # Steckte schon vorher drin (z.B. vom Nachbarn reingeschoben) -> kürzester Weg raus
-                push_left = pos.x + width - b.left
-                push_right = b.right - pos.x
-                push_up = pos.y + height - b.top
-                smallest = min(push_left, push_right, push_up)
-                if smallest == push_up:
-                    pos.y = b.top - height
-                    if vel.y > 0:
-                        vel.y = 0
-                elif smallest == push_left:
-                    pos.x = b.left - width
-                else:
-                    pos.x = b.right
+                pos.x = b.right
 
         enemy.update_bounds()
         enemy.set_grounded(self._is_enemy_on_ground(enemy))
