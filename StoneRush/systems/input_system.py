@@ -8,12 +8,13 @@ import pygame
 class InputSystem:
     """Handles keyboard input for player control"""
 
-    def __init__(self, player):
+    def __init__(self, player, controls=None):
         self.player = player
+        self.controls = controls  # Touch-Knöpfe (Smartphone), optional
 
     def update(self, delta):
         """Process keyboard input"""
-        keys = pygame.key.get_pressed()
+        keys = self.controls.get_pressed() if self.controls else pygame.key.get_pressed()
         shift_held = keys[pygame.K_LSHIFT] or keys[pygame.K_RSHIFT]
 
         # Handle impact freeze state

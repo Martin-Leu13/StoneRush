@@ -42,3 +42,6 @@ Thumbs.db
 
 # StoneRush Spielstand
 StoneRush/save.json
+
+# StoneRush Browser-Version (build_web.py)
+StoneRush/build/

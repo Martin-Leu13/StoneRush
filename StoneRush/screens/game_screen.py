@@ -65,7 +65,7 @@ class GameScreen(BaseScreen):
         # Initialize systems
         self.physics_system = PhysicsSystem()
         self.collision_system = CollisionSystem(self.level)
-        self.input_system = InputSystem(self.player)
+        self.input_system = InputSystem(self.player, self._touch())
         self.particle_system = ParticleSystem()
         self.enemy_particle_system = ParticleSystem()
 
@@ -76,7 +76,18 @@ class GameScreen(BaseScreen):
 
         # Initialize camera (sofort beim Spieler, auch wenn er weit rechts startet)
         self.camera = Camera(self.player)
+        self._adjust_camera_for_touch()
         self.camera.snap_to_target()
+
+    def _touch(self):
+        """Touch-Knöpfe des Spiels (fehlen z.B. beim Testen im Level-Editor)"""
+        return getattr(self.game, "touch", None)
+
+    def _adjust_camera_for_touch(self):
+        """Mit Touch-Knöpfen den Stein weiter zur Mitte rücken (nicht unter den Daumen)"""
+        touch = self._touch()
+        if touch is not None and touch.active:
+            self.camera.offset_x = touch.CAMERA_OFFSET_X
 
     def handle_event(self, event):
         """ESC -> zurück zur Levelauswahl"""
@@ -113,6 +124,7 @@ class GameScreen(BaseScreen):
         self.collision_system.update(delta)
 
         # Update camera
+        self._adjust_camera_for_touch()
         self.camera.update(delta)
 
         # Update particle systems
@@ -181,8 +193,12 @@ class GameScreen(BaseScreen):
                                       config.COLOR_BLACK)
         surface.blit(level_text, (10, 40))
 
-        menu_text = self.small_font.render("ESC: Level select", True, config.COLOR_BLACK)
-        surface.blit(menu_text, (config.WINDOW_WIDTH - menu_text.get_width() - 10, 10))
+        touch = self._touch()
+        if touch is not None and touch.active:
+            touch.render(surface)  # Knöpfe fürs Smartphone (inkl. Menü-Knopf statt ESC)
+        else:
+            menu_text = self.small_font.render("ESC: Level select", True, config.COLOR_BLACK)
+            surface.blit(menu_text, (config.WINDOW_WIDTH - menu_text.get_width() - 10, 10))
 
         # Render dash energy bar
         bar_x = 10

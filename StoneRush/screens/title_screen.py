@@ -1,5 +1,5 @@
 """
-Titelbildschirm mit PLAY- und EXIT-Button
+Titelbildschirm mit PLAY- und EXIT-Button (im Browser nur PLAY)
 """
 import math
 import pygame
@@ -18,10 +18,14 @@ class TitleScreen(BaseScreen):
         self.time = 0.0
         self.focus = 0  # 0 = PLAY, 1 = EXIT
         center_x = config.WINDOW_WIDTH // 2
-        self.buttons = [
-            Button("PLAY", (center_x - 130, 510)),
-            Button("EXIT", (center_x + 130, 510)),
-        ]
+        if config.IS_WEB:
+            # Im Browser kann man das Spiel nicht beenden -> kein EXIT
+            self.buttons = [Button("PLAY", (center_x, 510))]
+        else:
+            self.buttons = [
+                Button("PLAY", (center_x - 130, 510)),
+                Button("EXIT", (center_x + 130, 510)),
+            ]
 
     def show(self):
         sprite_manager = SpriteManager()
@@ -48,10 +52,10 @@ class TitleScreen(BaseScreen):
                     self._activate(i)
         elif event.type == pygame.KEYDOWN:
             if event.key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_TAB):
-                self.focus = 1 - self.focus
+                self.focus = (self.focus + 1) % len(self.buttons)
             elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE):
                 self._activate(self.focus)
-            elif event.key == pygame.K_ESCAPE:
+            elif event.key == pygame.K_ESCAPE and not config.IS_WEB:
                 self.game.quit()
 
     def _activate(self, index):
@@ -85,5 +89,6 @@ class TitleScreen(BaseScreen):
         for button in self.buttons:
             button.render(surface, self.button_font)
 
-        draw_text(surface, self.hint_font, "Arrow keys + Enter or mouse", config.COLOR_WHITE,
+        hint = "Tap PLAY to start" if self.uses_touch() else "Arrow keys + Enter or mouse"
+        draw_text(surface, self.hint_font, hint, config.COLOR_WHITE,
                   (config.WINDOW_WIDTH // 2, 578), outline=2)

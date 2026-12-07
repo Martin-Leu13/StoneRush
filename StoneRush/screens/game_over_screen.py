@@ -51,5 +51,6 @@ class GameOverScreen(BaseScreen):
 
         # Blinkender Hinweis, sobald Tasten angenommen werden
         if self.timer >= self.INPUT_DELAY and int(self.timer * 2) % 2 == 0:
-            draw_text(surface, self.small_font, "Press any key", config.COLOR_WHITE,
+            draw_text(surface, self.small_font, "Tap to continue" if self.uses_touch() else "Press any key",
+                      config.COLOR_WHITE,
                       (center_x, config.WINDOW_HEIGHT - 80), outline=0)

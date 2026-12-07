@@ -12,6 +12,11 @@ class BaseScreen(ABC):
         # game: StoneRushGame (main.py) - für Bildschirmwechsel und Spielfortschritt
         self.game = game
 
+    def uses_touch(self):
+        """Wird mit dem Finger gespielt (Smartphone)? Dann Hinweise zum Antippen statt Tasten zeigen."""
+        touch = getattr(self.game, "touch", None)
+        return touch is not None and touch.active
+
     @abstractmethod
     def show(self):
         """Called when this screen becomes active"""

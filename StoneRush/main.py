@@ -7,7 +7,10 @@ Controls:
 - Space: Jump
 - Shift: Ram attack
 - Escape: Back (game -> level select -> title -> quit)
+
+Browser-Version: build_web.py baut daraus mit pygbag eine Webseite.
 """
+import asyncio
 import os
 import pygame
 import sys
@@ -16,11 +19,21 @@ from screens.title_screen import TitleScreen
 from screens.level_select_screen import LevelSelectScreen
 from screens.game_screen import GameScreen
 from screens.game_over_screen import GameOverScreen
+from systems.touch_controls import TouchControls
 import config
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-TITLE_MUSIC = os.path.join(BASE_DIR, "title.wav")  # Titelbildschirm + Levelauswahl
-GAME_MUSIC = os.path.join(BASE_DIR, "import", "ovrworld.wav")  # im Level
+
+
+def _music_file(*parts):
+    """Musikdatei - die Browser-Version hat statt der großen .wav eine kleinere .ogg"""
+    wav = os.path.join(BASE_DIR, *parts)
+    ogg = os.path.splitext(wav)[0] + ".ogg"
+    return ogg if os.path.exists(ogg) else wav
+
+
+TITLE_MUSIC = _music_file("title.wav")  # Titelbildschirm + Levelauswahl
+GAME_MUSIC = _music_file("import", "ovrworld.wav")  # im Level
 
 
 class StoneRushGame:
@@ -49,6 +62,9 @@ class StoneRushGame:
 
         # Currently playing music file
         self.current_music = None
+
+        # Knöpfe auf dem Bildschirm fürs Smartphone
+        self.touch = TouchControls()
 
     def play_music(self, path):
         """Play a music file in a loop (keeps playing if it is already the current one)"""
@@ -87,7 +103,7 @@ class StoneRushGame:
 
     # -------------------------------------------------------------- Game loop
 
-    def run(self):
+    async def run(self):
         """Main game loop"""
         self.show_title()
 
@@ -109,6 +125,9 @@ class StoneRushGame:
             # Update display
             pygame.display.flip()
 
+            # Dem Browser Zeit zum Anzeigen geben (Web-Version), am PC ohne Wirkung
+            await asyncio.sleep(0)
+
         # Cleanup
         self._quit()
 
@@ -119,6 +138,7 @@ class StoneRushGame:
             self.current_screen.dispose()
         self.current_screen = self._next_screen
         self._next_screen = None
+        self.touch.reset()  # Finger vom alten Bildschirm zählen nicht mehr
         self.current_screen.show()
 
     def _handle_events(self):
@@ -127,6 +147,7 @@ class StoneRushGame:
             if event.type == pygame.QUIT:
                 self.running = False
             else:
+                self.touch.handle_event(event)
                 self.current_screen.handle_event(event)
 
     def _quit(self):
@@ -137,11 +158,11 @@ class StoneRushGame:
         sys.exit()
 
 
-def main():
+async def main():
     """Entry point"""
     game = StoneRushGame()
-    game.run()
+    await game.run()
 
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())

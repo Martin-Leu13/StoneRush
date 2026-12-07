@@ -2,6 +2,10 @@
 Game constants and configuration
 Ported from Constants.java
 """
+import sys
+
+# Läuft das Spiel im Browser (Web-Version, gebaut mit build_web.py / pygbag)?
+IS_WEB = sys.platform == "emscripten"
 
 # Window settings
 WINDOW_WIDTH = 800

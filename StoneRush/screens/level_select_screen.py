@@ -130,7 +130,7 @@ class LevelSelectScreen(BaseScreen):
         elif progress.is_completed(self.selected):
             info = f"Level {self.selected} - completed!"
         else:
-            info = f"Level {self.selected} - press Enter to play"
+            info = f"Level {self.selected} - {'tap' if self.uses_touch() else 'press Enter'} to play"
         draw_text(surface, self.small_font, info, config.COLOR_WHITE, (config.WINDOW_WIDTH // 2, 425), outline=2)
         draw_text(surface, self.small_font, f"Completed: {len(progress.completed)} / {config.LEVEL_COUNT}",
                   (200, 200, 200), (config.WINDOW_WIDTH // 2, 458), outline=2)
