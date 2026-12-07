@@ -9,6 +9,7 @@ from entities.player import Player
 from enums import BlockType
 from world.level_data import LevelData
 from world import level_file
+from sprite_manager import SpriteManager
 import config
 
 
@@ -20,6 +21,10 @@ class Level:
         und gibt es die Datei nicht, wird das Level wie bisher automatisch erzeugt."""
         self.blocks = []
         self.block_grid = {}  # (Spalte, Zeile) -> Block, für schnelle Abfragen
+        # Hintergrund-Steine: nur Deko ohne Hitbox, liegen hinter den Blöcken
+        # (wird ein Block davor zerstört, sieht man sie)
+        self.background_cells = set()  # (Spalte, Zeile)
+        self.background_image = None
         self.pixel_width = config.LEVEL_WIDTH_BLOCKS * config.BLOCK_SIZE
         self.pixel_height = config.LEVEL_HEIGHT_BLOCKS * config.BLOCK_SIZE
         self.enemies = []
@@ -49,6 +54,12 @@ class Level:
                     block = Block(col * size, row * size, block_type)
                     self.blocks.append(block)
                     self.block_grid[(col, row)] = block
+                if layout.get_back(col, row) == level_file.BACK_ROCK:
+                    self.background_cells.add((col, row))
+
+        if self.background_cells:
+            image = SpriteManager().get_sprite("block_background")
+            self.background_image = pygame.transform.scale(image, (int(size), int(size)))
 
         player_col, player_row = layout.player
         self.player = Player(player_col * size, player_row * size)
@@ -208,6 +219,9 @@ class Level:
 
     def render(self, surface, camera_offset):
         """Render level blocks and goal"""
+        # Hintergrund-Steine zuerst, damit die Blöcke davor liegen
+        self._render_background_blocks(surface, camera_offset)
+
         # Render blocks
         for block in self.blocks:
             block.render(surface, camera_offset)
@@ -222,6 +236,23 @@ class Level:
         # Draw flag pole
         pygame.draw.rect(surface, config.COLOR_DARK_GRAY,
                         (screen_x + 10, screen_y, 4, self.goal_bounds.height))
+
+    def _render_background_blocks(self, surface, camera_offset):
+        """Hintergrund-Steine zeichnen - nur die Felder, die gerade im Bild sind"""
+        if not self.background_cells:
+            return
+        size = config.BLOCK_SIZE
+        offset_x, offset_y = camera_offset
+        first_col = max(0, int(offset_x // size))
+        last_col = min(config.LEVEL_WIDTH_BLOCKS - 1, int((offset_x + surface.get_width()) // size))
+        first_row = max(0, int(offset_y // size))
+        last_row = min(config.LEVEL_HEIGHT_BLOCKS - 1, int((offset_y + surface.get_height()) // size))
+        for col in range(first_col, last_col + 1):
+            for row in range(first_row, last_row + 1):
+                if (col, row) in self.background_cells:
+                    # gleiche Rundung wie bei den Blöcken, damit nichts um einen Pixel versetzt ist
+                    surface.blit(self.background_image,
+                                 (int(col * size - offset_x), int(row * size - offset_y)))
 
     def get_blocks_in_range(self, area):
         """Get blocks that overlap with the given area

@@ -129,9 +129,8 @@ class CollisionSystem:
             vel.y = 0
             player.set_grounded(True)
             player.update_bounds()
-
-            if player.is_ramming() and block.get_type() == BlockType.CRACKED:
-                block.destroy()
+            # Blöcke, auf denen man steht oder landet, gehen nicht kaputt -
+            # auch nicht im Dash (gerammt wird nur seitlich, siehe unten)
 
         elif min_overlap == overlap_bottom:
             # Push player DOWN (hitting ceiling)
@@ -184,11 +183,23 @@ class CollisionSystem:
         self.level.remove_dead_enemies()
 
     ENEMY_SEPARATION_STEP = 1.5  # px pro Frame, mit denen sich überlappende Gegner wegschieben
+    ENEMY_SLIDE_STEP = 2.5  # px pro Frame, mit denen ein Schleim vom Kopf eines anderen rutscht
+    ENEMY_OVERLAP_TOLERANCE = 1.0  # px Überlappung, die noch als "berühren" gilt, nicht als "drinstecken"
     EPSILON = 0.01
 
     def _separate_enemies(self):
-        """Überlappende Gegner sanft auseinanderschieben"""
+        """Überlappende Gegner sanft auseinanderschieben - und Schleime, die auf einem anderen
+        stehen, zur Seite abrutschen lassen (Schleime sind rund: keine Türme)"""
         enemies = [e for e in self.level.get_enemies() if not e.is_dead]
+        for enemy in enemies:
+            other = enemy.standing_on
+            if other is None or other.is_dead:
+                continue
+            # Der untere nimmt ihn ein Stück mit (sonst läuft er unter ihm weg, und der obere
+            # fällt senkrecht runter - im schlimmsten Fall in den Abgrund) ...
+            carried = other.position.x - other.prev_position.x
+            # ... und dabei rutscht er zur sicheren Seite herunter
+            self._push_enemy(enemy, carried + enemy.off_head_side() * self.ENEMY_SLIDE_STEP)
         for i, a in enumerate(enemies):
             for b in enemies[i + 1:]:
                 overlap_x = (min(a.position.x + a.width, b.position.x + b.width)
@@ -222,8 +233,26 @@ class CollisionSystem:
                 hits.append(b)
         return hits
 
+    def _enemy_obstacles(self, enemy, x, y, slime_margin=0.0):
+        """Alles Feste, das die Box des Gegners an dieser Stelle überlappt: Blöcke UND die
+        anderen Schleime (so können Schleime nicht ineinander laufen oder fallen).
+        slime_margin: so viele px dürfen sich Schleime überlappen, ohne dass es zählt.
+        Ergebnis: Liste von (Schlüssel, links, oben, rechts, unten)"""
+        width, height = enemy.width, enemy.height
+        hits = [((b.x, b.y), b.left, b.top, b.right, b.bottom)
+                for b in self._enemy_block_hits(x, y, width, height)]
+        eps = self.EPSILON + slime_margin
+        for other in self.level.get_enemies():
+            if other is enemy or other.is_dead:
+                continue
+            ox, oy = other.position.x, other.position.y
+            if (x + eps < ox + other.width and x + width - eps > ox and
+                    y + eps < oy + other.height and y + height - eps > oy):
+                hits.append((id(other), ox, oy, ox + other.width, oy + other.height))
+        return hits
+
     def _handle_enemy_block_collisions(self, enemy):
-        """Gegner aus Blöcken herausschieben - erst waagrecht, dann senkrecht.
+        """Gegner aus Blöcken (und anderen Schleimen) herausschieben - erst waagrecht, dann senkrecht.
 
         Waagrecht wird auf der alten Höhe geprüft (Wände), senkrecht an der neuen
         x-Position (Boden/Decke). So hält ein Schleim, der an einer hohen Wand
@@ -245,38 +274,51 @@ class CollisionSystem:
             pos.x = self.level.pixel_width - width
             vel.x = 0
 
-        # Blöcke, in denen er schon vor diesem Frame steckte, löst Schritt 3 auf
-        stuck_before = self._enemy_block_hits(prev.x, prev.y, width, height)
+        # Was schon vor diesem Frame überlappt hat, wird hier nicht aufgelöst:
+        # Blöcke löst Schritt 3 auf, Schleime schiebt _separate_enemies sanft auseinander.
+        # Bei Schleimen zählt erst echtes Ineinanderstecken (über 1 px): Ein Schleim, auf dem
+        # einer gelandet ist, sinkt pro Bild ein paar Zehntel-Pixel in den Boden ein und wird
+        # wieder herausgeschoben - ohne Toleranz würde der obere dann durch ihn durchfallen
+        stuck_before = {hit[0] for hit in self._enemy_obstacles(enemy, prev.x, prev.y,
+                                                                 slime_margin=self.ENEMY_OVERLAP_TOLERANCE)}
 
-        # 1) Waagrecht (auf der alten Höhe): Wände
+        # Gezählt wird bei jedem Schritt nur, was in Bewegungsrichtung VOR dem Schleim lag
+        # (z.B. nicht der Schleim, auf dem er mit ein paar Zehntel-Pixel Überlappung steht)
+        tol = self.ENEMY_OVERLAP_TOLERANCE
+
+        # 1) Waagrecht (auf der alten Höhe): Wände und andere Schleime
         if pos.x != prev.x:
-            hits = [b for b in self._enemy_block_hits(pos.x, prev.y, width, height)
-                    if b not in stuck_before]
+            hits = [h for h in self._enemy_obstacles(enemy, pos.x, prev.y)
+                    if h[0] not in stuck_before
+                    and (h[1] >= prev.x + width - tol if pos.x > prev.x else h[3] <= prev.x + tol)]
+            self._note_air_bump(enemy, hits)
             if hits:
                 if pos.x > prev.x:
-                    pos.x = min(b.left for b in hits) - width
+                    pos.x = min(left for _, left, _, _, _ in hits) - width
                     if vel.x > 0:
                         vel.x = 0
                 else:
-                    pos.x = max(b.right for b in hits)
+                    pos.x = max(right for _, _, _, right, _ in hits)
                     if vel.x < 0:
                         vel.x = 0
 
-        # 2) Senkrecht (an der neuen x-Position): landen / Kopf stoßen
+        # 2) Senkrecht (an der neuen x-Position): landen / Kopf stoßen - auch auf/unter einem Schleim
         if pos.y != prev.y:
-            hits = [b for b in self._enemy_block_hits(pos.x, pos.y, width, height)
-                    if b not in stuck_before]
+            hits = [h for h in self._enemy_obstacles(enemy, pos.x, pos.y)
+                    if h[0] not in stuck_before
+                    and (h[2] >= prev.y + height - tol if pos.y > prev.y else h[4] <= prev.y + tol)]
+            self._note_air_bump(enemy, hits)
             if hits:
                 if pos.y > prev.y:
-                    pos.y = min(b.top for b in hits) - height
+                    pos.y = min(top for _, _, top, _, _ in hits) - height
                     if vel.y > 0:
                         vel.y = 0
                 else:
-                    pos.y = max(b.bottom for b in hits)
+                    pos.y = max(bottom for _, _, _, _, bottom in hits)
                     if vel.y < 0:
                         vel.y = 0
 
-        # 3) Steckte schon vorher drin -> kürzester Weg raus (links, rechts oder nach oben)
+        # 3) Steckte schon vorher in einem Block -> kürzester Weg raus (links, rechts oder nach oben)
         for b in self._enemy_block_hits(pos.x, pos.y, width, height):
             if not (pos.x < b.right and pos.x + width > b.left and
                     pos.y < b.bottom and pos.y + height > b.top):
@@ -295,17 +337,33 @@ class CollisionSystem:
                 pos.x = b.right
 
         enemy.update_bounds()
-        enemy.set_grounded(self._is_enemy_on_ground(enemy))
+        support = self._enemy_support(enemy)
+        enemy.standing_on = None if support in (None, "block") else support  # steht auf einem Schleim?
+        enemy.set_grounded(support is not None)
 
-    def _is_enemy_on_ground(self, enemy):
-        """Steht der Gegner auf einem Block (0-2 px Toleranz)?"""
+    @staticmethod
+    def _note_air_bump(enemy, hits):
+        """Im Sprung gegen einen anderen Schleim gestoßen? Dann zielt die KI neu (siehe Enemy)"""
+        if not enemy.is_grounded and any(isinstance(hit[0], int) for hit in hits):
+            enemy.bumped_in_air = True
+
+    def _enemy_support(self, enemy):
+        """Worauf steht der Gegner (0-2 px Toleranz)? "block", ein anderer Schleim oder None.
+        Ein Schleim zählt nur als Boden, wenn er selbst steht - wer auf einem fliegenden
+        Schleim landet, fliegt weiter (und rutscht mit seinem Schwung von ihm herunter)"""
         if enemy.velocity.y < 0:
-            return False
+            return None
         pos = enemy.position
         feet = pos.y + enemy.height
         probe = pygame.Rect(int(pos.x), int(feet) - 1, int(enemy.width) + 1, 4)
         for block in self.level.get_blocks_in_range(probe):
             b = block.get_bounds()
             if pos.x < b.right and pos.x + enemy.width > b.left and -0.5 <= b.top - feet <= 2:
-                return True
-        return False
+                return "block"
+        for other in self.level.get_enemies():
+            if other is enemy or other.is_dead or not other.is_grounded:
+                continue
+            if (pos.x < other.position.x + other.width and pos.x + enemy.width > other.position.x
+                    and -0.5 <= other.position.y - feet <= 2):
+                return other
+        return None

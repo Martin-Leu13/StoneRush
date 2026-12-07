@@ -2,6 +2,9 @@
 StoneRush Level-Editor - nur für Martin (ist im Spiel nirgends verlinkt)
 
 Starten:   .venv\\Scripts\\python level_editor.py
+Optional mit Level und/oder Werkzeug, z.B.:
+           .venv\\Scripts\\python level_editor.py hintergrund
+           .venv\\Scripts\\python level_editor.py 3 rissig
 
 Gespeicherte Level landen in levels/level_01.json ... level_10.json.
 Das Spiel lädt sie automatisch statt der erzeugten Level.
@@ -13,7 +16,8 @@ from sprite_manager import SpriteManager
 from entities.enemy import Enemy
 from screens.game_screen import GameScreen
 from world import level_file
-from world.level_file import EMPTY, GROUND, CRACKED
+from world.level_file import EMPTY, GROUND, CRACKED, BACK_ROCK
+from main import GAME_MUSIC  # dieselbe Level-Musik wie im Spiel
 
 CELL = int(config.BLOCK_SIZE)
 WINDOW_WIDTH = 1024
@@ -34,6 +38,7 @@ TOOLS = [
     ("goal", "Ziel", pygame.K_4),
     ("player", "Start", pygame.K_5),
     ("eraser", "Radierer", pygame.K_6),
+    ("background", "Hintergrund", pygame.K_7),  # eigene Ebene hinter den Blöcken
 ]
 
 HELP_LINES = [
@@ -41,12 +46,15 @@ HELP_LINES = [
     "",
     "Linke Maustaste (auch ziehen): setzen      Rechte Maustaste: löschen",
     "1-6: Werkzeug (Boden, Rissig, Schleim, Ziel, Start, Radierer)",
+    "7: Hintergrund-Stein - ohne Hitbox, liegt hinter den Blöcken",
+    "   (sichtbar, wenn der Block davor zerstört wird)",
     "Mausrad / Pfeiltasten: scrollen            Pos1 / Ende: Anfang / Ende",
     "Bild auf / Bild ab: anderes Level          Strg+S: speichern",
     "Strg+Z: rückgängig                         Strg+R: Original-Level laden",
     "F5: Level testen (im Test: ESC = zurück)   H: Hilfe an/aus   ESC: beenden",
     "",
     "Start und Ziel gibt es genau einmal - setzen verschiebt sie.",
+    "Löschen nimmt erst den Block weg, beim nächsten Klick den Hintergrund.",
     "Gespeicherte Level spielt das Spiel automatisch.",
 ]
 
@@ -87,7 +95,7 @@ class _TestHost:
 
 
 class LevelEditor:
-    def __init__(self):
+    def __init__(self, level_number=1, tool=0):
         pygame.init()
         self.screen = pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT))
         pygame.display.set_caption("StoneRush Level-Editor")
@@ -100,13 +108,14 @@ class LevelEditor:
         self._load_images()
 
         self.running = True
-        self.tool = 0
+        self.tool = tool
         self.scroll_x = 0.0
         self.show_help = True
         self.message = ""
         self.message_timer = 0.0
         self.confirm = None  # (Aktion, Beschreibung) während eine Rückfrage offen ist
         self.stroke_mode = None  # "paint" / "erase" solange eine Maustaste gedrückt ist
+        self.erase_layer = None  # was ein Lösch-Strich wegnimmt: "front" (Block/Schleim) oder "back"
         self.stroke_snapshot = None
         self.stroke_changed = False
         self.minimap_drag = False
@@ -115,7 +124,7 @@ class LevelEditor:
         self.version = 0  # zählt Änderungen (für die Minimap)
         self._minimap_cache = (None, None)
 
-        self._load_level(1)
+        self._load_level(level_number)
 
     # ------------------------------------------------------------- Laden
 
@@ -126,8 +135,16 @@ class LevelEditor:
         self.img = {
             "ground": scale(sprites.get_sprite("block_ground"), (CELL, CELL)),
             "cracked": scale(sprites.get_sprite("block_cracked"), (CELL, CELL)),
+            "background": scale(sprites.get_sprite("block_background"), (CELL, CELL)),
             "player": scale(sprites.get_sprite("player_idle"), (CELL, CELL)),
         }
+        # Mit dem Hintergrund-Werkzeug werden die Blöcke durchsichtig,
+        # damit man sieht, was dahinter liegt
+        self.faded = {}
+        for name in ("ground", "cracked"):
+            faded = self.img[name].copy()
+            faded.set_alpha(90)
+            self.faded[name] = faded
         slime = Enemy.make_sprite(config.ENEMY_SPRITE_SCALE)
         if slime is None:
             slime = pygame.Surface((CELL - 4, CELL // 2))
@@ -313,6 +330,10 @@ class LevelEditor:
         if pos[1] < VIEW_HEIGHT:
             self.show_help = False
             self.stroke_mode = "erase" if button == 3 else "paint"
+            # Mit dem Hintergrund-Werkzeug löscht man nur den Hintergrund. Sonst entscheidet das
+            # erste Feld mit etwas darauf: liegt vorne etwas, wird (den ganzen Strich lang) nur
+            # vorne gelöscht - der Hintergrund dahinter bleibt.
+            self.erase_layer = "back" if TOOLS[self.tool][0] == "background" else None
             self.stroke_snapshot = self.layout.copy()
             self.stroke_changed = False
             self._apply_at(pos)
@@ -374,37 +395,61 @@ class LevelEditor:
                 return False
             layout.goal = goal
             return True
+        if tool == "background":
+            # darf überall hin: hinter Blöcke, Schleime, Start und Ziel
+            if layout.get_back(col, row) == BACK_ROCK:
+                return False
+            layout.set_back(col, row, BACK_ROCK)
+            return True
         return self._erase(col, row)  # Radierer
 
     def _erase(self, col, row):
-        if self.layout.get(col, row) != EMPTY:
-            self.layout.set(col, row, EMPTY)
+        layout = self.layout
+        has_front = layout.get(col, row) != EMPTY or (col, row) in layout.enemies
+        has_back = layout.get_back(col, row) != EMPTY
+        if self.erase_layer is None:  # noch nicht entschieden: das vorderste Ding zählt
+            if has_front:
+                self.erase_layer = "front"
+            elif has_back:
+                self.erase_layer = "back"
+            else:
+                return False
+
+        if self.erase_layer == "back":
+            if not has_back:
+                return False
+            layout.set_back(col, row, EMPTY)
             return True
-        if (col, row) in self.layout.enemies:
-            self.layout.enemies.discard((col, row))
+        if layout.get(col, row) != EMPTY:
+            layout.set(col, row, EMPTY)
+            return True
+        if (col, row) in layout.enemies:
+            layout.enemies.discard((col, row))
             return True
         return False
 
     # -------------------------------------------------------- Werkzeugleiste
 
     def _tool_rect(self, index):
-        return pygame.Rect(8 + index * 60, VIEW_HEIGHT + 6, 52, 52)
+        # der Hintergrund ist eine eigene Ebene: etwas Abstand zu den anderen Werkzeugen
+        gap = 10 if TOOLS[index][0] == "background" else 0
+        return pygame.Rect(8 + index * 60 + gap, VIEW_HEIGHT + 6, 52, 52)
 
     def _prev_rect(self):
-        return pygame.Rect(382, VIEW_HEIGHT + 8, 30, 34)
+        return pygame.Rect(448, VIEW_HEIGHT + 8, 24, 34)
 
     def _next_rect(self):
-        return pygame.Rect(530, VIEW_HEIGHT + 8, 30, 34)
+        return pygame.Rect(586, VIEW_HEIGHT + 8, 24, 34)
 
     def _minimap_rect(self):
-        return pygame.Rect(576, VIEW_HEIGHT + 10, config.LEVEL_WIDTH_BLOCKS * MINIMAP_SCALE,
+        return pygame.Rect(616, VIEW_HEIGHT + 10, config.LEVEL_WIDTH_BLOCKS * MINIMAP_SCALE,
                            config.LEVEL_HEIGHT_BLOCKS * MINIMAP_SCALE)
 
     def _save_rect(self):
-        return pygame.Rect(888, VIEW_HEIGHT + 6, 128, 32)
+        return pygame.Rect(922, VIEW_HEIGHT + 6, 96, 32)
 
     def _test_rect(self):
-        return pygame.Rect(888, VIEW_HEIGHT + 42, 128, 32)
+        return pygame.Rect(922, VIEW_HEIGHT + 42, 96, 32)
 
     def _toolbar_click(self, pos):
         for i in range(len(TOOLS)):
@@ -471,6 +516,7 @@ class LevelEditor:
         self.test_end_message = None
         self.test_screen = GameScreen(_TestHost(self), self.level_number, layout=self.layout.copy())
         self.test_screen.show()
+        self._play_test_music()
 
     def end_test(self, message):
         """Vom Test-Spiel aufgerufen (ESC, Ziel erreicht, Game Over)"""
@@ -481,6 +527,23 @@ class LevelEditor:
             self.test_screen = None
             self._show_message(self.test_end_message)
             self.test_end_message = None
+            self._stop_test_music()
+
+    @staticmethod
+    def _play_test_music():
+        """Beim Testen läuft die Level-Musik (jedes Mal von vorne), im Editor ist es still"""
+        try:
+            pygame.mixer.music.load(GAME_MUSIC)
+            pygame.mixer.music.play(-1)  # -1 = Endlosschleife
+        except (pygame.error, OSError) as e:
+            print(f"[WARNUNG] Musik konnte nicht gestartet werden: {e}")
+
+    @staticmethod
+    def _stop_test_music():
+        try:
+            pygame.mixer.music.fadeout(400)  # kurz ausblenden statt hart abschneiden
+        except pygame.error:
+            pass
 
     # ----------------------------------------------------------------- Zeichnen
 
@@ -516,15 +579,19 @@ class LevelEditor:
         first_col = scroll // CELL
         last_col = min(layout.width - 1, (scroll + WINDOW_WIDTH) // CELL)
 
-        # Blöcke
+        # Blöcke: erst der Hintergrund, dann die Blöcke davor
+        # (mit dem Hintergrund-Werkzeug halb durchsichtig, damit man den Hintergrund sieht)
+        blocks = self.faded if TOOLS[self.tool][0] == "background" else self.img
         for col in range(first_col, last_col + 1):
             x = col * CELL - scroll
             for row in range(layout.height):
+                if layout.back[row][col] == BACK_ROCK:
+                    surface.blit(self.img["background"], (x, row * CELL))
                 char = layout.cells[row][col]
                 if char == GROUND:
-                    surface.blit(self.img["ground"], (x, row * CELL))
+                    surface.blit(blocks["ground"], (x, row * CELL))
                 elif char == CRACKED:
-                    surface.blit(self.img["cracked"], (x, row * CELL))
+                    surface.blit(blocks["cracked"], (x, row * CELL))
 
         surface.blit(self.grid_overlay, (-(scroll % CELL), 0))
 
@@ -601,8 +668,9 @@ class LevelEditor:
         pygame.draw.polygon(surface, arrow_color, [(next_rect.left + 6, next_rect.top + 4),
                                                    (next_rect.right - 6, next_rect.centery),
                                                    (next_rect.left + 6, next_rect.bottom - 4)])
+        center_x = (prev_rect.right + next_rect.left) // 2
         title = self.big_font.render(f"LEVEL {self.level_number}", True, COLOR_TEXT)
-        surface.blit(title, title.get_rect(center=((prev_rect.right + next_rect.left) // 2, prev_rect.centery)))
+        surface.blit(title, title.get_rect(center=(center_x, prev_rect.centery)))
 
         if self.dirty:
             status, color = "ungespeichert *", COLOR_FOCUS
@@ -611,11 +679,11 @@ class LevelEditor:
         else:
             status, color = "Original (erzeugt)", COLOR_DIM
         text = self.small_font.render(status, True, color)
-        surface.blit(text, text.get_rect(center=(471, VIEW_HEIGHT + 54)))
+        surface.blit(text, text.get_rect(center=(center_x, VIEW_HEIGHT + 54)))
         cell = self._cell_at(pygame.mouse.get_pos())
         if cell is not None:
             text = self.small_font.render(f"Feld {cell[0]} / {cell[1]}", True, COLOR_DIM)
-            surface.blit(text, text.get_rect(center=(471, VIEW_HEIGHT + 70)))
+            surface.blit(text, text.get_rect(center=(center_x, VIEW_HEIGHT + 70)))
 
         self._render_minimap(surface)
 
@@ -635,6 +703,8 @@ class LevelEditor:
             layout = self.layout
             for row in range(layout.height):
                 for col in range(layout.width):
+                    if layout.back[row][col] == BACK_ROCK:
+                        image.fill((65, 65, 70), (col * s, row * s, s, s))
                     char = layout.cells[row][col]
                     if char == GROUND:
                         image.fill((150, 150, 150), (col * s, row * s, s, s))
@@ -688,5 +758,24 @@ class LevelEditor:
         self.screen.blit(text, text.get_rect(center=box.center))
 
 
+def _parse_args(args):
+    """Level-Nummer und/oder Werkzeug von der Kommandozeile, z.B. ["3", "hintergrund"]"""
+    level_number, tool = 1, 0
+    tools = {}
+    for i, (tool_id, label, _) in enumerate(TOOLS):
+        tools[tool_id.lower()] = i
+        tools[label.lower()] = i
+    for arg in args:
+        word = arg.lower()
+        if word.isdigit() and 1 <= int(word) <= config.LEVEL_COUNT:
+            level_number = int(word)
+        elif word in tools:
+            tool = tools[word]
+        else:
+            print(f"[WARNUNG] Unbekannte Angabe '{arg}' - möglich: Level 1-{config.LEVEL_COUNT} "
+                  f"oder {', '.join(label for _, label, _ in TOOLS)}")
+    return level_number, tool
+
+
 if __name__ == "__main__":
-    LevelEditor().run()
+    LevelEditor(*_parse_args(sys.argv[1:])).run()

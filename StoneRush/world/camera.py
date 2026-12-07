@@ -59,5 +59,9 @@ class Camera:
             self.position.y = max_y
 
     def get_offset(self):
-        """Get camera offset as tuple (x, y)"""
-        return (self.position.x, self.position.y)
+        """Get camera offset as tuple (x, y)
+
+        Auf ganze Pixel gerundet: so wird alles (Stein, Blöcke, Schleime) um genau gleich viel
+        verschoben. Mit Kommazahlen rundet jedes Ding anders, und der Stein zittert beim
+        Laufen um 1 Pixel gegen den Boden. Die Kamera selbst bewegt sich weiter weich."""
+        return (round(self.position.x), round(self.position.y))

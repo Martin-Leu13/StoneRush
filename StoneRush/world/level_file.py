@@ -5,6 +5,8 @@ Gibt es für ein Level eine Datei, lädt das Spiel sie statt des automatisch erz
 Format (Zeile 0 = oben, Spalte 0 = links, ein Feld = ein 32x32-Block):
 {
   "rows": ["....", ...],          20 Zeilen à 100 Zeichen: "." leer, "#" Boden, "C" rissiger Block
+  "background": ["....", ...],    Hintergrund-Ebene, genauso aufgebaut: "." leer, "B" Hintergrund-Stein
+                                  (ohne Hitbox, liegt hinter den Blöcken; fehlt in älteren Dateien)
   "player": [spalte, zeile],      Startfeld des Spielers
   "goal": [spalte, zeile],        Feld unten links des Ziels (Ziel ist 2 Felder breit, 3 hoch)
   "enemies": [[spalte, zeile]]    ein Schleim pro Feld
@@ -23,6 +25,10 @@ CRACKED = "C"
 CHAR_TO_BLOCK = {GROUND: BlockType.GROUND, CRACKED: BlockType.CRACKED}
 BLOCK_TO_CHAR = {BlockType.GROUND: GROUND, BlockType.CRACKED: CRACKED}
 
+# Hintergrund-Ebene: Steine ohne Hitbox, die hinter den normalen Blöcken liegen
+BACK_ROCK = "B"
+BACK_CHARS = {BACK_ROCK}
+
 GOAL_WIDTH_CELLS = 2
 GOAL_HEIGHT_CELLS = 3
 
@@ -34,6 +40,7 @@ class LevelLayout:
         self.width = config.LEVEL_WIDTH_BLOCKS
         self.height = config.LEVEL_HEIGHT_BLOCKS
         self.cells = [[EMPTY] * self.width for _ in range(self.height)]  # cells[zeile][spalte]
+        self.back = [[EMPTY] * self.width for _ in range(self.height)]   # Hintergrund-Ebene, genauso
         self.player = (2, self.height - 4)
         self.goal = (self.width - 4, self.height - 4)
         self.enemies = set()
@@ -41,6 +48,7 @@ class LevelLayout:
     def copy(self):
         other = LevelLayout()
         other.cells = [row[:] for row in self.cells]
+        other.back = [row[:] for row in self.back]
         other.player = self.player
         other.goal = self.goal
         other.enemies = set(self.enemies)
@@ -55,6 +63,13 @@ class LevelLayout:
     def set(self, col, row, char):
         if self.in_bounds(col, row):
             self.cells[row][col] = char
+
+    def get_back(self, col, row):
+        return self.back[row][col] if self.in_bounds(col, row) else EMPTY
+
+    def set_back(self, col, row, char):
+        if self.in_bounds(col, row):
+            self.back[row][col] = char
 
     def clamp_goal(self, col, row):
         """Ziel-Feld (unten links) so begrenzen, dass das ganze Ziel im Level liegt"""
@@ -74,6 +89,7 @@ class LevelLayout:
     def to_dict(self):
         return {
             "rows": ["".join(row) for row in self.cells],
+            "background": ["".join(row) for row in self.back],
             "player": list(self.player),
             "goal": list(self.goal),
             "enemies": [list(cell) for cell in sorted(self.enemies)],
@@ -87,6 +103,11 @@ class LevelLayout:
             for c, char in enumerate(rows[r][:layout.width]):
                 if char in CHAR_TO_BLOCK:
                     layout.cells[r][c] = char
+        back_rows = data.get("background", [])  # ältere Level-Dateien haben keine Hintergrund-Ebene
+        for r in range(min(len(back_rows), layout.height)):
+            for c, char in enumerate(back_rows[r][:layout.width]):
+                if char in BACK_CHARS:
+                    layout.back[r][c] = char
         col, row = (int(v) for v in data["player"])
         if layout.in_bounds(col, row):
             layout.player = (col, row)

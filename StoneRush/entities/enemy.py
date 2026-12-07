@@ -52,6 +52,7 @@ class Enemy(GameObject):
         self.level = level
         self.is_dead = False
         self.is_grounded = False
+        self.standing_on = None  # anderer Schleim, auf dessen Kopf er gerade steht (vom Kollisionssystem)
         self.is_chasing = False
         self.facing_direction = Direction.LEFT
         self.prev_position = pygame.Vector2(x, y)  # für die Kollisionsauflösung
@@ -60,6 +61,8 @@ class Enemy(GameObject):
         self.jump_cooldown = 0.0
         self.hop_timer = random.uniform(0.5, 2.0)  # zufällig, damit nicht alle gleichzeitig hüpfen
         self.air_velocity_x = 0.0  # geplante x-Geschwindigkeit des aktuellen Sprungs
+        self.bumped_in_air = False  # in der Luft gegen einen anderen Schleim gestoßen (vom Kollisionssystem)
+        self.dodge_timer = None  # Reaktionszeit, bis er einem Ramm-Angriff ausweicht (None = keine Gefahr)
 
     def set_particle_system(self, particle_system):
         self.particle_system = particle_system
@@ -92,9 +95,17 @@ class Enemy(GameObject):
         self.jump_cooldown = max(0.0, self.jump_cooldown - delta)
         self.hop_timer -= delta
 
+        dodged = self._update_dodge(delta)
         if self.is_grounded:
-            self._think_on_ground(dx, dy)
+            self.bumped_in_air = False
+            if not dodged:
+                self._think_on_ground(dx, dy)
         else:
+            if self.bumped_in_air:
+                # Ein anderer Schleim hat den Sprung gestört (z.B. Kopf gestoßen) -> neu zielen,
+                # damit er nicht zu kurz springt und in einer Lücke landet
+                self.bumped_in_air = False
+                self._replan_in_air()
             # Der Sprung wird so geflogen, wie er geplant wurde (drückt z.B. an einer Wand weiter
             # nach vorne und kommt so über sie drüber)
             self.velocity.x = self.air_velocity_x
@@ -116,15 +127,23 @@ class Enemy(GameObject):
         move_dir = 0
         if self.is_chasing and abs(dx) > self.STOP_DISTANCE:
             move_dir = 1 if dx > 0 else -1
+        if self.standing_on is not None:
+            # Steht auf dem Kopf eines anderen Schleims -> zuerst runter, und zwar zu der Seite,
+            # auf der er schon weiter übersteht (bleibt jedes Bild gleich -> kein Hin und Her)
+            move_dir = self.off_head_side()
 
         jump_vx = None  # None = nicht springen, sonst x-Geschwindigkeit des geplanten Sprungs
         can_jump = self.jump_cooldown <= 0
-        wall = move_dir != 0 and self._wall_ahead(move_dir)
+        # Ein anderer Schleim, der vor uns steht (und nicht selbst weiterläuft), zählt wie eine
+        # Wand: drüberspringen, wenn das sicher geht - sonst dahinter anstellen statt drängeln
+        blocker = self._slime_ahead(move_dir) if move_dir != 0 else None
+        wall = move_dir != 0 and (self._wall_ahead(move_dir) or blocker is not None)
 
         if move_dir != 0 and not wall and not self._ground_ahead(move_dir):
-            # An einer Kante
-            if dy > config.BLOCK_SIZE / 2 and self._floor_below_ahead(move_dir):
-                pass  # Spieler ist weiter unten und unten ist Boden -> einfach runterfallen
+            # An einer Kante (oder am Rand des Kopfes, auf dem er steht)
+            if ((dy > config.BLOCK_SIZE / 2 or self.standing_on is not None)
+                    and self._floor_below_ahead(move_dir)):
+                pass  # Spieler ist weiter unten (oder er steht auf einem Schleim) -> runter
             else:
                 if can_jump:
                     jump_vx = self._plan_jump(dx, move_dir)  # über die Lücke, falls sicher
@@ -145,6 +164,57 @@ class Enemy(GameObject):
         if jump_vx is not None:
             self._jump(jump_vx)
 
+    # ------------------------------------------------------- Ramm-Angriffen ausweichen
+
+    DODGE_RANGE = 160  # px: ab diesem Abstand bemerkt er, dass der Stein im Dash auf ihn zukommt
+    DODGE_REACTION = (0.10, 0.30)  # s: so lange braucht er (zufällig), bis er hochspringt
+    DODGE_CLEARANCE = 4  # px: so viel Platz braucht er über dem Stein, damit der drunter durchrammt
+
+    def _update_dodge(self, delta):
+        """Weicht einem Ramm-Angriff aus, indem er senkrecht hochspringt (True = gerade gesprungen).
+        Er braucht dafür eine kurze Reaktionszeit: Wer von weit weg anrammt, wird oft
+        übersprungen - wer aus der Nähe rammt, trifft fast immer."""
+        player = self.level.get_player()
+        if self._ram_threat_distance(player) is None:
+            self.dodge_timer = None
+            return False
+        if self.dodge_timer is None:
+            self.dodge_timer = random.uniform(*self.DODGE_REACTION)  # gerade bemerkt
+            return False
+        self.dodge_timer -= delta
+        if self.dodge_timer > 0 or not self.is_grounded or not self._can_dodge_up(player):
+            return False
+        self.dodge_timer = None
+        self._jump(0.0)
+        return True
+
+    def _ram_threat_distance(self, player):
+        """Kommt der Stein gerade im Dash auf unserer Höhe auf uns zu?
+        Ergebnis: Abstand in px (zwischen den Kanten) - oder None, wenn keine Gefahr"""
+        if not player.is_ramming() or player.locked_dash_direction is None:
+            return None
+        if (player.position.y >= self.position.y + self.height or
+                player.position.y + player.height <= self.position.y):
+            return None  # nicht auf unserer Höhe
+        if player.locked_dash_direction.get_value() > 0:
+            gap = self.position.x - (player.position.x + player.width)
+        else:
+            gap = player.position.x - (self.position.x + self.width)
+        if gap < 0 or gap > self.DODGE_RANGE:
+            return None  # schon vorbei / hinter ihm - oder noch zu weit weg
+        return gap
+
+    def _can_dodge_up(self, player):
+        """Ist über ihm genug Platz, damit der Stein drunter durchpasst - und landet er wieder sicher?"""
+        # So weit muss er hoch, bis seine Unterkante über der Oberkante des Steins ist
+        needed = max(self.position.y + self.height - player.position.y, 0) + self.DODGE_CLEARANCE
+        others = self._other_slimes()
+        for lift in (needed / 2, needed):
+            if self._box_blocked(self.position.x, self.position.y - lift, others):
+                return False  # Decke (oder ein Schleim) direkt über ihm
+        landing = self._predict_jump(0.0, others)
+        return landing is not None and not landing[3]
+
     def _jump(self, velocity_x):
         self.velocity.y = config.ENEMY_JUMP_VELOCITY
         self.velocity.x = velocity_x
@@ -162,18 +232,26 @@ class Enemy(GameObject):
 
     def _plan_jump(self, dx, move_dir):
         """x-Geschwindigkeit für einen sicheren UND sinnvollen Sprung (None = keiner möglich).
-        Zuerst wird direkt auf den Spieler gezielt, sonst mit voller Geschwindigkeit."""
+        Zuerst wird direkt auf den Spieler gezielt, sonst mit voller Geschwindigkeit.
+        Die anderen Schleime sind dabei Hindernisse: über sie drüber, aber nie auf ihnen landen."""
         speed = config.ENEMY_CHASE_SPEED
         if move_dir == 0:
             candidates = [0.0]
         else:
             aimed = max(-speed, min(speed, dx / self.AIR_TIME))
             candidates = [aimed, move_dir * speed]
+        others = self._other_slimes()
         for velocity_x in candidates:
-            landing = self._predict_jump(velocity_x)
+            landing = self._predict_jump(velocity_x, others)
             if landing is None:
                 continue  # würde im Abgrund landen
-            land_x, land_y, bumped_head = landing
+            if others and self._predict_jump(velocity_x) is None:
+                # Mit den anderen Schleimen als Hindernis bleibt der Sprung kurz - aber wenn sie
+                # bis dahin weitergehen, fliegt er weiter und landet im Abgrund -> zu riskant
+                continue
+            land_x, land_y, bumped_head, on_slime = landing
+            if on_slime:
+                continue  # würde auf einem anderen Schleim landen
             if move_dir == 0:
                 if bumped_head:
                     continue  # Decke direkt über uns -> nicht auf der Stelle dagegen hüpfen
@@ -186,41 +264,139 @@ class Enemy(GameObject):
         self.jump_cooldown = self.REPLAN_DELAY
         return None
 
-    def _predict_jump(self, velocity_x):
-        """Sprung grob vorausberechnen (mit Decken, Wänden, Lücken).
-        Ergebnis: (x, y, Kopf gestoßen?) an der Landestelle - oder None, wenn er in den Abgrund fällt."""
+    def _replan_in_air(self):
+        """Mitten im Flug eine x-Geschwindigkeit suchen, mit der er sicher landet - am liebsten
+        weiter in die geplante Richtung, sonst langsamer, senkrecht oder zurück"""
+        speed = config.ENEMY_CHASE_SPEED
+        planned = self.air_velocity_x
+        if planned == 0:
+            candidates = [0.0, speed, -speed]
+        else:
+            candidates = [planned, planned / 2, 0.0, -planned / 2, -planned]
+        others = self._other_slimes()
+        for velocity_x in candidates:
+            if (self._predict_jump(velocity_x, others, self.velocity.y) is not None
+                    and self._predict_jump(velocity_x, (), self.velocity.y) is not None):
+                self.air_velocity_x = velocity_x
+                return
+
+    def _predict_jump(self, velocity_x, others=(), velocity_y=config.ENEMY_JUMP_VELOCITY):
+        """Sprung grob vorausberechnen (mit Decken, Wänden, Lücken und den anderen Schleimen),
+        von der jetzigen Stelle aus mit dieser Anfangsgeschwindigkeit nach oben.
+        Ergebnis: (x, y, Kopf gestoßen?, auf Schleim gelandet?) an der Landestelle
+        - oder None, wenn er in den Abgrund fällt."""
         x, y = self.position.x, self.position.y
-        velocity_y = config.ENEMY_JUMP_VELOCITY
         bumped_head = False
-        dt = 1.0 / 30.0
+        # Genau wie im Spiel: 60 Bilder pro Sekunde, erst bewegen, dann Schwerkraft.
+        # (Gröbere Schritte rechnen den Bogen ein paar Pixel zu kurz - dann "landet"
+        # er in der Vorhersage noch auf einer Kante, die er in echt verfehlt.)
+        dt = 1.0 / 60.0
         max_x = self.level.pixel_width - self.width
-        for _ in range(150):  # höchstens 5 Sekunden
-            velocity_y = min(velocity_y + config.GRAVITY * dt, 1000.0)
+        for _ in range(300):  # höchstens 5 Sekunden
             new_x = min(max(x + velocity_x * dt, 0.0), max_x)
-            if not self._box_blocked(new_x, y):
+            if not self._box_blocked(new_x, y, others):
                 x = new_x  # (an einer Wand: bleibt stehen, drückt aber weiter)
             new_y = y + velocity_y * dt
-            if self._box_blocked(x, new_y):
-                if velocity_y > 0:
-                    return x, y, bumped_head  # gelandet
+            hit = self._box_blocked(x, new_y, others) if new_y != y else None
+            if hit:
+                if new_y > y:
+                    return x, y, bumped_head, hit == "slime"  # gelandet
                 velocity_y = 0.0  # Kopf gestoßen
                 bumped_head = True
             else:
                 y = new_y
+                velocity_y = min(velocity_y + config.GRAVITY * dt, 1000.0)
                 if y > self.level.pixel_height:
                     return None  # in den Abgrund gefallen
         return None
 
-    def _box_blocked(self, x, y):
-        """Überlappt der (etwas schmalere) Körper an dieser Stelle einen festen Block?"""
+    def _box_blocked(self, x, y, others=()):
+        """Überlappt der (etwas schmalere) Körper an dieser Stelle etwas Festes?
+        Ergebnis: "block", "slime" (ein anderer Schleim) oder None"""
         size = config.BLOCK_SIZE
         left = x + self.PREDICT_INSET
         right = x + self.width - self.PREDICT_INSET
         for col in range(int(left // size), int((right - 0.01) // size) + 1):
             for row in range(int(y // size), int((y + self.height - 0.01) // size) + 1):
                 if self.level.is_solid_at(col, row):
-                    return True
-        return False
+                    return "block"
+        for other in others:
+            if (left < other.position.x + other.width and right > other.position.x and
+                    y < other.position.y + other.height and y + self.height > other.position.y):
+                return "slime"
+        return None
+
+    def _other_slimes(self):
+        return [e for e in self.level.get_enemies() if e is not self and not e.is_dead]
+
+    def off_head_side(self):
+        """Seite (-1/1), zu der er vom Schleim unter ihm runterrutscht (0, wenn er auf keinem steht).
+        Am liebsten dorthin, wo er schon weiter übersteht (genau mittig: zum Spieler hin) -
+        aber nicht gegen eine Wand oder über einen Abgrund, wenn die andere Seite frei ist."""
+        if self.standing_on is None:
+            return 0
+        # Steht er auf zwei Schleimen zugleich (wie eine Brücke), zählen beide zusammen -
+        # sonst will er je nach Bild mal nach links und mal nach rechts und zittert auf der Stelle
+        below = self._slimes_below() or [self.standing_on]
+        left = min(o.position.x for o in below)
+        right = max(o.position.x + o.width for o in below)
+        offset = (self.position.x + self.width / 2) - (left + right) / 2
+        if abs(offset) >= 1:
+            first = 1 if offset > 0 else -1
+        else:
+            player = self.level.get_player()
+            first = 1 if player.position.x + player.width / 2 >= self.position.x + self.width / 2 else -1
+        for side in (first, -first):
+            if self._free_beside(left, right, below[0].position.y, side):
+                return side
+        return first
+
+    def _slimes_below(self):
+        """Alle Schleime, auf deren Kopf er gerade steht (gleiche Toleranz wie im Kollisionssystem)"""
+        feet = self.position.y + self.height
+        return [o for o in self._other_slimes()
+                if o.is_grounded
+                and self.position.x < o.position.x + o.width and self.position.x + self.width > o.position.x
+                and -0.5 <= o.position.y - feet <= 2]
+
+    def _free_beside(self, left, right, below_y, side):
+        """Kann er neben den Schleimen unter ihm (auf dieser Seite) runter -
+        ohne Wand, ohne einen weiteren Schleim dort und mit Boden darunter?"""
+        size = config.BLOCK_SIZE
+        x = right if side > 0 else left - self.width
+        col = int((x + self.width / 2) // size)
+        top_row = int(self.position.y // size)
+        feet_row = int((self.position.y + self.height - 0.01) // size)
+        if any(self.level.is_solid_at(col, row) for row in range(top_row, feet_row + 1)):
+            return False  # Wand
+        for o in self._other_slimes():
+            if (x < o.position.x + o.width and x + self.width > o.position.x and
+                    self.position.y < o.position.y + o.height and below_y + self.height > o.position.y):
+                return False  # da steht schon ein Schleim (er würde nur auf dessen Kopf landen)
+        return self.level.column_has_floor(col, feet_row + 1)
+
+    SLIME_LOOKAHEAD = 4  # px: so nah muss ein anderer Schleim vor uns sein, damit er im Weg ist
+
+    def _slime_ahead(self, move_dir):
+        """Steht ein anderer Schleim direkt vor uns im Weg? (None, wenn nicht -
+        oder wenn er selbst in unsere Richtung weiterläuft/springt: dann einfach hinterher)"""
+        my_center = self.position.x + self.width / 2
+        for other in self._other_slimes():
+            if (other.position.y >= self.position.y + self.height - 2 or
+                    other.position.y + other.height <= self.position.y + 2):
+                continue  # nicht auf unserer Höhe
+            if (other.position.x + other.width / 2 - my_center) * move_dir <= 0:
+                continue  # hinter uns
+            if move_dir > 0:
+                gap = other.position.x - (self.position.x + self.width)
+            else:
+                gap = self.position.x - (other.position.x + other.width)
+            if gap > self.SLIME_LOOKAHEAD:
+                continue
+            if not other.is_grounded or other.velocity.x * move_dir > 20:
+                continue  # läuft oder springt selbst weiter
+            return other
+        return None
 
     # ------------------------------------------------------- Umgebung prüfen
 

@@ -45,7 +45,8 @@ class SpriteManager:
 
         # Load block sprites
         print("[SPRITE MANAGER] Lade Block-Sprites...")
-        for name, filename in (("block_ground", "rock.png"), ("block_cracked", "crackedrock.png")):
+        for name, filename in (("block_ground", "rock.png"), ("block_cracked", "crackedrock.png"),
+                               ("block_background", "bgrock.png")):  # Hintergrund-Stein (ohne Hitbox)
             image = load(filename)
             self._sprites[name] = image.subsurface(image.get_bounding_rect()).copy()
             print(f"[OK] {filename} geladen: {self._sprites[name].get_size()}")
