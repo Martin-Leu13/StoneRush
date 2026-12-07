@@ -24,25 +24,31 @@ class SpriteManager:
         """Load all sprite images"""
         assets_path = os.path.join(os.path.dirname(__file__), "assets")
 
-        # Load player sprites
-        self._sprites["player_idle"] = pygame.image.load(
-            os.path.join(assets_path, "player_idle.png")
-        ).convert_alpha()
+        def load(name):
+            return pygame.image.load(os.path.join(assets_path, name)).convert_alpha()
 
-        self._sprites["player_walk"] = pygame.image.load(
-            os.path.join(assets_path, "player_walk.png")
-        ).convert_alpha()
+        # Die Pixel-Art liegt klein auf einer großen durchsichtigen Leinwand (100x100):
+        # hier wird nur der gezeichnete Teil ausgeschnitten
+
+        # Load player sprites (Stein) - alle mit demselben Ausschnitt, damit nichts verrutscht
+        idle = load("idle.png")
+        walk = load("walk.png")
+        dash = load("dash.png")
+        body = idle.get_bounding_rect().union(walk.get_bounding_rect())
+        self._sprites["player_idle"] = idle.subsurface(body).copy()
+        self._sprites["player_walk"] = walk.subsurface(body).copy()
+        # Dash: derselbe Ausschnitt plus die Speed-Linien links vom Stein
+        # (der Stein schaut im Bild nach rechts, die Linien sind hinter ihm)
+        left = min(dash.get_bounding_rect().left, body.left)
+        self._sprites["player_dash"] = dash.subsurface(
+            (left, body.top, body.right - left, body.height)).copy()
 
         # Load block sprites
         print("[SPRITE MANAGER] Lade Block-Sprites...")
-        block_ground_path = os.path.join(assets_path, "block_ground.png")
-        block_cracked_path = os.path.join(assets_path, "block_cracked.png")
-
-        self._sprites["block_ground"] = pygame.image.load(block_ground_path).convert_alpha()
-        print(f"[OK] block_ground.png geladen: {self._sprites['block_ground'].get_size()}")
-
-        self._sprites["block_cracked"] = pygame.image.load(block_cracked_path).convert_alpha()
-        print(f"[OK] block_cracked.png geladen: {self._sprites['block_cracked'].get_size()}")
+        for name, filename in (("block_ground", "rock.png"), ("block_cracked", "crackedrock.png")):
+            image = load(filename)
+            self._sprites[name] = image.subsurface(image.get_bounding_rect()).copy()
+            print(f"[OK] {filename} geladen: {self._sprites[name].get_size()}")
 
         # Load enemy sprite (Schleim) - optional: fehlt die Datei, zeichnet der Gegner ein Rechteck
         enemy_path = os.path.join(assets_path, "enemy.png")

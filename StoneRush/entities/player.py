@@ -100,21 +100,23 @@ class Player(GameObject):
         # Scale sprites to match player size
         if self.sprite_idle:
             original_size = self.sprite_idle.get_size()
-            print(f"player_idle.png original size: {original_size}")
+            print(f"idle.png original size: {original_size}")
             self.sprite_idle = pygame.transform.scale(self.sprite_idle, target_size)
             final_size = self.sprite_idle.get_size()
-            print(f"[OK] player_idle.png scaled to: {final_size}")
+            print(f"[OK] idle.png scaled to: {final_size}")
         else:
-            print("[ERROR] player_idle.png NOT loaded!")
+            print("[ERROR] idle.png NOT loaded!")
 
         if self.sprite_walk:
             original_size = self.sprite_walk.get_size()
-            print(f"player_walk.png original size: {original_size}")
+            print(f"walk.png original size: {original_size}")
             self.sprite_walk = pygame.transform.scale(self.sprite_walk, target_size)
             final_size = self.sprite_walk.get_size()
-            print(f"[OK] player_walk.png scaled to: {final_size}")
+            print(f"[OK] walk.png scaled to: {final_size}")
         else:
-            print("[ERROR] player_walk.png NOT loaded!")
+            print("[ERROR] walk.png NOT loaded!")
+
+        self.sprite_dash, self.dash_trail_width = self._make_dash_sprite(target_size)
 
         # Verify both sprites are exactly the same size
         if self.sprite_idle and self.sprite_walk:
@@ -124,6 +126,25 @@ class Player(GameObject):
                 print(f"[WARNING] Sprite sizes don't match!")
                 print(f"  idle: {self.sprite_idle.get_size()}")
                 print(f"  walk: {self.sprite_walk.get_size()}")
+
+    def _make_dash_sprite(self, target_size):
+        """Dash-Bild: der Stein wird genau wie beim Stehen skaliert (damit nichts springt),
+        die Speed-Linien hängen links daneben. Gibt (Bild, Breite der Linien) zurück."""
+        dash = self.sprite_manager.get_sprite("player_dash")
+        idle = self.sprite_manager.get_sprite("player_idle")  # unskaliert
+        if dash is None or idle is None:
+            return None, 0
+        body_w, height = idle.get_width(), dash.get_height()
+        trail_w = dash.get_width() - body_w  # Pixel links vom Stein (Speed-Linien)
+        trail_px = round(trail_w * target_size[0] / body_w)
+
+        image = pygame.Surface((trail_px + target_size[0], target_size[1]), pygame.SRCALPHA)
+        body = dash.subsurface((trail_w, 0, body_w, height))
+        image.blit(pygame.transform.scale(body, target_size), (trail_px, 0))
+        if trail_w > 0:
+            trail = dash.subsurface((0, 0, trail_w, height))
+            image.blit(pygame.transform.scale(trail, (trail_px, target_size[1])), (0, 0))
+        return image, trail_px
 
     def update(self, delta):
         """Update player state and timers"""
@@ -402,7 +423,16 @@ class Player(GameObject):
 
         # Choose sprite based on state and animation frame
         sprite_name = ""
-        if self.state == PlayerState.WALKING:
+        direction = self.facing_direction
+        # auch beim kurzen Einfrieren nach einem Treffer im Dash bleibt das Dash-Bild
+        dashing = self.state == PlayerState.RAMMING or (self.is_impact_frozen and self.was_ramming_before_freeze)
+        if dashing and self.sprite_dash:
+            current_sprite = self.sprite_dash.copy()
+            sprite_name = "dash"
+            direction = self.locked_dash_direction or self.facing_direction
+            if direction == Direction.RIGHT:
+                screen_x -= self.dash_trail_width  # Speed-Linien hinter dem Stein
+        elif self.state == PlayerState.WALKING:
             # Alternate between idle and walk sprite when walking
             if self.animation_controller.is_walking_frame():
                 current_sprite = self.sprite_walk.copy()
@@ -411,7 +441,7 @@ class Player(GameObject):
                 current_sprite = self.sprite_idle.copy()
                 sprite_name = "idle"
         else:
-            # Use idle sprite for all non-walking states (idle, jumping, falling, ramming)
+            # Use idle sprite for all other states (idle, jumping, falling)
             current_sprite = self.sprite_idle.copy()
             sprite_name = "idle"
 
@@ -422,27 +452,14 @@ class Player(GameObject):
 
         if current_sprite:
             # Flip sprite if facing left
-            if self.facing_direction == Direction.LEFT:
+            if direction == Direction.LEFT:
                 current_sprite = pygame.transform.flip(current_sprite, True, False)
 
             # Apply flashing effect if invulnerable
             if self.is_invulnerable and int(self.invulnerability_timer * 10) % 2 == 0:
                 # Create white tinted version for flash effect
-                current_sprite.fill((255, 255, 255, 100), special_flags=pygame.BLEND_RGBA_ADD)
+                # (nur die Farbe aufhellen - durchsichtige Pixel bleiben durchsichtig, sonst blinkt ein Kasten)
+                current_sprite.fill((255, 255, 255), special_flags=pygame.BLEND_RGB_ADD)
 
-            # Draw the sprite
+            # Draw the sprite (die Speed-Linien beim Dash sind im Bild dash.png)
             surface.blit(current_sprite, (int(screen_x), int(screen_y)))
-
-            # Ram indicator (speed lines)
-            if self.state == PlayerState.RAMMING:
-                if self.facing_direction == Direction.RIGHT:
-                    line_x = screen_x - 10
-                else:
-                    line_x = screen_x + self.width + 10
-
-                pygame.draw.line(surface, config.COLOR_WHITE,
-                               (line_x, screen_y + 10),
-                               (line_x - self.facing_direction.get_value() * 8, screen_y + 10), 3)
-                pygame.draw.line(surface, config.COLOR_WHITE,
-                               (line_x, screen_y + 20),
-                               (line_x - self.facing_direction.get_value() * 6, screen_y + 20), 3)
