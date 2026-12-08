@@ -24,10 +24,11 @@ WINDOW_WIDTH = 1024
 VIEW_HEIGHT = config.LEVEL_HEIGHT_BLOCKS * CELL  # 640: das ganze Level passt in der Höhe drauf
 TOOLBAR_HEIGHT = 80
 WINDOW_HEIGHT = VIEW_HEIGHT + TOOLBAR_HEIGHT
-MAX_SCROLL = config.LEVEL_WIDTH_BLOCKS * CELL - WINDOW_WIDTH
 SCROLL_SPEED = 700  # px/s mit Pfeiltasten
 WHEEL_STEP = 3 * CELL  # px pro Mausrad-Raster
-MINIMAP_SCALE = 3  # px pro Feld
+MINIMAP_WIDTH = 300  # px: so breit ist die Minimap - lange Level werden hineingestaucht
+MINIMAP_HEIGHT = config.LEVEL_HEIGHT_BLOCKS * 3
+RESIZE_STEP = 10  # Spalten pro Druck auf + / -
 UNDO_LIMIT = 100
 
 TOOLS = [
@@ -49,6 +50,7 @@ HELP_LINES = [
     "7: Hintergrund-Stein - ohne Hitbox, liegt hinter den Blöcken",
     "   (sichtbar, wenn der Block davor zerstört wird)",
     "Mausrad / Pfeiltasten: scrollen            Pos1 / Ende: Anfang / Ende",
+    "+ / -: Level 10 Blöcke länger / kürzer (rechts)",
     "Bild auf / Bild ab: anderes Level          Strg+S: speichern",
     "Strg+Z: rückgängig                         Strg+R: Original-Level laden",
     "F5: Level testen (im Test: ESC = zurück)   H: Hilfe an/aus   ESC: beenden",
@@ -201,8 +203,9 @@ class LevelEditor:
         self.undo_stack = []
         self.dirty = False
         self.version += 1
+        self._scroll_to(self.scroll_x)  # das neue Level ist vielleicht kürzer
         source = "eigene Datei" if self.has_file else "erzeugtes Original"
-        self._show_message(f"Level {level_number} geladen ({source})")
+        self._show_message(f"Level {level_number} geladen ({source}, {self.layout.width} Blöcke lang)")
 
     # ------------------------------------------------------------ Hauptschleife
 
@@ -236,8 +239,11 @@ class LevelEditor:
         if self.message_timer > 0:
             self.message_timer -= delta
 
+    def _max_scroll(self):
+        return self.layout.width * CELL - WINDOW_WIDTH
+
     def _scroll_to(self, x):
-        self.scroll_x = max(0.0, min(float(MAX_SCROLL), x))
+        self.scroll_x = max(0.0, min(float(self._max_scroll()), x))
 
     def _show_message(self, text):
         self.message = text
@@ -294,7 +300,11 @@ class LevelEditor:
         elif event.key == pygame.K_HOME:
             self._scroll_to(0)
         elif event.key == pygame.K_END:
-            self._scroll_to(MAX_SCROLL)
+            self._scroll_to(self._max_scroll())
+        elif event.key in (pygame.K_PLUS, pygame.K_KP_PLUS):
+            self._resize(RESIZE_STEP)
+        elif event.key in (pygame.K_MINUS, pygame.K_KP_MINUS):
+            self._resize(-RESIZE_STEP)
         else:
             for i, (_, _, key) in enumerate(TOOLS):
                 if event.key == key:
@@ -442,8 +452,11 @@ class LevelEditor:
         return pygame.Rect(586, VIEW_HEIGHT + 8, 24, 34)
 
     def _minimap_rect(self):
-        return pygame.Rect(616, VIEW_HEIGHT + 10, config.LEVEL_WIDTH_BLOCKS * MINIMAP_SCALE,
-                           config.LEVEL_HEIGHT_BLOCKS * MINIMAP_SCALE)
+        return pygame.Rect(616, VIEW_HEIGHT + 10, MINIMAP_WIDTH, MINIMAP_HEIGHT)
+
+    def _minimap_scale(self):
+        """px pro Spalte in der Minimap (lange Level werden schmaler gezeichnet)"""
+        return MINIMAP_WIDTH / self.layout.width
 
     def _save_rect(self):
         return pygame.Rect(922, VIEW_HEIGHT + 6, 96, 32)
@@ -469,7 +482,7 @@ class LevelEditor:
             self._scroll_from_minimap(pos)
 
     def _scroll_from_minimap(self, pos):
-        col = (pos[0] - self._minimap_rect().x) / MINIMAP_SCALE
+        col = (pos[0] - self._minimap_rect().x) / self._minimap_scale()
         self._scroll_to(col * CELL - WINDOW_WIDTH / 2)  # angeklickte Stelle in die Mitte
 
     # ------------------------------------------------------------ Aktionen
@@ -505,6 +518,25 @@ class LevelEditor:
         self.dirty = True
         self.version += 1
         self._show_message("Original-Level geladen (Strg+Z = rückgängig, Strg+S = speichern)")
+
+    def _resize(self, step):
+        """Level rechts um ein paar Spalten länger oder kürzer machen"""
+        width = self.layout.width + step
+        if not level_file.MIN_WIDTH <= width <= level_file.MAX_WIDTH:
+            limit = level_file.MIN_WIDTH if step < 0 else level_file.MAX_WIDTH
+            self._show_message(f"Geht nicht: ein Level ist {limit} Blöcke {'kurz' if step < 0 else 'lang'} "
+                               f"{'oder länger' if step < 0 else 'oder kürzer'}")
+            return
+        self._push_undo(self.layout.copy())
+        self.layout.resize(width)
+        self.dirty = True
+        self.version += 1
+        if step > 0:
+            self._scroll_to(self._max_scroll())  # zeigen, wo es Platz gibt
+            self._show_message(f"Level ist jetzt {width} Blöcke lang (neue Spalten rechts)")
+        else:
+            self._scroll_to(self.scroll_x)
+            self._show_message(f"Level ist jetzt {width} Blöcke lang (Strg+Z holt das Abgeschnittene zurück)")
 
     def _change_level(self, step):
         target = self.level_number + step
@@ -681,9 +713,9 @@ class LevelEditor:
         text = self.small_font.render(status, True, color)
         surface.blit(text, text.get_rect(center=(center_x, VIEW_HEIGHT + 54)))
         cell = self._cell_at(pygame.mouse.get_pos())
-        if cell is not None:
-            text = self.small_font.render(f"Feld {cell[0]} / {cell[1]}", True, COLOR_DIM)
-            surface.blit(text, text.get_rect(center=(center_x, VIEW_HEIGHT + 70)))
+        info = f"Feld {cell[0]} / {cell[1]}" if cell is not None else f"{self.layout.width} Blöcke lang"
+        text = self.small_font.render(info, True, COLOR_DIM)
+        surface.blit(text, text.get_rect(center=(center_x, VIEW_HEIGHT + 70)))
 
         self._render_minimap(surface)
 
@@ -699,26 +731,35 @@ class LevelEditor:
         if version != self.version:
             image = pygame.Surface(rect.size)
             image.fill((20, 30, 80))
-            s = MINIMAP_SCALE
+            scale = self._minimap_scale()
+            s = MINIMAP_HEIGHT // config.LEVEL_HEIGHT_BLOCKS  # px pro Zeile
+
+            def cell(col, row, cols=1, rows=1):
+                # jede Spalte mindestens 1 px breit, auch wenn das Level sehr lang ist
+                x0 = int(col * scale)
+                x1 = max(x0 + 1, int((col + cols) * scale))
+                return (x0, row * s, x1 - x0, rows * s)
+
             layout = self.layout
             for row in range(layout.height):
                 for col in range(layout.width):
                     if layout.back[row][col] == BACK_ROCK:
-                        image.fill((65, 65, 70), (col * s, row * s, s, s))
+                        image.fill((65, 65, 70), cell(col, row))
                     char = layout.cells[row][col]
                     if char == GROUND:
-                        image.fill((150, 150, 150), (col * s, row * s, s, s))
+                        image.fill((150, 150, 150), cell(col, row))
                     elif char == CRACKED:
-                        image.fill((153, 102, 51), (col * s, row * s, s, s))
+                        image.fill((153, 102, 51), cell(col, row))
             goal_col, goal_row = layout.goal
-            image.fill(config.COLOR_GOAL, (goal_col * s, (goal_row - 2) * s, 2 * s, 3 * s))
+            image.fill(config.COLOR_GOAL, cell(goal_col, goal_row - 2, 2, 3))
             for col, row in layout.enemies:
-                image.fill((255, 0, 85), (col * s, row * s, s, s))
-            image.fill(config.COLOR_WHITE, (layout.player[0] * s, layout.player[1] * s, s, s))
+                image.fill((255, 0, 85), cell(col, row))
+            image.fill(config.COLOR_WHITE, cell(layout.player[0], layout.player[1]))
             self._minimap_cache = (self.version, image)
         surface.blit(image, rect)
-        view = pygame.Rect(rect.x + int(self.scroll_x / CELL * MINIMAP_SCALE), rect.y,
-                           WINDOW_WIDTH // CELL * MINIMAP_SCALE, rect.height)
+        scale = self._minimap_scale()
+        view = pygame.Rect(rect.x + int(self.scroll_x / CELL * scale), rect.y,
+                           max(2, int(WINDOW_WIDTH / CELL * scale)), rect.height)
         pygame.draw.rect(surface, (255, 230, 0), view, 1)
         pygame.draw.rect(surface, config.COLOR_BLACK, rect, 1)
 

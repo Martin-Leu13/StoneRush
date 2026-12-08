@@ -4,7 +4,8 @@ Gibt es für ein Level eine Datei, lädt das Spiel sie statt des automatisch erz
 
 Format (Zeile 0 = oben, Spalte 0 = links, ein Feld = ein 32x32-Block):
 {
-  "rows": ["....", ...],          20 Zeilen à 100 Zeichen: "." leer, "#" Boden, "C" rissiger Block
+  "rows": ["....", ...],          20 Zeilen, alle gleich lang (= Breite des Levels, mindestens 100):
+                                  "." leer, "#" Boden, "C" rissiger Block
   "background": ["....", ...],    Hintergrund-Ebene, genauso aufgebaut: "." leer, "B" Hintergrund-Stein
                                   (ohne Hitbox, liegt hinter den Blöcken; fehlt in älteren Dateien)
   "player": [spalte, zeile],      Startfeld des Spielers
@@ -33,11 +34,15 @@ GOAL_WIDTH_CELLS = 2
 GOAL_HEIGHT_CELLS = 3
 
 
+MIN_WIDTH = config.LEVEL_WIDTH_BLOCKS  # kürzer als 100 Blöcke wird kein Level
+MAX_WIDTH = 400
+
+
 class LevelLayout:
     """Ein Level als Raster: Blöcke, Startfeld, Ziel und Schleime"""
 
-    def __init__(self):
-        self.width = config.LEVEL_WIDTH_BLOCKS
+    def __init__(self, width=config.LEVEL_WIDTH_BLOCKS):
+        self.width = max(MIN_WIDTH, min(MAX_WIDTH, int(width)))
         self.height = config.LEVEL_HEIGHT_BLOCKS
         self.cells = [[EMPTY] * self.width for _ in range(self.height)]  # cells[zeile][spalte]
         self.back = [[EMPTY] * self.width for _ in range(self.height)]   # Hintergrund-Ebene, genauso
@@ -46,13 +51,25 @@ class LevelLayout:
         self.enemies = set()
 
     def copy(self):
-        other = LevelLayout()
+        other = LevelLayout(self.width)
         other.cells = [row[:] for row in self.cells]
         other.back = [row[:] for row in self.back]
         other.player = self.player
         other.goal = self.goal
         other.enemies = set(self.enemies)
         return other
+
+    def resize(self, width):
+        """Level länger oder kürzer machen (rechts Spalten anhängen oder abschneiden).
+        Was abgeschnitten wird, ist weg; Start und Ziel rücken notfalls nach links."""
+        width = max(MIN_WIDTH, min(MAX_WIDTH, int(width)))
+        for grid in (self.cells, self.back):
+            for r, row in enumerate(grid):
+                grid[r] = row[:width] + [EMPTY] * (width - len(row))
+        self.width = width
+        self.enemies = {(c, r) for c, r in self.enemies if c < width}
+        self.player = (min(self.player[0], width - 1), self.player[1])
+        self.goal = self.clamp_goal(*self.goal)
 
     def in_bounds(self, col, row):
         return 0 <= col < self.width and 0 <= row < self.height
@@ -97,8 +114,8 @@ class LevelLayout:
 
     @classmethod
     def from_dict(cls, data):
-        layout = cls()
         rows = data["rows"]
+        layout = cls(max((len(row) for row in rows), default=config.LEVEL_WIDTH_BLOCKS))
         for r in range(min(len(rows), layout.height)):
             for c, char in enumerate(rows[r][:layout.width]):
                 if char in CHAR_TO_BLOCK:

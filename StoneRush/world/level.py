@@ -25,8 +25,10 @@ class Level:
         # (wird ein Block davor zerstört, sieht man sie)
         self.background_cells = set()  # (Spalte, Zeile)
         self.background_image = None
-        self.pixel_width = config.LEVEL_WIDTH_BLOCKS * config.BLOCK_SIZE
-        self.pixel_height = config.LEVEL_HEIGHT_BLOCKS * config.BLOCK_SIZE
+        self.width_blocks = config.LEVEL_WIDTH_BLOCKS  # Level aus dem Editor können länger sein
+        self.height_blocks = config.LEVEL_HEIGHT_BLOCKS
+        self.pixel_width = self.width_blocks * config.BLOCK_SIZE
+        self.pixel_height = self.height_blocks * config.BLOCK_SIZE
         self.enemies = []
         self.player = None
         self.goal_bounds = None
@@ -47,6 +49,8 @@ class Level:
     def _build_from_layout(self, layout):
         """Build level from a LevelLayout (grid cells, row 0 = top)"""
         size = config.BLOCK_SIZE
+        self.width_blocks = layout.width
+        self.pixel_width = self.width_blocks * size
         for row in range(layout.height):
             for col in range(layout.width):
                 block_type = level_file.CHAR_TO_BLOCK.get(layout.get(col, row))
@@ -222,9 +226,14 @@ class Level:
         # Hintergrund-Steine zuerst, damit die Blöcke davor liegen
         self._render_background_blocks(surface, camera_offset)
 
-        # Render blocks
-        for block in self.blocks:
-            block.render(surface, camera_offset)
+        # Blöcke - nur die, die gerade im Bild sind (lange Level haben sehr viele)
+        first_col, last_col, first_row, last_row = self._visible_cells(surface, camera_offset)
+        grid = self.block_grid
+        for col in range(first_col, last_col + 1):
+            for row in range(first_row, last_row + 1):
+                block = grid.get((col, row))
+                if block is not None:
+                    block.render(surface, camera_offset)
 
         # Render goal (green rectangle with flag pole)
         screen_x = self.goal_bounds.x - camera_offset[0]
@@ -243,16 +252,23 @@ class Level:
             return
         size = config.BLOCK_SIZE
         offset_x, offset_y = camera_offset
-        first_col = max(0, int(offset_x // size))
-        last_col = min(config.LEVEL_WIDTH_BLOCKS - 1, int((offset_x + surface.get_width()) // size))
-        first_row = max(0, int(offset_y // size))
-        last_row = min(config.LEVEL_HEIGHT_BLOCKS - 1, int((offset_y + surface.get_height()) // size))
+        first_col, last_col, first_row, last_row = self._visible_cells(surface, camera_offset)
         for col in range(first_col, last_col + 1):
             for row in range(first_row, last_row + 1):
                 if (col, row) in self.background_cells:
                     # gleiche Rundung wie bei den Blöcken, damit nichts um einen Pixel versetzt ist
                     surface.blit(self.background_image,
                                  (int(col * size - offset_x), int(row * size - offset_y)))
+
+    def _visible_cells(self, surface, camera_offset):
+        """Erste/letzte Spalte und Zeile, die gerade im Bild sind"""
+        size = config.BLOCK_SIZE
+        offset_x, offset_y = camera_offset
+        first_col = max(0, int(offset_x // size))
+        last_col = min(self.width_blocks - 1, int((offset_x + surface.get_width()) // size))
+        first_row = max(0, int(offset_y // size))
+        last_row = min(self.height_blocks - 1, int((offset_y + surface.get_height()) // size))
+        return first_col, last_col, first_row, last_row
 
     def get_blocks_in_range(self, area):
         """Get blocks that overlap with the given area
@@ -267,9 +283,9 @@ class Level:
         # old full scan: columns left to right, each column bottom to top)
         size = config.BLOCK_SIZE
         first_col = max(0, int(area.left // size))
-        last_col = min(config.LEVEL_WIDTH_BLOCKS - 1, int((area.right - 1) // size))
+        last_col = min(self.width_blocks - 1, int((area.right - 1) // size))
         first_row = max(0, int(area.top // size))
-        last_row = min(config.LEVEL_HEIGHT_BLOCKS - 1, int((area.bottom - 1) // size))
+        last_row = min(self.height_blocks - 1, int((area.bottom - 1) // size))
 
         result = []
         for col in range(first_col, last_col + 1):
@@ -286,10 +302,10 @@ class Level:
 
     def column_has_floor(self, col, from_row):
         """True if the column has a solid block at from_row or anywhere below it"""
-        if not 0 <= col < config.LEVEL_WIDTH_BLOCKS:
+        if not 0 <= col < self.width_blocks:
             return False
         return any(self.is_solid_at(col, row)
-                   for row in range(max(0, from_row), config.LEVEL_HEIGHT_BLOCKS))
+                   for row in range(max(0, from_row), self.height_blocks))
 
     def remove_dead_enemies(self):
         """Remove dead enemies from the list"""

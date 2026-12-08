@@ -33,6 +33,7 @@ class GameScreen(BaseScreen):
         self.enemy_particle_system = None  # Sprung-Partikel der Gegner
         self.level_complete = False
         self.victory = False  # True when the last level was completed
+        self.newly_unlocked = False  # True, wenn das Schaffen dieses Levels das nächste erst freigeschaltet hat
         self.current_level = level_number
         self.font = None
         self.small_font = None
@@ -75,7 +76,7 @@ class GameScreen(BaseScreen):
             enemy.set_particle_system(self.enemy_particle_system)
 
         # Initialize camera (sofort beim Spieler, auch wenn er weit rechts startet)
-        self.camera = Camera(self.player)
+        self.camera = Camera(self.player, self.level.pixel_width)
         self._adjust_camera_for_touch()
         self.camera.snap_to_target()
 
@@ -140,7 +141,11 @@ class GameScreen(BaseScreen):
         if self.player.get_bounds().colliderect(self.level.get_goal_bounds()):
             self.level_complete = True
             self.victory = self.current_level >= config.LEVEL_COUNT
-            self.game.progress.complete_level(self.current_level)  # schaltet das nächste Level frei
+            progress = self.game.progress
+            # "Level ... unlocked!" nur zeigen, wenn das nächste Level vorher noch zu war
+            self.newly_unlocked = (not self.victory and hasattr(progress, "is_unlocked")
+                                   and not progress.is_unlocked(self.current_level + 1))
+            progress.complete_level(self.current_level)  # schaltet das nächste Level frei
             return
 
         # Fell into the abyss: lose ONE life and restart the level
@@ -229,5 +234,7 @@ class GameScreen(BaseScreen):
         elif self.level_complete:
             complete_text = self.font.render(f"LEVEL {self.current_level} COMPLETE!", True, config.COLOR_BLACK)
             surface.blit(complete_text, complete_text.get_rect(center=center))
-            unlock_text = self.font.render(f"Level {self.current_level + 1} unlocked!", True, config.COLOR_BLACK)
-            surface.blit(unlock_text, unlock_text.get_rect(center=(center[0], center[1] + 36)))
+            if self.newly_unlocked:
+                unlock_text = self.font.render(f"Level {self.current_level + 1} unlocked!", True,
+                                               config.COLOR_BLACK)
+                surface.blit(unlock_text, unlock_text.get_rect(center=(center[0], center[1] + 36)))

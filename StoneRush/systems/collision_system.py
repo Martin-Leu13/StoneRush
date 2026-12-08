@@ -42,7 +42,7 @@ class CollisionSystem:
         bounds = player.get_bounds()
 
         # Calculate level boundaries
-        level_width = config.LEVEL_WIDTH_BLOCKS * config.BLOCK_SIZE
+        level_width = self.level.pixel_width
         level_height = config.LEVEL_HEIGHT_BLOCKS * config.BLOCK_SIZE
 
         # Left boundary (x = 0)

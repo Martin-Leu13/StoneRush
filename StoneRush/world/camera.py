@@ -9,14 +9,14 @@ import config
 class Camera:
     """Camera with smooth follow and bounds clamping"""
 
-    def __init__(self, player):
+    def __init__(self, player, level_width=None):
         self.player = player
         self.position = pygame.Vector2(0, 0)
         self.lerp_speed = 0.1  # Smooth follow speed
         self.offset_x = 200  # Keep player left of center
 
-        # Level bounds
-        self.level_width = config.LEVEL_WIDTH_BLOCKS * config.BLOCK_SIZE
+        # Level bounds (Level aus dem Editor können länger sein als die üblichen 100 Blöcke)
+        self.level_width = level_width or config.LEVEL_WIDTH_BLOCKS * config.BLOCK_SIZE
         self.level_height = config.LEVEL_HEIGHT_BLOCKS * config.BLOCK_SIZE
 
     def _target(self):

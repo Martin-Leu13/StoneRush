@@ -1,54 +1,54 @@
 {
  "rows": [
-  "................................##CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC#..........................",
-  "...............................##CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC#..........................",
-  "..............................##CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC#..........................",
-  "..............................#CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC#..........................",
-  ".............................##CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC#..........................",
-  "............................##CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC#..........................",
-  "...........................##CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC##.........................",
-  "..........................##CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC#######CCCCCCCC#.........................",
-  ".........................##CCCCCCCCCC###########CCCCCC######.....######CCC##......###...............",
-  ".......................###CCCCCCCCC###.........########...............#CCCC#.....#CCC#..............",
-  "......................##CCCCCCC#####..................................#CCCC##....#CCC#..............",
-  ".....................###########......................................#CCCC#....#CCCC#..............",
-  "...................CCCCCCCCCCC........................................#CCC#....#CCCCC#..............",
-  "................CCCCCCCCCCCCCC........................................####...##CCCCCC#..............",
-  "...............CCCCCCCCCCCCCCC..............................................#CCCCCCCC#..............",
-  ".............CCCCCCCCCCCCCCCCC................##...........................#CCCCCCCCC#..............",
-  "...........CCCCCCCCCCCCCCCCCCC........................................#####CCCCCCCCCC#..............",
-  "###################################..#######......#########..###..#####CCCCCCCCCCCCCC#######..####..",
-  "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC#..#CCCCC#......#CCCCCCC#..#C#..#CCCCCCCCCCCCCCCCCCCCCCCCC..#CC#..",
-  "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC#..##CCCC#......#CCCCCCC#..#C#..#CCCCCCCCCCCCCCCCCCCCCCCCC..#C##.."
+  "................................##CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC#.....................#CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC######",
+  "...............................##CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC#....................##CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC###.....",
+  "..............................##CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC#....................#CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC#######CCCCC##.......",
+  "..............................#CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC#...................##CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC###########......#######........",
+  ".............................##CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC#...................#CCCCCCCCCCCCC####CCCCCCCCCCCCCCCCCCC###................................",
+  "............................##CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC#..................##CCCCCCCC######..#######CCCCCC########..................................",
+  "...........................##CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC##.................#CCCCCCCC##...........C.########.........................................",
+  "..........................##CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC#######CCCCCCCC#................##CCCCCCC##C...........C.......#..........................................",
+  ".........................##CCCCCCCCCC###########CCCCCC######.....######CCC##......###......#CCCCCCCC#CC...........C.......#..........................................",
+  ".......................###CCCCCCCCC###.........########...............#CCCC#.....##C##.....#CCCCCCC##CC...........#.......#..........................................",
+  "......................##CCCCCCC#####..................................#CCCC##....#CCC#.....#CCCCCC##.CC...........#.......#..........................................",
+  ".....................###########......................................#CCCC#....#CCCC#.....#CCCCC##..CC...........#.......#..........................................",
+  "...................CCCCCCCCCCC........................................#CCC#....#CCCCC#.....#CCCC##...CC...........#.......#..........................................",
+  "................CCCCCCCCCCCCCC........................................####...##CCCCCC#.....#CCC##....CC...........#.......C................######....................",
+  "...............CCCCCCCCCCCCCCC..............................................#CCCCCCCC#.....#CC##.....CC...........#.......C...##############CCCC#....................",
+  ".............CCCCCCCCCCCCCCCCC................##...........................#CCCCCCCCC#.....####......CC....####################CCCCCCCCCCCCCCCCC####.................",
+  "...........CCCCCCCCCCCCCCCCCCC........................................#####CCCCCCCCCC#...............CC....#CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC#.................",
+  "###################################..#######......#########..###..#####CCCCCCCCCCCCCC#######..##############CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC##########..####..",
+  "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC#..#CCCCC#......#CCCCCCC#..#C#..#CCCCCCCCCCCCCCCCCCCCCCCC#..#CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC#..#CC#..",
+  "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC#..##CCCC#......#CCCCCCC#..#C#..#CCCCCCCCCCCCCCCCCCCCCCCC#..#CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC#..#CC#.."
  ],
  "background": [
-  "....................................................................................................",
-  "....................................................................................................",
-  "....................................................................................................",
-  "....................................................................................................",
-  "....................................................................................................",
-  "....................................................................................................",
-  "....................................................................................................",
-  "....................................................................................................",
-  "...........................................................BBBBBBBBB................................",
-  ".....................................BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB.....BBBBBBB..................",
-  "....................................BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB......BBBBBB..................",
-  "...............................BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB.....BBBBB....................",
-  "...................BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB.....................",
-  "................BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB.BBBBB.......................",
-  "...............BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB.......................",
-  ".............BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB.........................",
-  "...........BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB..............................",
-  "...................................BBBBBBBBBBBBBBBBBBBBBBBBBB...BBBB................................",
-  "...................................BBBBBBBBBBBBBBBBBB.....BBBB..BBB.................................",
-  "...................................BBBBBBBBBBBBBBBB.......BBB...BBB................................."
+  ".....................................................................................................................................................................",
+  "...................................................................................................................................................BBBBBBBBBBBBBBBBBB",
+  "............................................................................................................................................BBBBBBBBBBBBBBBBBBBBBBBBB",
+  "........................................................................................................BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+  "..............................................................................................BBBBBBBBBBB......BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+  "..............................................................................................BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+  ".............................................................................................BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+  "..............................................................................................BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+  "...........................................................BBBBBBBBB...........................BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+  ".....................................BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB.....BBBBBBB..............BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+  "....................................BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB......BBBBBB...............BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+  "...............................BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB.....BBBBB..................BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+  "...................BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB.................BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+  "................BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB.BBBBB...................BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+  "...............BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB..................BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB..................BBBBBBBBBBBBBBBBBBBB",
+  ".............BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB................BBBBBBBBBBBBBBBBBBBB.................................BBBBBBBBBBBBBBBBBBBBB",
+  "...........BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB.....................BBBBBBBBBBBBBBBBBB...................................BBBBBBBBBBBBBBBBBBBBB",
+  "...................................BBBBBBBBBBBBBBBBBBBBBBBBBB...BBBB........................BB...............................................................BBBBBBBB",
+  "...................................BBBBBBBBBBBBBBBBBB.....BBBB..BBB.........................BBB.............................................................BBBBBBBBB",
+  "...................................BBBBBBBBBBBBBBBB.......BBB...BBB.........................BBB.............................................................BBBBBBBBB"
  ],
  "player": [
   2,
   16
  ],
  "goal": [
-  95,
+  160,
   14
  ],
  "enemies": [
@@ -70,6 +70,30 @@
   ],
   [
    62,
+   16
+  ],
+  [
+   108,
+   14
+  ],
+  [
+   127,
+   13
+  ],
+  [
+   132,
+   13
+  ],
+  [
+   141,
+   12
+  ],
+  [
+   150,
+   16
+  ],
+  [
+   154,
    16
   ]
  ]
