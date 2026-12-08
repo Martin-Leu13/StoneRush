@@ -11,6 +11,7 @@ from systems.collision_system import CollisionSystem
 from systems.input_system import InputSystem
 from sprite_manager import SpriteManager
 from particle_system import ParticleSystem
+from world.sky import Sky
 import config
 
 
@@ -38,14 +39,12 @@ class GameScreen(BaseScreen):
         self.font = None
         self.small_font = None
         self.sprite_manager = SpriteManager()
-        self.background = None
+        self.sky = None  # Hintergrund mit ziehenden Wolken
         self.transition_timer = 0  # Timer for level transition
 
     def show(self):
         """Initialize the game screen"""
-        # Load background and scale it to window size
-        bg_image = self.sprite_manager.get_sprite("background")
-        self.background = pygame.transform.scale(bg_image, (config.WINDOW_WIDTH, config.WINDOW_HEIGHT))
+        self.sky = Sky.shared()
 
         # Initialize font for UI
         self.font = pygame.font.Font(None, 36)
@@ -74,6 +73,8 @@ class GameScreen(BaseScreen):
         self.player.set_particle_system(self.particle_system)
         for enemy in self.level.get_enemies():
             enemy.set_particle_system(self.enemy_particle_system)
+        for lotus in self.level.get_lotuses():
+            lotus.set_particle_system(self.particle_system)
 
         # Initialize camera (sofort beim Spieler, auch wenn er weit rechts startet)
         self.camera = Camera(self.player, self.level.pixel_width)
@@ -98,6 +99,9 @@ class GameScreen(BaseScreen):
 
     def update(self, delta):
         """Update game logic"""
+        # Wolken ziehen immer weiter (auch bei "LEVEL COMPLETE")
+        self.sky.update(delta)
+
         # Handle level transition
         if self.level_complete:
             self.transition_timer += delta
@@ -110,12 +114,24 @@ class GameScreen(BaseScreen):
         # Handle input
         self.input_system.update(delta)
 
+        # Steckt der Stein im Wasser? (dann ist er langsamer und kann schwimmen)
+        player = self.player
+        player.set_in_water(self.level.is_water_at_point(player.position.x + player.width / 2,
+                                                          player.position.y + player.height / 2))
+
         # Update player
         self.player.update(delta)
 
-        # Update enemies
+        # Update enemies (das Gehirn der Schleime bekommt jedes Bild neue Denkzeit)
+        if self.level.slime_brain is not None:
+            self.level.slime_brain.new_frame()
         for enemy in self.level.get_enemies():
+            # auch die Schleime sind im Wasser langsamer und schwimmen
+            enemy.set_in_water(self.level.is_water_at_point(enemy.position.x + enemy.width / 2,
+                                                             enemy.position.y + enemy.height / 2))
             enemy.update(delta)
+        for lotus in self.level.get_lotuses():
+            lotus.update(delta)
 
         # Apply physics
         self.physics_system.update(delta, self.player)
@@ -164,8 +180,8 @@ class GameScreen(BaseScreen):
 
     def render(self, surface):
         """Render the game screen"""
-        # Draw background image
-        surface.blit(self.background, (0, 0))
+        # Hintergrund mit Wolken (nur im blauen Himmel)
+        self.sky.render(surface)
 
         # Get camera offset
         camera_offset = self.camera.get_offset()
@@ -180,11 +196,18 @@ class GameScreen(BaseScreen):
         for enemy in self.level.get_enemies():
             enemy.render(surface, camera_offset)
 
+        # Verdächtige Lotusse (vor dem Wasser gezeichnet: unten sieht man sie nur durchs Wasser)
+        for lotus in self.level.get_lotuses():
+            lotus.render(surface, camera_offset)
+
         # Render player
         self.player.render(surface, camera_offset)
 
         # Render particles
         self.particle_system.render(surface, camera_offset)
+
+        # Wasser zuletzt, halb durchsichtig: was darin ist, sieht untergetaucht aus
+        self.level.render_water(surface, camera_offset)
 
         # Render UI
         self._render_ui(surface)

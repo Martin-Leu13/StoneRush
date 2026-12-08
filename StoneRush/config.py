@@ -34,7 +34,25 @@ ENEMY_JUMP_VELOCITY = -540.0  # ca. 180 px hoch (Spieler springt ca. 100 px)
 ENEMY_CHASE_RANGE = 450.0  # horizontaler Abstand, ab dem die Verfolgung startet
 ENEMY_CHASE_RANGE_Y = 320.0  # vertikaler Abstand, ab dem die Verfolgung startet
 ENEMY_LOSE_RANGE = 800.0  # ab diesem Abstand gibt der Schleim auf
+ENEMY_BRAIN = True  # Schleime suchen sich einen Weg über schwere Hindernisse (systems/slime_brain.py)
+ENEMY_SWIM_COOLDOWN = 0.45  # s zwischen zwei Schwimmzügen eines Schleims (im Wasser: halbe Geschwindigkeit)
 ENEMY_PARTICLE_COLORS = [(255, 0, 85), (196, 0, 65), (153, 0, 48)]  # Farben aus enemy.png
+
+# Wasser (Editor: Wasser / Verdächtiges Wasser) - ohne Hitbox, macht den Stein langsamer
+WATER_ALPHA = 150  # 0 = unsichtbar, 255 = gar nicht durchsichtig
+WATER_SPEED_FACTOR = 0.5  # Laufen und Rammen im Wasser: halb so schnell
+WATER_GRAVITY_FACTOR = 0.4  # im Wasser sinkt man langsamer ...
+WATER_MAX_SINK_SPEED = 110.0  # ... und höchstens so schnell (px/s)
+WATER_SWIM_VELOCITY = -270.0  # Sprungtaste im Wasser: Schwimmzug nach oben (geht auch ohne Boden)
+WATER_SWIM_COOLDOWN = 0.35  # s zwischen zwei Schwimmzügen
+
+# Verdächtiger Lotus (springt aus verdächtigem Wasser, fliegt durch alle Blöcke)
+LOTUS_TRIGGER_RANGE_X = 150.0  # px: so nah muss der Stein (waagrecht) sein, damit er springt
+LOTUS_TRIGGER_RANGE_Y = 380.0  # px: und höchstens so weit darüber/darunter
+LOTUS_MIN_JUMP = 288.0  # px: so hoch springt er mindestens (9 Blöcke) ...
+LOTUS_MAX_JUMP = 480.0  # ... und höchstens (15 Blöcke)
+LOTUS_JUMP_ABOVE_PLAYER = 96.0  # px: er zielt so weit über den Stein hinaus (3 Blöcke)
+LOTUS_COOLDOWN = 1.2  # s: so lange bleibt er nach dem Untertauchen unten
 
 # Block settings
 BLOCK_SIZE = 32.0
@@ -51,6 +69,13 @@ COLOR_GROUND = (153, 102, 51)  # Brown (0.6, 0.4, 0.2)
 COLOR_CRACKED_BLOCK = (127, 76, 25)  # Darker brown (0.5, 0.3, 0.1)
 COLOR_ENEMY = (255, 0, 0)  # Red
 COLOR_GOAL = (0, 255, 0)  # Green
+# Licht-Effekte (Lichtstrahlen, Vignette, Schatten, Portal-Leuchten) - siehe systems/effects.py
+EFFECTS = True
+
+# Ziel = animiertes Portal (assets/portal.png, erzeugt mit make_portal.py):
+# ein Streifen aus gleich großen Bildern nebeneinander
+PORTAL_FRAME_WIDTH = 28
+PORTAL_FPS = 12
 COLOR_SKY = (135, 206, 235)  # Sky blue (0.53, 0.81, 0.92)
 COLOR_BLACK = (0, 0, 0)
 COLOR_WHITE = (255, 255, 255)

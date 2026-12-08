@@ -5,12 +5,56 @@ Ported from Level.java
 import pygame
 from entities.block import Block
 from entities.enemy import Enemy
+from entities.lotus import Lotus
 from entities.player import Player
 from enums import BlockType
 from world.level_data import LevelData
 from world import level_file
 from sprite_manager import SpriteManager
+from systems.effects import BlockShadows, PortalGlow
+from systems.slime_brain import SlimeBrain
+from world.water import water_strip, STRIP_CELLS
 import config
+
+
+_portal_cache = {}  # Größe -> Portal-Bilder in dieser Größe
+_glow_cache = {}  # Größe des Ziels -> Leuchten ums Portal
+_shadows = []  # Schatten-Stücke der Blöcke (einmal erzeugt)
+
+
+def _block_shadows():
+    if not _shadows:
+        _shadows.append(BlockShadows(config.BLOCK_SIZE))
+    return _shadows[0]
+
+
+def _portal_glow(size):
+    size = (int(size[0]), int(size[1]))
+    glow = _glow_cache.get(size)
+    if glow is None:
+        glow = _glow_cache[size] = PortalGlow(size)
+    return glow
+
+
+def portal_frames(size):
+    """Alle Bilder des Portals, scharf (ohne Glätten) auf size vergrößert - oder [] ohne Bilddatei"""
+    size = (int(size[0]), int(size[1]))
+    frames = _portal_cache.get(size)
+    if frames is None:
+        frames = [pygame.transform.scale(f, size)
+                  for f in SpriteManager().get_sprite("portal_frames") or []]
+        _portal_cache[size] = frames
+    return frames
+
+
+def portal_frame(size, ticks=None):
+    """Das Portal-Bild, das gerade dran ist (die Animation läuft mit der Uhr) - oder None"""
+    frames = portal_frames(size)
+    if not frames:
+        return None
+    if ticks is None:
+        ticks = pygame.time.get_ticks()
+    return frames[ticks * config.PORTAL_FPS // 1000 % len(frames)]
 
 
 class Level:
@@ -21,9 +65,14 @@ class Level:
         und gibt es die Datei nicht, wird das Level wie bisher automatisch erzeugt."""
         self.blocks = []
         self.block_grid = {}  # (Spalte, Zeile) -> Block, für schnelle Abfragen
+        self._shadows = None  # Schatten der Blöcke (siehe _shadow_flags)
+        self.slime_brain = None  # Wegsuche der Schleime (siehe get_slime_brain)
         # Hintergrund-Steine: nur Deko ohne Hitbox, liegen hinter den Blöcken
         # (wird ein Block davor zerstört, sieht man sie)
         self.background_cells = set()  # (Spalte, Zeile)
+        # Wasser: ohne Hitbox, halb durchsichtig, macht den Stein langsamer (auch verdächtiges Wasser)
+        self.water_cells = set()  # (Spalte, Zeile)
+        self.lotuses = []  # verdächtige Lotusse, je einer in einem Feld "verdächtiges Wasser"
         self.background_image = None
         self.width_blocks = config.LEVEL_WIDTH_BLOCKS  # Level aus dem Editor können länger sein
         self.height_blocks = config.LEVEL_HEIGHT_BLOCKS
@@ -46,6 +95,10 @@ class Level:
             self.level_data = self._create_level_data(level_number)
             self._build_level()
 
+        if self.enemies:
+            # Gehirn der Schleime schon beim Laden vorbereiten (sonst ruckelt das erste Nachdenken)
+            self.get_slime_brain(self.enemies[0].width, self.enemies[0].height).prepare()
+
     def _build_from_layout(self, layout):
         """Build level from a LevelLayout (grid cells, row 0 = top)"""
         size = config.BLOCK_SIZE
@@ -60,6 +113,8 @@ class Level:
                     self.block_grid[(col, row)] = block
                 if layout.get_back(col, row) == level_file.BACK_ROCK:
                     self.background_cells.add((col, row))
+                if layout.get_water(col, row) in level_file.WATER_CHARS:
+                    self.water_cells.add((col, row))
 
         if self.background_cells:
             image = SpriteManager().get_sprite("block_background")
@@ -67,6 +122,11 @@ class Level:
 
         player_col, player_row = layout.player
         self.player = Player(player_col * size, player_row * size)
+
+        # In jedem Feld "verdächtiges Wasser" wohnt ein Lotus
+        for col, row in sorted((c, r) for c, r in self.water_cells
+                               if layout.get_water(c, r) == level_file.SUSPICIOUS_WATER):
+            self.lotuses.append(Lotus(col, row, self))
 
         # Schleime stehen unten mittig in ihrem Feld
         for col, row in sorted(layout.enemies):
@@ -229,22 +289,117 @@ class Level:
         # Blöcke - nur die, die gerade im Bild sind (lange Level haben sehr viele)
         first_col, last_col, first_row, last_row = self._visible_cells(surface, camera_offset)
         grid = self.block_grid
+        shadows = _block_shadows() if config.EFFECTS else None
+        flags = self._shadow_flags() if shadows is not None else None
         for col in range(first_col, last_col + 1):
             for row in range(first_row, last_row + 1):
                 block = grid.get((col, row))
                 if block is not None:
                     block.render(surface, camera_offset)
+                    if flags is not None:
+                        free = flags.get((col, row))
+                        if free:  # weicher Schatten nach rechts unten, nur auf freie Felder daneben
+                            shadows.render(surface, block.position.x - camera_offset[0],
+                                           block.position.y - camera_offset[1], *free)
 
-        # Render goal (green rectangle with flag pole)
+        # Ziel: animiertes Portal (ohne Bilddatei wie früher: grünes Rechteck mit Fahnenstange)
         screen_x = self.goal_bounds.x - camera_offset[0]
         screen_y = self.goal_bounds.y - camera_offset[1]
+        frame = portal_frame(self.goal_bounds.size)
+        if frame is not None:
+            if config.EFFECTS:
+                goal_on_screen = pygame.Rect(screen_x, screen_y, *self.goal_bounds.size)
+                if goal_on_screen.inflate(200, 200).colliderect(surface.get_rect()):
+                    _portal_glow(self.goal_bounds.size).render(surface, goal_on_screen)
+            surface.blit(frame, (screen_x, screen_y))
+        else:
+            pygame.draw.rect(surface, config.COLOR_GOAL,
+                             (screen_x, screen_y, self.goal_bounds.width, self.goal_bounds.height))
+            pygame.draw.rect(surface, config.COLOR_DARK_GRAY,
+                             (screen_x + 10, screen_y, 4, self.goal_bounds.height))
 
-        pygame.draw.rect(surface, config.COLOR_GOAL,
-                        (screen_x, screen_y, self.goal_bounds.width, self.goal_bounds.height))
+    def _shadow_flags(self):
+        """Für jeden Block mit freiem Feld rechts, unten oder rechts unten: (rechts, unten, Ecke) frei?
+        Einmal ausgerechnet; nur wenn ein Block zerbricht, werden die Nachbarn neu berechnet."""
+        if self._shadows is None:
+            self._shadows = {}
+            for col, row in self.block_grid:
+                self._update_shadow(col, row)
+        return self._shadows
 
-        # Draw flag pole
-        pygame.draw.rect(surface, config.COLOR_DARK_GRAY,
-                        (screen_x + 10, screen_y, 4, self.goal_bounds.height))
+    def _update_shadow(self, col, row):
+        solid = self.is_solid_at
+        if solid(col, row):
+            free = (not solid(col + 1, row), not solid(col, row + 1), not solid(col + 1, row + 1))
+            if any(free):
+                self._shadows[(col, row)] = free
+                return
+        self._shadows.pop((col, row), None)
+
+    def destroy_block(self, block):
+        """Block zerbricht (Rammen): die Schatten der Blöcke links und darüber neu berechnen
+        und die Schleime über die Wege in der Nähe neu nachdenken lassen"""
+        block.destroy()
+        size = config.BLOCK_SIZE
+        col, row = int(block.position.x // size), int(block.position.y // size)
+        if self._shadows is not None:
+            for c, r in ((col, row), (col - 1, row), (col, row - 1), (col - 1, row - 1)):
+                self._update_shadow(c, r)
+        if self.slime_brain is not None:
+            self.slime_brain.forget_around(col, row)
+
+    def get_slime_brain(self, width, height):
+        """Das Gehirn der Schleime (eins für alle Schleime des Levels, wird beim ersten Mal erstellt)"""
+        if self.slime_brain is None:
+            self.slime_brain = SlimeBrain(self, width, height)
+        return self.slime_brain
+
+    def render_water(self, surface, camera_offset):
+        """Wasser halb durchsichtig zeichnen - NACH Stein, Schleimen und Lotus, damit alles darin
+        untergetaucht aussieht. Hinter festen Blöcken liegt es unsichtbar (wie der Hintergrund-Stein)
+        und taucht auf, wenn der Block zerbricht."""
+        if not self.water_cells:
+            return
+        size = config.BLOCK_SIZE
+        offset_x, offset_y = camera_offset
+        ticks = pygame.time.get_ticks()
+        strips = {False: water_strip(int(size), False, ticks), True: water_strip(int(size), True, ticks)}
+        first_col, last_col, first_row, last_row = self._visible_cells(surface, camera_offset)
+        water = self.water_cells
+        solid = self.is_solid_at
+
+        def kind(col, row):
+            """None: kein (sichtbares) Wasser, True: oberstes Wasserfeld (mit Schaum), False: darunter"""
+            if (col, row) not in water or solid(col, row):
+                return None
+            return (col, row - 1) not in water
+
+        # Zeile für Zeile: zusammenhängende Wasserstücke in einem Rutsch zeichnen
+        for row in range(first_row, last_row + 1):
+            y = int(row * size - offset_y)
+            col = first_col
+            while col <= last_col:
+                top = kind(col, row)
+                if top is None:
+                    col += 1
+                    continue
+                start = col
+                while col + 1 <= last_col and col + 1 - start < STRIP_CELLS and kind(col + 1, row) == top:
+                    col += 1
+                surface.blit(strips[top], (int(start * size - offset_x), y),
+                             (0, 0, int((col - start + 1) * size), int(size)))
+                col += 1
+
+    def is_water_at_point(self, x, y):
+        """Ist an dieser Stelle (in Pixeln) Wasser?"""
+        size = config.BLOCK_SIZE
+        return (int(x // size), int(y // size)) in self.water_cells
+
+    def get_lotuses(self):
+        return self.lotuses
+
+    def remove_dead_lotuses(self):
+        self.lotuses = [lotus for lotus in self.lotuses if not lotus.is_dead]
 
     def _render_background_blocks(self, surface, camera_offset):
         """Hintergrund-Steine zeichnen - nur die Felder, die gerade im Bild sind"""

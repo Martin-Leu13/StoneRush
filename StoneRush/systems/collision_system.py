@@ -146,7 +146,7 @@ class CollisionSystem:
 
             if player.is_ramming():
                 if block.get_type() == BlockType.CRACKED:
-                    block.destroy()
+                    self.level.destroy_block(block)
                 else:
                     player.stop_ram()
 
@@ -158,7 +158,7 @@ class CollisionSystem:
 
             if player.is_ramming():
                 if block.get_type() == BlockType.CRACKED:
-                    block.destroy()
+                    self.level.destroy_block(block)
                 else:
                     player.stop_ram()
 
@@ -181,6 +181,16 @@ class CollisionSystem:
 
         # Clean up dead enemies
         self.level.remove_dead_enemies()
+
+        # Verdächtige Lotusse: nur gefährlich, solange sie draußen sind (unter Wasser nicht)
+        for lotus in self.level.get_lotuses():
+            if lotus.is_dangerous() and player_bounds.colliderect(lotus.get_hitbox()):
+                if player.is_ramming():
+                    lotus.die()
+                    player.trigger_impact_freeze()
+                else:
+                    player.take_damage()
+        self.level.remove_dead_lotuses()
 
     ENEMY_SEPARATION_STEP = 1.5  # px pro Frame, mit denen sich überlappende Gegner wegschieben
     ENEMY_SLIDE_STEP = 2.5  # px pro Frame, mit denen ein Schleim vom Kopf eines anderen rutscht

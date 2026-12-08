@@ -8,6 +8,10 @@ Format (Zeile 0 = oben, Spalte 0 = links, ein Feld = ein 32x32-Block):
                                   "." leer, "#" Boden, "C" rissiger Block
   "background": ["....", ...],    Hintergrund-Ebene, genauso aufgebaut: "." leer, "B" Hintergrund-Stein
                                   (ohne Hitbox, liegt hinter den Blöcken; fehlt in älteren Dateien)
+  "water": ["....", ...],         Wasser-Ebene, genauso aufgebaut: "." leer, "W" Wasser (ohne Hitbox,
+                                  macht langsamer), "S" verdächtiges Wasser (wie Wasser, aber darin
+                                  wohnt ein Lotus). Eigene Ebene: ein Hintergrund-Stein kann unter
+                                  Wasser liegen. (Dateien vom 8.12. hatten W/S noch im "background".)
   "player": [spalte, zeile],      Startfeld des Spielers
   "goal": [spalte, zeile],        Feld unten links des Ziels (Ziel ist 2 Felder breit, 3 hoch)
   "enemies": [[spalte, zeile]]    ein Schleim pro Feld
@@ -30,6 +34,11 @@ BLOCK_TO_CHAR = {BlockType.GROUND: GROUND, BlockType.CRACKED: CRACKED}
 BACK_ROCK = "B"
 BACK_CHARS = {BACK_ROCK}
 
+# Wasser-Ebene: liegt über allem (halb durchsichtig), ohne Hitbox
+WATER = "W"  # Wasser: macht den Stein und die Schleime langsamer
+SUSPICIOUS_WATER = "S"  # verdächtiges Wasser: wie Wasser, aber ein Lotus springt heraus
+WATER_CHARS = {WATER, SUSPICIOUS_WATER}
+
 GOAL_WIDTH_CELLS = 2
 GOAL_HEIGHT_CELLS = 3
 
@@ -46,6 +55,7 @@ class LevelLayout:
         self.height = config.LEVEL_HEIGHT_BLOCKS
         self.cells = [[EMPTY] * self.width for _ in range(self.height)]  # cells[zeile][spalte]
         self.back = [[EMPTY] * self.width for _ in range(self.height)]   # Hintergrund-Ebene, genauso
+        self.water = [[EMPTY] * self.width for _ in range(self.height)]  # Wasser-Ebene, genauso
         self.player = (2, self.height - 4)
         self.goal = (self.width - 4, self.height - 4)
         self.enemies = set()
@@ -54,6 +64,7 @@ class LevelLayout:
         other = LevelLayout(self.width)
         other.cells = [row[:] for row in self.cells]
         other.back = [row[:] for row in self.back]
+        other.water = [row[:] for row in self.water]
         other.player = self.player
         other.goal = self.goal
         other.enemies = set(self.enemies)
@@ -63,7 +74,7 @@ class LevelLayout:
         """Level länger oder kürzer machen (rechts Spalten anhängen oder abschneiden).
         Was abgeschnitten wird, ist weg; Start und Ziel rücken notfalls nach links."""
         width = max(MIN_WIDTH, min(MAX_WIDTH, int(width)))
-        for grid in (self.cells, self.back):
+        for grid in (self.cells, self.back, self.water):
             for r, row in enumerate(grid):
                 grid[r] = row[:width] + [EMPTY] * (width - len(row))
         self.width = width
@@ -88,6 +99,13 @@ class LevelLayout:
         if self.in_bounds(col, row):
             self.back[row][col] = char
 
+    def get_water(self, col, row):
+        return self.water[row][col] if self.in_bounds(col, row) else EMPTY
+
+    def set_water(self, col, row, char):
+        if self.in_bounds(col, row):
+            self.water[row][col] = char
+
     def clamp_goal(self, col, row):
         """Ziel-Feld (unten links) so begrenzen, dass das ganze Ziel im Level liegt"""
         col = max(0, min(self.width - GOAL_WIDTH_CELLS, col))
@@ -107,6 +125,7 @@ class LevelLayout:
         return {
             "rows": ["".join(row) for row in self.cells],
             "background": ["".join(row) for row in self.back],
+            "water": ["".join(row) for row in self.water],
             "player": list(self.player),
             "goal": list(self.goal),
             "enemies": [list(cell) for cell in sorted(self.enemies)],
@@ -120,11 +139,19 @@ class LevelLayout:
             for c, char in enumerate(rows[r][:layout.width]):
                 if char in CHAR_TO_BLOCK:
                     layout.cells[r][c] = char
+        water_rows = data.get("water", [])  # ältere Level-Dateien haben keine Wasser-Ebene
+        for r in range(min(len(water_rows), layout.height)):
+            for c, char in enumerate(water_rows[r][:layout.width]):
+                if char in WATER_CHARS:
+                    layout.water[r][c] = char
         back_rows = data.get("background", [])  # ältere Level-Dateien haben keine Hintergrund-Ebene
         for r in range(min(len(back_rows), layout.height)):
             for c, char in enumerate(back_rows[r][:layout.width]):
                 if char in BACK_CHARS:
                     layout.back[r][c] = char
+                elif char in WATER_CHARS:
+                    # Wasser lag am 8.12. kurz in der Hintergrund-Ebene (das ist dann das neuere)
+                    layout.water[r][c] = char
         col, row = (int(v) for v in data["player"])
         if layout.in_bounds(col, row):
             layout.player = (col, row)

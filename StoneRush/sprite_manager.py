@@ -3,6 +3,7 @@ Sprite Manager for loading and managing game sprites
 """
 import pygame
 import os
+import config
 
 
 class SpriteManager:
@@ -51,10 +52,23 @@ class SpriteManager:
             self._sprites[name] = image.subsurface(image.get_bounding_rect()).copy()
             print(f"[OK] {filename} geladen: {self._sprites[name].get_size()}")
 
+        # Ziel: animiertes Portal - der Streifen wird in die einzelnen Bilder zerlegt
+        portal_path = os.path.join(assets_path, "portal.png")
+        if os.path.exists(portal_path):
+            strip = load("portal.png")
+            width, height = config.PORTAL_FRAME_WIDTH, strip.get_height()
+            self._sprites["portal_frames"] = [strip.subsurface((x, 0, width, height)).copy()
+                                              for x in range(0, strip.get_width() - width + 1, width)]
+
         # Load enemy sprite (Schleim) - optional: fehlt die Datei, zeichnet der Gegner ein Rechteck
         enemy_path = os.path.join(assets_path, "enemy.png")
         if os.path.exists(enemy_path):
             self._sprites["enemy"] = pygame.image.load(enemy_path).convert_alpha()
+
+        # Verdächtiger Lotus (springt aus verdächtigem Wasser) - optional wie der Schleim
+        lotus_path = os.path.join(assets_path, "suspicious_lotus.png")
+        if os.path.exists(lotus_path):
+            self._sprites["lotus"] = load("suspicious_lotus.png")
 
         # Load background
         self._sprites["background"] = pygame.image.load(

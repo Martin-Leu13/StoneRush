@@ -4,6 +4,7 @@ Ported from Player.java
 """
 import pygame
 import math
+import random
 from entities.game_object import GameObject
 from enums import PlayerState, Direction
 from sprite_manager import SpriteManager
@@ -65,6 +66,10 @@ class Player(GameObject):
         self.debug_frame_counter = 0  # Debug: Count frames for less verbose output
         self.last_sprite_shown = None  # Debug: Track last sprite shown
         self.ram_blocked = False  # Prevent dash from restarting immediately after collision
+
+        # Wasser (vom GameScreen gesetzt): langsamer laufen/rammen, langsam sinken, schwimmen
+        self.in_water = False
+        self.swim_cooldown = 0.0
 
         # Dash energy system
         self.dash_energy = 100.0  # Max energy is 100
@@ -165,6 +170,9 @@ class Player(GameObject):
             if self.ram_timer <= 0:
                 self._stop_ramming()
 
+        if self.swim_cooldown > 0:
+            self.swim_cooldown -= delta
+
         # Update invulnerability
         if self.is_invulnerable:
             self.invulnerability_timer -= delta
@@ -264,16 +272,33 @@ class Player(GameObject):
             return True
         return False
 
+    def set_in_water(self, in_water):
+        """Vom GameScreen jedes Bild gesetzt: steckt der Stein (mit seiner Mitte) im Wasser?"""
+        if in_water and not self.in_water and self.velocity.y > 150 and self.particle_system:
+            # Platsch! (beim Hineinfallen)
+            x, y = self.position.x + self.width / 2, self.position.y + self.height / 2
+            for _ in range(10):
+                self.particle_system.spawn_particle(
+                    x + random.uniform(-14, 14), y + random.uniform(-4, 2),
+                    random.choice(((184, 226, 255), (84, 158, 244), (230, 245, 255))),
+                    vx=random.uniform(-90, 90), vy=random.uniform(-230, -90),
+                    lifetime=random.uniform(0.3, 0.5), size=random.uniform(2, 3.5), gravity=700.0)
+        self.in_water = in_water
+
+    def _speed_factor(self):
+        """Im Wasser ist man langsamer"""
+        return config.WATER_SPEED_FACTOR if self.in_water else 1.0
+
     def move_left(self):
         """Move player left"""
         if self.state != PlayerState.RAMMING:
-            self.velocity.x = -config.PLAYER_SPEED
+            self.velocity.x = -config.PLAYER_SPEED * self._speed_factor()
             self.facing_direction = Direction.LEFT
 
     def move_right(self):
         """Move player right"""
         if self.state != PlayerState.RAMMING:
-            self.velocity.x = config.PLAYER_SPEED
+            self.velocity.x = config.PLAYER_SPEED * self._speed_factor()
             self.facing_direction = Direction.RIGHT
 
     def stop_horizontal_movement(self):
@@ -283,6 +308,14 @@ class Player(GameObject):
 
     def jump(self):
         """Make player jump (mit Coyote Time Support)"""
+        if self.in_water:
+            # Im Wasser: Schwimmzug nach oben - geht auch ohne Boden (Taste halten = hochschwimmen)
+            if self.swim_cooldown <= 0 and self.state != PlayerState.RAMMING:
+                self.velocity.y = config.WATER_SWIM_VELOCITY
+                self.swim_cooldown = config.WATER_SWIM_COOLDOWN
+                self.is_grounded = False
+                self.coyote_time = 0
+            return
         # Sprung erlaubt wenn am Boden ODER innerhalb Coyote Time
         can_jump = self._is_effectively_grounded() and self.state != PlayerState.RAMMING
         if can_jump:
@@ -305,7 +338,7 @@ class Player(GameObject):
             self.ram_timer = config.PLAYER_RAM_DURATION
             # Dash-Richtung beim Start einmalig speichern
             self.locked_dash_direction = self.facing_direction
-            self.velocity.x = self.locked_dash_direction.get_value() * config.PLAYER_RAM_SPEED
+            self.velocity.x = self.locked_dash_direction.get_value() * config.PLAYER_RAM_SPEED * self._speed_factor()
             print(f"[DASH START] Energy: {self.dash_energy:.1f}, Direction: {self.locked_dash_direction.name}")
 
     def keep_ramming(self):
@@ -314,7 +347,7 @@ class Player(GameObject):
             # Reset timer to keep ramming
             self.ram_timer = config.PLAYER_RAM_DURATION
             # Gesperrte Dash-Richtung beibehalten (ignoriert alle Pfeiltasten)
-            self.velocity.x = self.locked_dash_direction.get_value() * config.PLAYER_RAM_SPEED
+            self.velocity.x = self.locked_dash_direction.get_value() * config.PLAYER_RAM_SPEED * self._speed_factor()
 
     def stop_ram_if_active(self):
         """Stop ramming if currently ramming (called when shift is released)"""
@@ -368,7 +401,7 @@ class Player(GameObject):
             # Gesperrte Richtung beibehalten, falls vorhanden (sonst facing_direction)
             if self.locked_dash_direction is None:
                 self.locked_dash_direction = self.facing_direction
-            self.velocity.x = self.locked_dash_direction.get_value() * config.PLAYER_RAM_SPEED
+            self.velocity.x = self.locked_dash_direction.get_value() * config.PLAYER_RAM_SPEED * self._speed_factor()
 
     def cancel_dash_continuation(self):
         """Cancel dash continuation (called when shift is released during freeze)"""

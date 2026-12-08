@@ -14,9 +14,12 @@ import pygame
 import config
 from sprite_manager import SpriteManager
 from entities.enemy import Enemy
+from entities.lotus import Lotus
 from screens.game_screen import GameScreen
+from world.level import portal_frame
 from world import level_file
-from world.level_file import EMPTY, GROUND, CRACKED, BACK_ROCK
+from world.level_file import EMPTY, GROUND, CRACKED, BACK_ROCK, WATER, SUSPICIOUS_WATER, WATER_CHARS
+from world.water import water_frame
 from main import GAME_MUSIC  # dieselbe Level-Musik wie im Spiel
 
 CELL = int(config.BLOCK_SIZE)
@@ -26,7 +29,7 @@ TOOLBAR_HEIGHT = 80
 WINDOW_HEIGHT = VIEW_HEIGHT + TOOLBAR_HEIGHT
 SCROLL_SPEED = 700  # px/s mit Pfeiltasten
 WHEEL_STEP = 3 * CELL  # px pro Mausrad-Raster
-MINIMAP_WIDTH = 300  # px: so breit ist die Minimap - lange Level werden hineingestaucht
+MINIMAP_WIDTH = 238  # px: so breit ist die Minimap - lange Level werden hineingestaucht
 MINIMAP_HEIGHT = config.LEVEL_HEIGHT_BLOCKS * 3
 RESIZE_STEP = 10  # Spalten pro Druck auf + / -
 UNDO_LIMIT = 100
@@ -39,8 +42,17 @@ TOOLS = [
     ("goal", "Ziel", pygame.K_4),
     ("player", "Start", pygame.K_5),
     ("eraser", "Radierer", pygame.K_6),
-    ("background", "Hintergrund", pygame.K_7),  # eigene Ebene hinter den Blöcken
+    # Ab hier: eigene Ebenen ohne Hitbox - Hintergrund hinter den Blöcken, Wasser darüber
+    ("background", "Hintergrund", pygame.K_7),
+    ("water", "Wasser", pygame.K_8),  # halb durchsichtig, macht den Stein langsamer
+    ("suspicious", "Verdächtiges Wasser", pygame.K_9),  # wie Wasser - darin wohnt ein Lotus
 ]
+# Werkzeuge für die Hintergrund- und die Wasser-Ebene und was sie dort hinsetzen.
+# Beide Ebenen sind getrennt: ein Hintergrund-Stein kann unter Wasser liegen.
+BACK_TOOLS = {"background": BACK_ROCK}
+WATER_TOOLS = {"water": WATER, "suspicious": SUSPICIOUS_WATER}
+LAYER_TOOLS = {**BACK_TOOLS, **WATER_TOOLS}
+FIRST_BACK_TOOL = next(i for i, (tool, _, _) in enumerate(TOOLS) if tool in LAYER_TOOLS)
 
 HELP_LINES = [
     "LEVEL-EDITOR",
@@ -49,6 +61,9 @@ HELP_LINES = [
     "1-6: Werkzeug (Boden, Rissig, Schleim, Ziel, Start, Radierer)",
     "7: Hintergrund-Stein - ohne Hitbox, liegt hinter den Blöcken",
     "   (sichtbar, wenn der Block davor zerstört wird)",
+    "8: Wasser - ohne Hitbox, halb durchsichtig, macht den Stein langsamer",
+    "9: Verdächtiges Wasser - daraus springt ein Lotus, wenn der Stein nah ist",
+    "   (Wasser auf einen Hintergrund-Stein setzen: der Stein liegt dann unter Wasser)",
     "Mausrad / Pfeiltasten: scrollen            Pos1 / Ende: Anfang / Ende",
     "+ / -: Level 10 Blöcke länger / kürzer (rechts)",
     "Bild auf / Bild ab: anderes Level          Strg+S: speichern",
@@ -56,7 +71,7 @@ HELP_LINES = [
     "F5: Level testen (im Test: ESC = zurück)   H: Hilfe an/aus   ESC: beenden",
     "",
     "Start und Ziel gibt es genau einmal - setzen verschiebt sie.",
-    "Löschen nimmt erst den Block weg, beim nächsten Klick den Hintergrund.",
+    "Löschen nimmt erst den Block weg, dann das Wasser, dann den Hintergrund.",
     "Gespeicherte Level spielt das Spiel automatisch.",
 ]
 
@@ -105,6 +120,7 @@ class LevelEditor:
 
         self.font = pygame.font.Font(None, 24)
         self.small_font = pygame.font.Font(None, 19)
+        self.label_font = pygame.font.Font(None, 17)
         self.big_font = pygame.font.Font(None, 34)
         self.help_font = pygame.font.Font(None, 26)
         self._load_images()
@@ -153,6 +169,13 @@ class LevelEditor:
             slime.fill(config.COLOR_ENEMY)
         self.img["enemy"] = slime
         self.img["goal"] = self._make_goal_image()
+        self.lotus = Lotus.make_sprite()
+        self.img["water"] = water_frame(CELL, True, ticks=0).copy()
+        suspicious = pygame.Surface((CELL, CELL), pygame.SRCALPHA)
+        if self.lotus is not None:
+            suspicious.blit(self.lotus, (0, 4))
+        suspicious.blit(self.img["water"], (0, 0))
+        self.img["suspicious"] = suspicious
 
         # Halbdurchsichtige Vorschau unter dem Mauszeiger
         self.ghost = {}
@@ -176,6 +199,9 @@ class LevelEditor:
     def _make_goal_image():
         width = level_file.GOAL_WIDTH_CELLS * CELL
         height = level_file.GOAL_HEIGHT_CELLS * CELL
+        portal = portal_frame((width, height), ticks=0)
+        if portal is not None:
+            return portal.copy()  # erstes Bild des Portals (im Level läuft es animiert)
         image = pygame.Surface((width, height), pygame.SRCALPHA)
         image.fill(config.COLOR_GOAL)  # wie im Spiel: grünes Rechteck mit Fahnenstange
         pygame.draw.rect(image, config.COLOR_DARK_GRAY, (10, 0, 4, height))
@@ -340,10 +366,11 @@ class LevelEditor:
         if pos[1] < VIEW_HEIGHT:
             self.show_help = False
             self.stroke_mode = "erase" if button == 3 else "paint"
-            # Mit dem Hintergrund-Werkzeug löscht man nur den Hintergrund. Sonst entscheidet das
-            # erste Feld mit etwas darauf: liegt vorne etwas, wird (den ganzen Strich lang) nur
-            # vorne gelöscht - der Hintergrund dahinter bleibt.
-            self.erase_layer = "back" if TOOLS[self.tool][0] == "background" else None
+            # Mit dem Hintergrund-Werkzeug löscht man nur den Hintergrund, mit den Wasser-Werkzeugen
+            # nur Wasser. Sonst entscheidet das erste Feld mit etwas darauf: liegt vorne etwas, wird
+            # (den ganzen Strich lang) nur vorne gelöscht - Wasser und Hintergrund bleiben.
+            tool = TOOLS[self.tool][0]
+            self.erase_layer = "back" if tool in BACK_TOOLS else "water" if tool in WATER_TOOLS else None
             self.stroke_snapshot = self.layout.copy()
             self.stroke_changed = False
             self._apply_at(pos)
@@ -405,26 +432,42 @@ class LevelEditor:
                 return False
             layout.goal = goal
             return True
-        if tool == "background":
-            # darf überall hin: hinter Blöcke, Schleime, Start und Ziel
-            if layout.get_back(col, row) == BACK_ROCK:
+        if tool in BACK_TOOLS:
+            # Hintergrund-Stein darf überall hin: hinter Blöcke, Schleime, Start, Ziel und unter Wasser
+            char = BACK_TOOLS[tool]
+            if layout.get_back(col, row) == char:
                 return False
-            layout.set_back(col, row, BACK_ROCK)
+            layout.set_back(col, row, char)
+            return True
+        if tool in WATER_TOOLS:
+            # Wasser auch: über einen Hintergrund-Stein (der bleibt liegen), Schleime, Start und Ziel
+            char = WATER_TOOLS[tool]
+            if layout.get_water(col, row) == char:
+                return False
+            layout.set_water(col, row, char)
             return True
         return self._erase(col, row)  # Radierer
 
     def _erase(self, col, row):
         layout = self.layout
         has_front = layout.get(col, row) != EMPTY or (col, row) in layout.enemies
+        has_water = layout.get_water(col, row) != EMPTY
         has_back = layout.get_back(col, row) != EMPTY
         if self.erase_layer is None:  # noch nicht entschieden: das vorderste Ding zählt
             if has_front:
                 self.erase_layer = "front"
+            elif has_water:
+                self.erase_layer = "water"
             elif has_back:
                 self.erase_layer = "back"
             else:
                 return False
 
+        if self.erase_layer == "water":
+            if not has_water:
+                return False
+            layout.set_water(col, row, EMPTY)
+            return True
         if self.erase_layer == "back":
             if not has_back:
                 return False
@@ -441,18 +484,18 @@ class LevelEditor:
     # -------------------------------------------------------- Werkzeugleiste
 
     def _tool_rect(self, index):
-        # der Hintergrund ist eine eigene Ebene: etwas Abstand zu den anderen Werkzeugen
-        gap = 10 if TOOLS[index][0] == "background" else 0
-        return pygame.Rect(8 + index * 60 + gap, VIEW_HEIGHT + 6, 52, 52)
+        # die Hintergrund-Ebene ist eine eigene Ebene: etwas Abstand zu den anderen Werkzeugen
+        gap = 8 if index >= FIRST_BACK_TOOL else 0
+        return pygame.Rect(6 + index * 56 + gap, VIEW_HEIGHT + 5, 48, 48)
 
     def _prev_rect(self):
-        return pygame.Rect(448, VIEW_HEIGHT + 8, 24, 34)
+        return pygame.Rect(520, VIEW_HEIGHT + 8, 22, 34)
 
     def _next_rect(self):
-        return pygame.Rect(586, VIEW_HEIGHT + 8, 24, 34)
+        return pygame.Rect(650, VIEW_HEIGHT + 8, 22, 34)
 
     def _minimap_rect(self):
-        return pygame.Rect(616, VIEW_HEIGHT + 10, MINIMAP_WIDTH, MINIMAP_HEIGHT)
+        return pygame.Rect(678, VIEW_HEIGHT + 10, MINIMAP_WIDTH, MINIMAP_HEIGHT)
 
     def _minimap_scale(self):
         """px pro Spalte in der Minimap (lange Level werden schmaler gezeichnet)"""
@@ -613,7 +656,7 @@ class LevelEditor:
 
         # Blöcke: erst der Hintergrund, dann die Blöcke davor
         # (mit dem Hintergrund-Werkzeug halb durchsichtig, damit man den Hintergrund sieht)
-        blocks = self.faded if TOOLS[self.tool][0] == "background" else self.img
+        blocks = self.faded if TOOLS[self.tool][0] in LAYER_TOOLS else self.img
         for col in range(first_col, last_col + 1):
             x = col * CELL - scroll
             for row in range(layout.height):
@@ -629,12 +672,26 @@ class LevelEditor:
 
         # Ziel, Schleime, Start
         goal_col, goal_row = layout.goal
-        surface.blit(self.img["goal"], self._goal_screen_pos(goal_col, goal_row, scroll))
+        goal_image = portal_frame(self.img["goal"].get_size()) or self.img["goal"]  # Portal dreht sich
+        surface.blit(goal_image, self._goal_screen_pos(goal_col, goal_row, scroll))
         for col, row in layout.enemies:
             if first_col - 1 <= col <= last_col:
                 surface.blit(self.img["enemy"], self._enemy_screen_pos(col, row, scroll))
         player_col, player_row = layout.player
         surface.blit(self.img["player"], (player_col * CELL - scroll, player_row * CELL))
+
+        # Wasser halb durchsichtig darüber (im verdächtigen Wasser sieht man den Lotus)
+        ticks = pygame.time.get_ticks()
+        body, top = water_frame(CELL, False, ticks), water_frame(CELL, True, ticks)
+        for col in range(first_col, last_col + 1):
+            x = col * CELL - scroll
+            for row in range(layout.height):
+                water = layout.water[row][col]
+                if water in WATER_CHARS:
+                    if water == SUSPICIOUS_WATER and self.lotus is not None:
+                        surface.blit(self.lotus, (x, row * CELL + 4))
+                    above = layout.water[row - 1][col] if row > 0 else EMPTY
+                    surface.blit(body if above in WATER_CHARS else top, (x, row * CELL))
 
         self._render_hover(surface, scroll)
         surface.set_clip(None)
@@ -687,8 +744,11 @@ class LevelEditor:
             surface.blit(icon, icon.get_rect(center=rect.center))
             number = self.small_font.render(str(i + 1), True, COLOR_DIM)
             surface.blit(number, (rect.x + 3, rect.y + 2))
-            text = self.small_font.render(label, True, COLOR_FOCUS if selected else COLOR_TEXT)
-            surface.blit(text, text.get_rect(midtop=(rect.centerx, rect.bottom + 2)))
+            # lange Namen (Verdächtiges Wasser) in zwei Zeilen
+            lines = label.split(" ") if self.label_font.size(label)[0] > 60 else [label]
+            for n, line in enumerate(lines):
+                text = self.label_font.render(line, True, COLOR_FOCUS if selected else COLOR_TEXT)
+                surface.blit(text, text.get_rect(midtop=(rect.centerx, rect.bottom + 1 + n * 12)))
 
         # Level-Auswahl mit Pfeilen
         prev_rect, next_rect = self._prev_rect(), self._next_rect()
@@ -745,6 +805,11 @@ class LevelEditor:
                 for col in range(layout.width):
                     if layout.back[row][col] == BACK_ROCK:
                         image.fill((65, 65, 70), cell(col, row))
+                    water = layout.water[row][col]
+                    if water == WATER:
+                        image.fill((50, 110, 220), cell(col, row))
+                    elif water == SUSPICIOUS_WATER:
+                        image.fill((98, 160, 40), cell(col, row))
                     char = layout.cells[row][col]
                     if char == GROUND:
                         image.fill((150, 150, 150), cell(col, row))

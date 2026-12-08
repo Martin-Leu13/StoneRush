@@ -6,6 +6,7 @@ from screens.base_screen import BaseScreen
 from screens.ui import Button, draw_text, draw_padlock, draw_checkmark
 from screens.ui import COLOR_BUTTON, COLOR_BUTTON_FOCUS, COLOR_DISABLED, COLOR_COMPLETED
 from sprite_manager import SpriteManager
+from world.sky import Sky
 import config
 
 
@@ -38,8 +39,7 @@ class LevelSelectScreen(BaseScreen):
         self.back_button = Button("BACK", (config.WINDOW_WIDTH // 2, 530), size=(200, 60))
 
     def show(self):
-        self.background = pygame.transform.scale(
-            SpriteManager().get_sprite("background"), (config.WINDOW_WIDTH, config.WINDOW_HEIGHT))
+        self.sky = Sky.shared()  # Hintergrund mit ziehenden Wolken
         self.overlay = pygame.Surface((config.WINDOW_WIDTH, config.WINDOW_HEIGHT), pygame.SRCALPHA)
         self.overlay.fill((0, 0, 0, 130))
         self.heading_font = pygame.font.Font(None, 72)
@@ -109,11 +109,12 @@ class LevelSelectScreen(BaseScreen):
     # ------------------------------------------------------------- Update/Render
 
     def update(self, delta):
+        self.sky.update(delta)
         self.back_button.focused = (self.selected == self.BACK)
 
     def render(self, surface):
         progress = self.game.progress
-        surface.blit(self.background, (0, 0))
+        self.sky.render(surface)
         surface.blit(self.overlay, (0, 0))
 
         draw_text(surface, self.heading_font, "SELECT LEVEL", config.COLOR_WHITE,

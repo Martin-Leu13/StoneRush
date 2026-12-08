@@ -7,6 +7,7 @@ from screens.base_screen import BaseScreen
 from screens.ui import Button, draw_text
 from entities.enemy import Enemy
 from sprite_manager import SpriteManager
+from world.sky import Sky
 import config
 
 
@@ -29,8 +30,7 @@ class TitleScreen(BaseScreen):
 
     def show(self):
         sprite_manager = SpriteManager()
-        self.background = pygame.transform.scale(
-            sprite_manager.get_sprite("background"), (config.WINDOW_WIDTH, config.WINDOW_HEIGHT))
+        self.sky = Sky.shared()  # Hintergrund mit ziehenden Wolken
         self.title_font = pygame.font.Font(None, 120)
         self.button_font = pygame.font.Font(None, 48)
         self.hint_font = pygame.font.Font(None, 26)
@@ -68,16 +68,12 @@ class TitleScreen(BaseScreen):
 
     def update(self, delta):
         self.time += delta
+        self.sky.update(delta)
         for i, button in enumerate(self.buttons):
             button.focused = (i == self.focus)
 
     def render(self, surface):
-        surface.blit(self.background, (0, 0))
-
-        # Titel (leicht schwebend)
-        title_y = 130 + math.sin(self.time * 2) * 6
-        draw_text(surface, self.title_font, "STONERUSH", (225, 225, 225), (config.WINDOW_WIDTH // 2, title_y),
-                  outline=5)
+        self.sky.render(surface)
 
         # Deko: Stein links, hüpfender Schleim rechts
         ground_y = 420
@@ -85,6 +81,12 @@ class TitleScreen(BaseScreen):
         if self.slime_sprite is not None:
             hop = abs(math.sin(self.time * 3)) * 70
             surface.blit(self.slime_sprite, (520, ground_y - self.slime_sprite.get_height() - hop))
+
+
+        # Titel (leicht schwebend)
+        title_y = 130 + math.sin(self.time * 2) * 6
+        draw_text(surface, self.title_font, "STONERUSH", (225, 225, 225), (config.WINDOW_WIDTH // 2, title_y),
+                  outline=5)
 
         for button in self.buttons:
             button.render(surface, self.button_font)

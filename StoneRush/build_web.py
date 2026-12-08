@@ -28,7 +28,8 @@ OUT_DIR = os.path.join(BUILD_DIR, "web")
 ZIP_PATH = os.path.join(BUILD_DIR, "stonerush_web.zip")
 
 # Python-Dateien im Hauptordner, die NICHT ins Browser-Spiel gehören
-EXCLUDE_SCRIPTS = {"level_editor.py", "build_web.py", "extract_blocks.py", "process_sprites.py"}
+EXCLUDE_SCRIPTS = {"level_editor.py", "build_web.py", "extract_blocks.py", "process_sprites.py",
+                   "level_extend.py", "make_portal.py"}
 # Ordner mit Spiel-Code
 CODE_PACKAGES = ["entities", "screens", "systems", "world"]
 # Musik: wird für den Browser in das viel kleinere OGG-Format umgewandelt
