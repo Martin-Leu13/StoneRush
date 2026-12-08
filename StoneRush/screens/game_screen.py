@@ -77,6 +77,7 @@ class GameScreen(BaseScreen):
 
         # Initialize camera (sofort beim Spieler, auch wenn er weit rechts startet)
         self.camera = Camera(self.player, self.level.pixel_width)
+        self._camera_offset_x = self.camera.offset_x  # Abstand ohne Touch-Knöpfe
         self._adjust_camera_for_touch()
         self.camera.snap_to_target()
 
@@ -85,10 +86,10 @@ class GameScreen(BaseScreen):
         return getattr(self.game, "touch", None)
 
     def _adjust_camera_for_touch(self):
-        """Mit Touch-Knöpfen den Stein weiter zur Mitte rücken (nicht unter den Daumen)"""
+        """Liegen Touch-Knöpfe auf dem Spielfeld, den Stein weiter zur Mitte rücken (nicht unter den Daumen)"""
         touch = self._touch()
-        if touch is not None and touch.active:
-            self.camera.offset_x = touch.CAMERA_OFFSET_X
+        offset = touch.camera_offset_x() if touch is not None and touch.active else None
+        self.camera.offset_x = self._camera_offset_x if offset is None else max(self._camera_offset_x, offset)
 
     def handle_event(self, event):
         """ESC -> zurück zur Levelauswahl"""
@@ -200,7 +201,9 @@ class GameScreen(BaseScreen):
 
         touch = self._touch()
         if touch is not None and touch.active:
-            touch.render(surface)  # Knöpfe fürs Smartphone (inkl. Menü-Knopf statt ESC)
+            # Knöpfe fürs Smartphone (inkl. Menü-Knopf statt ESC) - auf die ganze Anzeige,
+            # auch in die Streifen neben dem Spiel
+            touch.render(surface.get_abs_parent())
         else:
             menu_text = self.small_font.render("ESC: Level select", True, config.COLOR_BLACK)
             surface.blit(menu_text, (config.WINDOW_WIDTH - menu_text.get_width() - 10, 10))

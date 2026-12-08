@@ -7,6 +7,9 @@ Mehrere Finger gleichzeitig gehen (z.B. rechts halten und springen).
 
 Die Knöpfe erscheinen auf Handys/Tablets von Anfang an und am PC erst,
 wenn jemand den Bildschirm berührt.
+
+Ist die Anzeige breiter als das Spiel (Handy quer, siehe main.py), stehen die Knöpfe
+in den Streifen links und rechts neben dem Spiel statt auf dem Spielfeld.
 """
 import pygame
 import config
@@ -41,23 +44,62 @@ class _MergedKeys:
 class TouchControls:
     """Knöpfe auf dem Bildschirm + welche Finger gerade welchen Knopf halten"""
 
-    # Mit Knöpfen läuft der Stein weiter in der Mitte (Kamera-Abstand zum linken Rand),
-    # sonst stünde er genau über dem Rechts-Knopf unter dem Daumen
+    # Liegen die Knöpfe auf dem Spielfeld, läuft der Stein weiter in der Mitte (Kamera-Abstand
+    # zum linken Rand), sonst stünde er genau über dem Rechts-Knopf unter dem Daumen
     CAMERA_OFFSET_X = 330
+    SIDE_MIN = 200  # so breit muss ein Streifen neben dem Spiel sein, damit die Knöpfe hineinpassen
 
     def __init__(self):
-        w, h = config.WINDOW_WIDTH, config.WINDOW_HEIGHT
-        top = h - 220  # Knöpfe nur im unteren Bereich
-        self.buttons = [
-            TouchButton("left", pygame.K_LEFT, MOVE, (64, h - 58), 46, (0, top, 122, 220)),
-            TouchButton("right", pygame.K_RIGHT, MOVE, (174, h - 58), 46, (122, top, 132, 220)),
-            TouchButton("ram", pygame.K_LSHIFT, ACTION, (w - 182, h - 56), 44, (w - 256, top, 122, 220)),
-            TouchButton("jump", pygame.K_SPACE, ACTION, (w - 68, h - 72), 54, (w - 134, top, 134, 220)),
-            TouchButton("menu", pygame.K_ESCAPE, MENU, (w - 40, 34), 26, (w - 90, 0, 90, 74)),
-        ]
         self.active = _is_touch_device()
         self._fingers = {}  # (touch_id, finger_id) -> TouchButton oder None
         self._images = {}   # (Knopf, gedrückt) -> fertig gezeichnetes Bild
+        self.layout(config.WINDOW_WIDTH, config.WINDOW_HEIGHT)
+
+    def layout(self, width, height):
+        """Knöpfe für eine Anzeige von width x height anordnen (das Spiel ist in der Mitte)"""
+        self.width, self.height = width, height
+        self.side = (width - config.WINDOW_WIDTH) // 2  # Streifen links und rechts neben dem Spiel
+        self.beside_game = self.side >= self.SIDE_MIN
+        self._fingers.clear()
+        self._images.clear()
+        w, h = width, height
+        if self.beside_game:
+            # Je zwei Knöpfe nebeneinander unten im linken und im rechten Streifen, außen am Rand
+            # (dort sind die Daumen). Trefferflächen: der ganze Streifen unter dem Menü-Knopf
+            s = self.side
+            pad, gap = 16, 16
+            r = int(min(56, (s - 48) / 4))
+            jump_r = r + 6
+            y, top = h - r - 34, 110
+            left_x, right_x = pad + r, pad + 3 * r + gap
+            jump_x = w - pad - jump_r
+            ram_x = jump_x - jump_r - gap - r
+            split_left, split_right = (left_x + right_x) // 2, (ram_x + jump_x) // 2
+            self.buttons = [
+                TouchButton("left", pygame.K_LEFT, MOVE, (left_x, y), r, (0, top, split_left, h - top)),
+                TouchButton("right", pygame.K_RIGHT, MOVE, (right_x, y), r,
+                            (split_left, top, s - split_left, h - top)),
+                TouchButton("ram", pygame.K_LSHIFT, ACTION, (ram_x, y), r,
+                            (w - s, top, split_right - (w - s), h - top)),
+                TouchButton("jump", pygame.K_SPACE, ACTION, (jump_x, y - 14), jump_r,
+                            (split_right, top, w - split_right, h - top)),
+                TouchButton("menu", pygame.K_ESCAPE, MENU, (w - 44, 40), 28, (w - 110, 0, 110, 90)),
+            ]
+        else:
+            top = h - 220  # Knöpfe nur im unteren Bereich
+            self.buttons = [
+                TouchButton("left", pygame.K_LEFT, MOVE, (64, h - 58), 46, (0, top, 122, 220)),
+                TouchButton("right", pygame.K_RIGHT, MOVE, (174, h - 58), 46, (122, top, 132, 220)),
+                TouchButton("ram", pygame.K_LSHIFT, ACTION, (w - 182, h - 56), 44, (w - 256, top, 122, 220)),
+                TouchButton("jump", pygame.K_SPACE, ACTION, (w - 68, h - 72), 54, (w - 134, top, 134, 220)),
+                TouchButton("menu", pygame.K_ESCAPE, MENU, (w - 40, 34), 26, (w - 90, 0, 90, 74)),
+            ]
+
+    def camera_offset_x(self):
+        """Kamera-Abstand des Steins zum linken Spielrand - None = wie ohne Knöpfe"""
+        if self.beside_game:
+            return None  # die Knöpfe liegen neben dem Spiel, nichts verdeckt den Stein
+        return max(0, self.CAMERA_OFFSET_X - self.side)
 
     # ---------------------------------------------------------------- Eingabe
 
@@ -85,8 +127,9 @@ class TouchControls:
             self.reset()  # z.B. Tab gewechselt: nichts soll "hängen bleiben"
 
     def _button_at(self, event):
-        x = event.x * config.WINDOW_WIDTH
-        y = event.y * config.WINDOW_HEIGHT
+        # Finger-Positionen sind Bruchteile (0..1) der ganzen Anzeige
+        x = event.x * self.width
+        y = event.y * self.height
         for button in self.buttons:
             if button.zone.collidepoint(x, y):
                 return button
@@ -109,6 +152,7 @@ class TouchControls:
     # ---------------------------------------------------------------- Zeichnen
 
     def render(self, surface):
+        """Knöpfe auf die ganze Anzeige zeichnen (nicht nur auf das Spielfeld)"""
         if not self.active:
             return
         for button in self.buttons:

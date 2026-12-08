@@ -6,8 +6,10 @@ Bauen:                   .venv\\Scripts\\python build_web.py
 Bauen + am PC testen:    .venv\\Scripts\\python build_web.py --test   (dann http://localhost:8000 öffnen)
 
 Ergebnis:
-  build/web/              -> diesen ganzen Ordner auf den Webspace hochladen
+  build/web/              -> diesen ganzen Ordner auf den Webspace hochladen (z.B. als Ordner "stonerush")
   build/stonerush_web.zip -> dasselbe als ZIP, z.B. zum Hochladen auf itch.io
+  build/web/einbinden.html -> Beispielseite: so baut man das Spiel in eine eigene Webseite ein
+                              (mit dem Code zum Kopieren)
 
 Der Level-Editor und die Hilfsskripte kommen nicht mit in die Browser-Version.
 """
@@ -115,17 +117,24 @@ MOBILE_CSS = """
         -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
     }}
     /* Spielfläche immer im richtigen Seitenverhältnis einpassen
-       (pygbag rechnet es auf manchen Handys falsch und quetscht das Bild) */
+       (pygbag rechnet es auf manchen Handys falsch und quetscht das Bild).
+       --game-aspect setzt das Spiel selbst: auf dem Handy quer ist die Anzeige breiter als 4:3,
+       links und rechts neben dem Spiel sind dann die Touch-Knöpfe (main.py) */
+    :root {{ --game-aspect: {aspect}; }}
     canvas.emscripten#canvas {{
         touch-action: none;
-        width: min(100vw, calc(100vh * {w} / {h})) !important;
-        height: min(100vh, calc(100vw * {h} / {w})) !important;
+        width: min(100vw, calc(100vh * var(--game-aspect))) !important;
+        height: min(100vh, calc(100vw / var(--game-aspect))) !important;
     }}
     @supports (height: 100dvh) {{
         canvas.emscripten#canvas {{
-            width: min(100vw, calc(100dvh * {w} / {h})) !important;
-            height: min(100dvh, calc(100vw * {h} / {w})) !important;
+            width: min(100vw, calc(100dvh * var(--game-aspect))) !important;
+            height: min(100dvh, calc(100vw / var(--game-aspect))) !important;
         }}
+    }}
+    /* Auf Handy/Tablet: Seitenhintergrund wie die Streifen neben dem Spiel */
+    @media (pointer: coarse) {{
+        html, body {{ background: {side_color} !important; }}
     }}
     /* Handy im Hochformat: Hinweis zum Drehen (das Spiel ist im Querformat viel größer) */
     #rotate-hint {{ display: none; }}
@@ -143,6 +152,67 @@ MOBILE_CSS = """
 """
 ROTATE_HINT = '<div id="rotate-hint"><span>&#x21bb; Turn your phone sideways for a bigger view</span></div>'
 
+# Ist das Spiel in eine andere Webseite eingebettet (iframe), sollen Pfeiltasten und Leertaste
+# nur das Spiel steuern und nicht die Webseite drumherum scrollen
+NO_SCROLL_KEYS = """
+<script id="stonerush-keys">
+    window.addEventListener("keydown", function (event) {
+        if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " ", "Spacebar", "PageUp", "PageDown",
+             "Home", "End"].indexOf(event.key) >= 0) {
+            event.preventDefault();
+        }
+    }, true);
+</script>
+"""
+
+# Code zum Einbinden in eine eigene Webseite: das Spiel im Seitenverhältnis 4:3, höchstens 800 px breit
+EMBED_CODE = """<div style="max-width: {w}px; margin: 0 auto;">
+  <iframe src="{src}" title="StoneRush"
+          style="display: block; width: 100%; aspect-ratio: {w} / {h}; border: 0;"
+          allow="autoplay; fullscreen" allowfullscreen></iframe>
+</div>"""
+
+EMBED_PAGE = """<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StoneRush einbinden</title>
+<link rel="icon" href="favicon.png">
+<style>
+    body {{ font: 16px/1.5 arial, sans-serif; max-width: 860px; margin: 24px auto; padding: 0 16px;
+           color: #222; background: #f4f4f4; }}
+    pre {{ background: #fff; border: 1px solid #ccc; padding: 12px; overflow-x: auto; font-size: 14px; }}
+    h1 {{ font-size: 26px; }}  h2 {{ font-size: 19px; margin-top: 32px; }}
+</style>
+</head>
+<body>
+<h1>StoneRush auf der eigenen Webseite</h1>
+<p>So sieht das Spiel eingebettet in eine Webseite aus (einmal ins Spiel klicken zum Starten):</p>
+
+{demo}
+
+<h2>Code zum Kopieren</h2>
+<p>Den ganzen Ordner mit dem Spiel als <b>stonerush</b> auf den Webspace hochladen und dann diesen
+Code an der Stelle in die eigene Seite setzen, wo das Spiel erscheinen soll:</p>
+<pre>{code}</pre>
+<p>Liegt der Ordner woanders, den Pfad bei <code>src</code> anpassen, z.B.
+<code>src="https://meine-seite.de/spiele/stonerush/index.html"</code>.</p>
+
+<h2>Gut zu wissen</h2>
+<ul>
+  <li>Die Seite muss über <b>http://</b> oder <b>https://</b> geöffnet werden &ndash; ein Doppelklick auf die
+      Datei am PC (file://) funktioniert nicht.</li>
+  <li>Beim ersten Start lädt der Browser Python aus dem Internet (von pygame-web.github.io), das dauert
+      ein paar Sekunden.</li>
+  <li>Musik und Tasten gehen erst, nachdem man einmal ins Spiel geklickt hat (so wollen es die Browser).</li>
+  <li>Der Spielstand wird im Browser gespeichert.</li>
+  <li>Auf dem Handy erscheinen Touch-Knöpfe.</li>
+</ul>
+</body>
+</html>
+"""
+
 
 def patch_page():
     """index.html von pygbag fürs Smartphone ergänzen"""
@@ -154,11 +224,25 @@ def patch_page():
     if "</head>" not in html or "<body>" not in html:
         print("  [WARNUNG] index.html hat ein unerwartetes Format - Handy-Anpassungen fehlen")
         return
-    css = MOBILE_CSS.format(w=config.WINDOW_WIDTH, h=config.WINDOW_HEIGHT)
-    html = html.replace("</head>", css + "</head>", 1)
+    import main
+    css = MOBILE_CSS.format(aspect=f"{config.WINDOW_WIDTH / config.WINDOW_HEIGHT:.5f}",
+                            side_color="#%02x%02x%02x" % main.SIDE_BAR_COLOR)
+    html = html.replace("</head>", css + NO_SCROLL_KEYS + "</head>", 1)
     html = html.replace("<body>", "<body>\n" + ROTATE_HINT, 1)
     with open(path, "w", encoding="utf-8") as f:
         f.write(html)
+
+
+def make_embed_page():
+    """Beispielseite einbinden.html: das Spiel eingebettet, darunter der Code zum Kopieren"""
+    import html
+    import config
+
+    size = {"w": config.WINDOW_WIDTH, "h": config.WINDOW_HEIGHT}
+    page = EMBED_PAGE.format(demo=EMBED_CODE.format(src="index.html", **size),
+                             code=html.escape(EMBED_CODE.format(src="stonerush/index.html", **size)))
+    with open(os.path.join(OUT_DIR, "einbinden.html"), "w", encoding="utf-8") as f:
+        f.write(page)
 
 
 def make_zip():
@@ -191,11 +275,13 @@ def main():
     print("4/4 Browser-Version bauen (pygbag) ...")
     run_pygbag(icon_path)
     patch_page()
+    make_embed_page()
     make_zip()
 
     size = sum(os.path.getsize(os.path.join(d, f)) for d, _, files in os.walk(OUT_DIR) for f in files)
     print(f"\nFertig: {OUT_DIR} ({size / 1e6:.1f} MB) und {ZIP_PATH}")
     print("Zum Veröffentlichen den kompletten Ordner build/web hochladen (oder die ZIP bei itch.io).")
+    print("In eine eigene Webseite einbinden: siehe build/web/einbinden.html (Beispiel + Code zum Kopieren).")
     if args.test:
         serve(args.port)
 

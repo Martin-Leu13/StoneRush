@@ -35,6 +35,12 @@ def _music_file(*parts):
 TITLE_MUSIC = _music_file("title.wav")  # Titelbildschirm + Levelauswahl
 GAME_MUSIC = _music_file("import", "ovrworld.wav")  # im Level
 
+# Handy quer: Die Anzeige wird so breit wie der Bildschirm (höchstens so breit), das Spiel bleibt
+# 800x600 in der Mitte und die Touch-Knöpfe kommen in die Streifen links und rechts daneben
+MAX_DISPLAY_WIDTH = 1800  # reicht auch fürs Handy quer mit Adressleiste (ca. 3:1)
+SIDE_BAR_COLOR = (24, 24, 30)  # Farbe der Streifen (wie der Seitenhintergrund, siehe build_web.py)
+DISPLAY_CHECK_INTERVAL = 0.5  # so oft (Sekunden) schauen, ob das Handy gedreht wurde
+
 
 class StoneRushGame:
     """Main game class: game loop and screen changes"""
@@ -43,8 +49,15 @@ class StoneRushGame:
         # Initialize Pygame
         pygame.init()
 
-        # Create window
-        self.screen = pygame.display.set_mode((config.WINDOW_WIDTH, config.WINDOW_HEIGHT))
+        # Knöpfe auf dem Bildschirm fürs Smartphone
+        self.touch = TouchControls()
+
+        # Create window. self.display = ganze Anzeige, self.screen = das Spiel (800x600) darin
+        self.display = None
+        self.screen = None
+        self.side = 0  # Breite der Streifen links und rechts neben dem Spiel
+        self._display_check_timer = 0.0
+        self._set_display_width(self._wanted_display_width())
         pygame.display.set_caption(config.GAME_TITLE)
 
         # Game clock
@@ -63,8 +76,56 @@ class StoneRushGame:
         # Currently playing music file
         self.current_music = None
 
-        # Knöpfe auf dem Bildschirm fürs Smartphone
-        self.touch = TouchControls()
+    # ---------------------------------------------------------------- Anzeige
+
+    def _wanted_display_width(self):
+        """So breit soll die Anzeige sein: mit Touch-Knöpfen so breit wie der Bildschirm
+        (Handy quer), sonst genau so breit wie das Spiel"""
+        if not (config.IS_WEB and self.touch.active):
+            return config.WINDOW_WIDTH
+        try:
+            import platform  # in der Web-Version (pygbag) kommt man hierüber an den Browser
+            view_w, view_h = float(platform.window.innerWidth), float(platform.window.innerHeight)
+        except Exception:
+            return config.WINDOW_WIDTH
+        if view_w <= 0 or view_h <= 0:
+            return config.WINDOW_WIDTH
+        width = int(config.WINDOW_HEIGHT * view_w / view_h) // 2 * 2
+        return max(config.WINDOW_WIDTH, min(MAX_DISPLAY_WIDTH, width))
+
+    def _set_display_width(self, width):
+        height = config.WINDOW_HEIGHT
+        self.display = pygame.display.set_mode((width, height))
+        self.side = (width - config.WINDOW_WIDTH) // 2
+        if self.side:
+            self.screen = self.display.subsurface((self.side, 0, config.WINDOW_WIDTH, height))
+        else:
+            self.screen = self.display
+        self.touch.layout(width, height)
+        if config.IS_WEB:
+            try:
+                import platform
+                # die Webseite passt die Spielfläche mit diesem Seitenverhältnis in den Bildschirm ein
+                platform.document.documentElement.style.setProperty("--game-aspect", f"{width / height:.5f}")
+            except Exception:
+                pass
+
+    def _check_display_size(self, delta):
+        """Wurde das Handy gedreht (oder die Touch-Steuerung eingeschaltet)? Dann Anzeige anpassen"""
+        self._display_check_timer -= delta
+        if self._display_check_timer > 0:
+            return
+        self._display_check_timer = DISPLAY_CHECK_INTERVAL
+        wanted = self._wanted_display_width()
+        if abs(wanted - self.display.get_width()) >= 8:
+            self._set_display_width(wanted)
+
+    def _to_game_event(self, event):
+        """Mausposition von der ganzen Anzeige auf das Spiel umrechnen (Streifen links abziehen)"""
+        if self.side and hasattr(event, "pos"):
+            x, y = event.pos
+            return pygame.event.Event(event.type, {**event.dict, "pos": (x - self.side, y)})
+        return event
 
     def play_music(self, path):
         """Play a music file in a loop (keeps playing if it is already the current one)"""
@@ -111,6 +172,7 @@ class StoneRushGame:
             # Calculate delta time (in seconds), capped to avoid huge jumps
             delta = min(self.clock.tick(config.TARGET_FPS) / 1000.0, config.MAX_DELTA)
 
+            self._check_display_size(delta)
             self._switch_screen_if_needed()
 
             # Handle events
@@ -119,7 +181,11 @@ class StoneRushGame:
             # Update
             self.current_screen.update(delta)
 
-            # Render
+            # Render (Streifen neben dem Spiel leeren, die Touch-Knöpfe zeichnet der Spielbildschirm)
+            if self.side:
+                self.display.fill(SIDE_BAR_COLOR, (0, 0, self.side, self.display.get_height()))
+                self.display.fill(SIDE_BAR_COLOR, (self.side + config.WINDOW_WIDTH, 0,
+                                                   self.display.get_width(), self.display.get_height()))
             self.current_screen.render(self.screen)
 
             # Update display
@@ -148,7 +214,7 @@ class StoneRushGame:
                 self.running = False
             else:
                 self.touch.handle_event(event)
-                self.current_screen.handle_event(event)
+                self.current_screen.handle_event(self._to_game_event(event))
 
     def _quit(self):
         """Clean up and quit"""
