@@ -110,6 +110,11 @@ class ParticleSystem:
         """Spawn a single particle with explicit velocity"""
         self.particles.append(Particle(x, y, color, vx, vy, lifetime, size, gravity))
 
+    def add(self, particle):
+        """Eigenes Partikel hinzufügen (z.B. ein Blatt des Waldwächters) - es braucht nur
+        update(delta), is_dead() und render(surface, camera_offset)"""
+        self.particles.append(particle)
+
     def update(self, delta):
         """Update all particles"""
         # Update each particle

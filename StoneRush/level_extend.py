@@ -6,18 +6,22 @@ beginnt genau dort, wo man bisher auf der Plattform vor dem Ziel gelandet ist.
 Starten:   .venv\\Scripts\\python level_extend.py           alle Level auf ihre Länge bringen
                                                             (Level 1: 155 Blöcke ... Level 10: 200)
            .venv\\Scripts\\python level_extend.py 3 40      Level 3 um 40 Blöcke verlängern
+           .venv\\Scripts\\python level_extend.py wald      fehlende Wald-Level (11-20) ganz neu
+                                                            bauen - vorhandene Dateien bleiben
 
 Der neue Abschnitt besteht aus Bausteinen: Lücken, Stufen, Riss-Wände (mit Hintergrund-
-Steinen dahinter), Säulen, Höhlen, schwebende Plattformen und Treppen. Je höher das Level,
-desto breiter die Lücken und desto mehr Schleime. Alles ist mit normalem Springen
-(Lücken bis 4 Blöcke, Stufen bis 2 Blöcke hoch) und Rammen zu schaffen.
+Steinen dahinter), Säulen, Höhlen, schwebende Plattformen und Treppen, im Wald auch Teiche
+und Waldwächter, die in der Luft über dem Weg schweben (je höher das Level, desto mehr).
+Je höher das Level, desto breiter die Lücken und desto mehr Schleime. Alles ist mit normalem
+Springen (Lücken bis 4 Blöcke, Stufen bis 2 Blöcke hoch), Schwimmen und Rammen zu schaffen.
 Danach kann man alles im Level-Editor weiter verändern.
 """
+import os
 import random
 import sys
 import config
 from world import level_file
-from world.level_file import EMPTY, GROUND, CRACKED, BACK_ROCK, LevelLayout
+from world.level_file import EMPTY, GROUND, CRACKED, BACK_ROCK, WATER, SUSPICIOUS_WATER, LevelLayout
 
 HEIGHT = config.LEVEL_HEIGHT_BLOCKS
 MIN_TOP = 11  # höchste Bodenhöhe im neuen Abschnitt (Zeile, 0 = oben)
@@ -98,6 +102,7 @@ class Section:
         self.width = width
         self.cells = [[EMPTY] * width for _ in range(HEIGHT)]
         self.back = [[EMPTY] * width for _ in range(HEIGHT)]
+        self.water = [[EMPTY] * width for _ in range(HEIGHT)]
         self.enemies = set()
         self.tops = [None] * width  # Bodenhöhe pro Spalte (None = Lücke/Abgrund)
 
@@ -122,7 +127,8 @@ class Section:
 class Generator:
     """Baut den Abschnitt aus Bausteinen, von links nach rechts"""
 
-    def __init__(self, width, seam_top, level_number, style, rng):
+    def __init__(self, width, seam_top, level_number, style, rng, ponds=False):
+        """ponds: auch Teiche bauen (im Wald)"""
         self.s = Section(width)
         self.x = 0
         self.top = seam_top
@@ -137,6 +143,7 @@ class Generator:
         self.rng = rng
         self.difficulty = (level_number - 1) / max(1, config.LEVEL_COUNT - 1)  # 0 ... 1
         self.style = style
+        self.ponds = ponds
 
     # --- Bausteine (jeder beginnt bei self.x auf Bodenhöhe self.top)
 
@@ -266,6 +273,26 @@ class Generator:
             self.top = max(self.min_top, base - i)
             self.flat(2, enemies=0)
 
+    def pond(self):
+        """Teich: Mulde im Boden voller Wasser (oben bündig mit dem Boden). Wasser macht langsam,
+        man schwimmt wieder heraus. In schweren Leveln wohnt manchmal ein verdächtiger Lotus darin."""
+        depth = min(self.rng.choice([2, 2, 3]), HEIGHT - 2 - self.top)  # unten bleibt Boden
+        if depth < 1:
+            self.plain()
+            return
+        length = self.rng.randint(4, 7)
+        self.flat(2, enemies=0)
+        for i in range(length):
+            col = self.x + i
+            self.s.ground(col, self.top + depth, depth=self.depth)
+            for r in range(self.top, self.top + depth):
+                self.s.water[r][col] = WATER
+        if self.rng.random() < 0.2 + 0.5 * self.difficulty:
+            col = self.x + self.rng.randint(1, length - 2)
+            self.s.water[self.top + depth - 1][col] = SUSPICIOUS_WATER
+        self.x += length
+        self.flat(self.rng.randint(3, 5), safe_start=1)
+
     # --- Planung
 
     def _enemy_count(self, length):
@@ -286,6 +313,7 @@ class Generator:
         "cave": (1.5, 16),
         "platforms": (1.0, 39),
         "stairs": (1.0, 12),
+        "pond": (1.5, 14),
     }
 
     def _weights(self):
@@ -295,6 +323,8 @@ class Generator:
             weights["cave"] = 0  # Höhlen brauchen Fels bis unten
             weights["platforms"] *= 3
         weights["platforms"] *= 0.3 + self.difficulty
+        if not self.ponds or self.floating:
+            weights["pond"] = 0  # Teiche gibt es nur im Wald (und nur mit Boden bis unten)
         if self.style == "platforms":
             weights["platforms"] *= 4
             weights["gap"] *= 1.5
@@ -436,7 +466,107 @@ def extend_layout(layout, extra, level_number, seed=None):
     return new
 
 
+NEW_START = 8  # ebener Boden am Anfang eines neuen Levels (Start)
+NEW_END = 10  # ebener Boden am Ende (Ziel)
+NEW_STYLES = ["normal", "cracked", "platforms", "normal", "caves"]  # reihum, damit die Level verschieden sind
+
+
+def new_level(level_number, seed=None):
+    """Ganz neues Level aus Bausteinen (für den Wald, Level 11-20): ebener Start, dazwischen
+    Bausteine mit Teichen, ebenes Ende mit dem Ziel. Immer gleich für dieselbe Levelnummer."""
+    rng = random.Random(seed if seed is not None else 2000 + level_number)
+    width = min(level_file.MAX_WIDTH, target_width(level_number))
+    top = rng.randint(14, 16)  # Bodenhöhe am Anfang und am Ende
+    style = NEW_STYLES[(level_number - 1) % len(NEW_STYLES)]
+    middle = width - NEW_START - NEW_END
+    section = Generator(middle, top, level_number, style, rng, ponds=True).build()
+
+    layout = LevelLayout(width)
+    for col in list(range(NEW_START)) + list(range(width - NEW_END, width)):
+        for r in range(top, HEIGHT):
+            layout.cells[r][col] = GROUND
+    for r in range(HEIGHT):
+        for i in range(middle):
+            col = NEW_START + i
+            layout.cells[r][col] = section.cells[r][i]
+            layout.back[r][col] = section.back[r][i]
+            layout.water[r][col] = section.water[r][i]
+    layout.player = (2, top - 1)
+    layout.goal = layout.clamp_goal(width - 5, top - 1)
+    layout.enemies = {(NEW_START + c, r) for c, r in section.enemies}
+    layout.guards = place_guards(layout, level_number)
+    return layout
+
+
+GUARD_START = 25  # Spalten: die ersten Waldwächter frühestens so weit vom Start ...
+GUARD_END = 14  # ... und nicht in den letzten Spalten vor dem Ziel
+GUARD_HEIGHT = 4  # Felder: so hoch über dem Boden schwebt ein Waldwächter
+GUARD_APART = 10  # Spalten: so weit liegen zwei Waldwächter mindestens auseinander
+
+
+def guard_count(level_number):
+    """So viele Waldwächter bekommt ein neu gebautes Wald-Level: 1 (Level 11-13) bis 4 (Level 20)"""
+    return 1 + (level_number - config.LEVELS_PER_WORLD - 1) // 3
+
+
+def place_guards(layout, level_number):
+    """Waldwächter in die Luft über dem Weg setzen, gleichmäßig über das Level verteilt.
+    Eigener Zufall (nicht der des Levels): Die Blöcke bleiben genau so, wie sie ohne Wächter waren."""
+    rng = random.Random(3000 + level_number)
+    count = guard_count(level_number)
+    first, last = GUARD_START, layout.width - GUARD_END
+    guards = set()
+    if count <= 0 or last <= first:
+        return guards
+    part = (last - first) / count
+    for i in range(count):
+        cols = list(range(int(first + i * part), int(first + (i + 1) * part)))
+        rng.shuffle(cols)
+        for col in cols:
+            if any(abs(col - other) < GUARD_APART for other, _ in guards):
+                continue
+            cell = _guard_spot(layout, col)
+            if cell is not None and cell not in layout.enemies:
+                guards.add(cell)
+                break
+    return guards
+
+
+def _guard_spot(layout, col):
+    """Feld GUARD_HEIGHT Felder über dem obersten Block dieser Spalte - nur wenn rundherum
+    (auch darunter bis zum Boden) alles frei ist und kein Wasser da ist. Sonst None."""
+    top = next((r for r in range(layout.height) if layout.get(col, r) != EMPTY), None)
+    if top is None:
+        return None  # Lücke: kein Boden darunter
+    row = top - GUARD_HEIGHT
+    if row < 2:
+        return None
+    for c in range(col - 1, col + 2):
+        for r in range(row - 1, top):
+            if layout.get(c, r) != EMPTY or layout.get_water(c, r) != EMPTY:
+                return None
+    return col, row
+
+
+def build_missing_forest_levels():
+    """Wald-Level (Welt 2), für die es noch keine Datei gibt, neu bauen und speichern.
+    Vorhandene Dateien (z.B. im Editor gebaut) werden NIE überschrieben."""
+    first = config.LEVELS_PER_WORLD + 1
+    for n in range(first, config.LEVEL_COUNT + 1):
+        if os.path.exists(level_file.level_path(n)):
+            print(f"Level {n}: Datei gibt es schon - bleibt, wie sie ist")
+            continue
+        layout = new_level(n)
+        level_file.save_layout(n, layout)
+        water = sum(row.count(WATER) + row.count(SUSPICIOUS_WATER) for row in layout.water)
+        print(f"Level {n}: neu gebaut, {layout.width} Blöcke lang, {len(layout.enemies)} Schleime, "
+              f"{len(layout.guards)} Waldwächter, {water} Wasserfelder")
+
+
 def main(args):
+    if args and args[0].lower() in ("wald", "forest"):
+        build_missing_forest_levels()
+        return
     if len(args) >= 2:
         jobs = [(int(args[0]), int(args[1]))]
     else:

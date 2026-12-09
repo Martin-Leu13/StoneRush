@@ -7,6 +7,7 @@ from entities.block import Block
 from entities.enemy import Enemy
 from entities.lotus import Lotus
 from entities.boss import Boss
+from entities.forest_guard import ForestGuard
 from entities.player import Player
 from enums import BlockType
 from world.level_data import LevelData
@@ -15,6 +16,7 @@ from sprite_manager import SpriteManager
 from systems.effects import BlockShadows, PortalGlow
 from systems.slime_brain import SlimeBrain
 from world.water import water_strip, STRIP_CELLS
+from world.biome import biome_of
 import config
 
 
@@ -80,14 +82,19 @@ class Level:
         self.pixel_width = self.width_blocks * config.BLOCK_SIZE
         self.pixel_height = self.height_blocks * config.BLOCK_SIZE
         self.enemies = []
+        self.guards = []  # Waldwächter (fliegen, gehören nicht zu den Schleimen)
         self.player = None
         self.goal_bounds = None  # Ziel (None, wenn es einen Boss gibt)
         self.boss = None  # Boss (entities/boss.py), ersetzt das Ziel
         self.level_data = None
         self.level_number = level_number
+        self.biome = biome_of(level_number)  # Welt: Hintergrund und Blöcke (world/biome.py)
 
         if layout is None:
             layout = level_file.load_layout(level_number)
+        if layout is None and level_number > config.LEVELS_PER_WORLD:
+            # Wald-Level ohne Datei: neu gebautes Level (der alte Erzeuger kann nur Level 1-10)
+            layout = level_file.generated_layout(level_number)
 
         if layout is not None:
             # Selbst gebautes Level (Level-Editor)
@@ -112,7 +119,7 @@ class Level:
             for col in range(layout.width):
                 block_type = level_file.CHAR_TO_BLOCK.get(layout.get(col, row))
                 if block_type is not None:
-                    block = Block(col * size, row * size, block_type)
+                    block = Block(col * size, row * size, block_type, self.biome)
                     self.blocks.append(block)
                     self.block_grid[(col, row)] = block
                 if layout.get_back(col, row) == level_file.BACK_ROCK:
@@ -121,7 +128,7 @@ class Level:
                     self.water_cells.add((col, row))
 
         if self.background_cells:
-            image = SpriteManager().get_sprite("block_background")
+            image = SpriteManager().get_biome_sprite(self.biome, "block_background")
             self.background_image = pygame.transform.scale(image, (int(size), int(size)))
 
         player_col, player_row = layout.player
@@ -139,6 +146,10 @@ class Level:
             enemy.prev_position.update(enemy.position)
             enemy.update_bounds()
             self.enemies.append(enemy)
+
+        # Waldwächter schweben in der Mitte ihres Felds
+        for col, row in sorted(layout.guards):
+            self.guards.append(ForestGuard(col, row, self))
 
         # Boss: ersetzt das Ziel (besiegt = Level geschafft)
         if layout.boss is not None:
@@ -271,7 +282,7 @@ class Level:
                 if block_type != BlockType.EMPTY:
                     # Flip y-coordinate: LibGDX has y=0 at bottom, Pygame has y=0 at top
                     row = config.LEVEL_HEIGHT_BLOCKS - 1 - y
-                    block = Block(x * config.BLOCK_SIZE, row * config.BLOCK_SIZE, block_type)
+                    block = Block(x * config.BLOCK_SIZE, row * config.BLOCK_SIZE, block_type, self.biome)
                     self.blocks.append(block)
                     self.block_grid[(x, row)] = block
 
@@ -476,6 +487,12 @@ class Level:
     def remove_dead_enemies(self):
         """Remove dead enemies from the list"""
         self.enemies = [enemy for enemy in self.enemies if not enemy.is_dead]
+
+    def get_guards(self):
+        return self.guards
+
+    def remove_dead_guards(self):
+        self.guards = [guard for guard in self.guards if not guard.is_dead]
 
     def get_player(self):
         return self.player

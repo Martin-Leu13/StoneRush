@@ -6,8 +6,10 @@ Optional mit Level und/oder Werkzeug, z.B.:
            .venv\\Scripts\\python level_editor.py hintergrund
            .venv\\Scripts\\python level_editor.py 3 rissig
 
-Gespeicherte Level landen in levels/level_01.json ... level_10.json.
+Gespeicherte Level landen in levels/level_01.json ... level_20.json.
 Das Spiel lädt sie automatisch statt der erzeugten Level.
+Level 1-10 sind Welt 1 (Steinberge), Level 11-20 Welt 2 (Wald) - mit deren Bildern und Musik.
+Taste W setzt Waldwächter (fliegen dem Stein hinterher) - die gibt es in jeder Welt.
 """
 import sys
 import pygame
@@ -16,12 +18,15 @@ from sprite_manager import SpriteManager
 from entities.enemy import Enemy
 from entities.lotus import Lotus
 from entities.boss import Boss
+from entities.forest_guard import load_art as load_guard_art
 from screens.game_screen import GameScreen
 from world.level import portal_frame
 from world import level_file
 from world.level_file import EMPTY, GROUND, CRACKED, BACK_ROCK, WATER, SUSPICIOUS_WATER, WATER_CHARS
 from world.water import water_frame
-from main import GAME_MUSIC, BOSS_MUSIC  # dieselbe Level-Musik wie im Spiel
+from world.biome import BIOMES, biome_of
+from main import LEVEL_MUSIC, BOSS_MUSIC  # dieselbe Level-Musik wie im Spiel
+from music_fix import loop_safe  # WAV ohne Knacken beim Wiederholen (der Editor läuft nur am PC)
 
 CELL = int(config.BLOCK_SIZE)
 WINDOW_WIDTH = 1024
@@ -48,6 +53,7 @@ TOOLS = [
     ("water", "Wasser", pygame.K_8),  # halb durchsichtig, macht den Stein langsamer
     ("suspicious", "Verdächtiges Wasser", pygame.K_9),  # wie Wasser - darin wohnt ein Lotus
     ("boss", "Boss", pygame.K_0),  # ersetzt das Ziel: besiegt = Level geschafft
+    ("guard", "Wächter", pygame.K_w),  # Waldwächter: fliegt dem Stein hinterher
 ]
 # Werkzeuge für die Hintergrund- und die Wasser-Ebene und was sie dort hinsetzen.
 # Beide Ebenen sind getrennt: ein Hintergrund-Stein kann unter Wasser liegen.
@@ -55,6 +61,24 @@ BACK_TOOLS = {"background": BACK_ROCK}
 WATER_TOOLS = {"water": WATER, "suspicious": SUSPICIOUS_WATER}
 LAYER_TOOLS = {**BACK_TOOLS, **WATER_TOOLS}
 FIRST_BACK_TOOL = next(i for i, (tool, _, _) in enumerate(TOOLS) if tool in LAYER_TOOLS)
+KEY_LABELS = [pygame.key.name(key).upper() for _, _, key in TOOLS]  # "1" ... "0", "W"
+
+
+def _tool_positions():
+    """x-Position jedes Werkzeugs in der Leiste: Die Ebenen-Werkzeuge haben lange Namen
+    (Hintergrund, Verdächtiges Wasser) und bekommen mehr Platz, davor etwas Abstand
+    (eigene Ebenen). Alles muss links von den Level-Pfeilen (x = 576) bleiben."""
+    positions, x = [], 2
+    for i, (tool, _, _) in enumerate(TOOLS):
+        if i > 0:
+            x += 56 if tool in LAYER_TOOLS or TOOLS[i - 1][0] in LAYER_TOOLS else 49
+            if i == FIRST_BACK_TOOL:
+                x += 4
+        positions.append(x)
+    return positions
+
+
+TOOL_X = _tool_positions()
 
 HELP_LINES = [
     "LEVEL-EDITOR",
@@ -68,9 +92,11 @@ HELP_LINES = [
     "   (Wasser auf einen Hintergrund-Stein setzen: der Stein liegt dann unter Wasser)",
     "0: Boss - ersetzt das Ziel: Ist er besiegt (10x rammen), ist das Level geschafft",
     "   (Ziel wieder setzen = Boss weg)",
+    "W: Waldwächter - fliegt dem Stein hinterher und stößt herab (Rammen erledigt ihn)",
     "Mausrad / Pfeiltasten: scrollen            Pos1 / Ende: Anfang / Ende",
     "+ / -: Level 10 Blöcke länger / kürzer (rechts)",
     "Bild auf / Bild ab: anderes Level          Strg+S: speichern",
+    "   (Level 1-10: Welt 1 Steinberge, Level 11-20: Welt 2 Wald)",
     "Strg+Z: rückgängig                         Strg+R: Original-Level laden",
     "F5: Level testen (im Test: ESC = zurück)   H: Hilfe an/aus   ESC: beenden",
     "",
@@ -130,6 +156,7 @@ class LevelEditor:
         self.big_font = pygame.font.Font(None, 34)
         self.help_font = pygame.font.Font(None, 26)
         self._load_images()
+        self.biome = 0  # _load_images hat die Bilder von Welt 1 geladen
 
         self.running = True
         self.tool = tool
@@ -184,6 +211,15 @@ class LevelEditor:
         self.img["suspicious"] = suspicious
         self.boss_frames = Boss._load_art()["frames"][False]  # das Feuer flackert auch im Editor
         self.img["boss"] = self.boss_frames[0]
+        guard = load_guard_art()  # Waldwächter: flattert auch im Editor
+        if guard["frames"] is not None:
+            self.guard_frames = guard["frames"][False]
+        else:
+            image = pygame.Surface((int(guard["body_size"][0]), int(guard["body_size"][1])))
+            image.fill((25, 126, 52))
+            self.guard_frames = [image]
+        self.guard_body = guard["body_center"]  # die Mitte seines Körpers liegt in der Mitte des Felds
+        self.img["guard"] = self.guard_frames[0]
 
         # Halbdurchsichtige Vorschau unter dem Mauszeiger
         self.ghost = {}
@@ -229,17 +265,40 @@ class LevelEditor:
         factor = min(size / width, size / height)
         return pygame.transform.scale(image, (max(1, int(width * factor)), max(1, int(height * factor))))
 
+    def _apply_biome(self, biome):
+        """Hintergrund und Blöcke der Welt (biome, siehe world/biome.py) - ab Level 11 der Wald"""
+        if biome == self.biome:
+            return
+        self.biome = biome
+        sprites = SpriteManager()
+        scale = pygame.transform.scale
+        self.background = scale(sprites.get_biome_sprite(biome, "background"), (WINDOW_WIDTH, VIEW_HEIGHT))
+        for name, sprite in (("ground", "block_ground"), ("cracked", "block_cracked"),
+                             ("background", "block_background")):
+            image = scale(sprites.get_biome_sprite(biome, sprite), (CELL, CELL))
+            self.img[name] = image
+            ghost = image.copy()
+            ghost.set_alpha(130)
+            self.ghost[name] = ghost
+            self.icons[name] = self._fit(image, 40)
+            if name in self.faded:
+                faded = image.copy()
+                faded.set_alpha(90)
+                self.faded[name] = faded
+
     def _load_level(self, level_number):
         layout = level_file.load_layout(level_number)
         self.has_file = layout is not None
         self.layout = layout if layout is not None else level_file.generated_layout(level_number)
         self.level_number = level_number
+        self._apply_biome(biome_of(level_number))
         self.undo_stack = []
         self.dirty = False
         self.version += 1
         self._scroll_to(self.scroll_x)  # das neue Level ist vielleicht kürzer
         source = "eigene Datei" if self.has_file else "erzeugtes Original"
-        self._show_message(f"Level {level_number} geladen ({source}, {self.layout.width} Blöcke lang)")
+        world = BIOMES[self.biome]["editor_name"]
+        self._show_message(f"Level {level_number} geladen ({world}, {source}, {self.layout.width} Blöcke lang)")
 
     # ------------------------------------------------------------ Hauptschleife
 
@@ -423,16 +482,26 @@ class LevelEditor:
                 return False
             layout.set(col, row, char)
             layout.enemies.discard(cell)
+            layout.guards.discard(cell)
             return True
         if tool == "enemy":
-            if layout.get(col, row) != EMPTY or cell == layout.player or cell in layout.enemies:
+            if (layout.get(col, row) != EMPTY or cell == layout.player or cell in layout.enemies
+                    or cell in layout.guards):
                 return False
             layout.enemies.add(cell)
+            return True
+        if tool == "guard":
+            # schwebt in der Mitte des Felds: nicht in einem Block, nicht auf Start oder Schleim
+            if (layout.get(col, row) != EMPTY or cell == layout.player or cell in layout.enemies
+                    or cell in layout.guards):
+                return False
+            layout.guards.add(cell)
             return True
         if tool == "player":
             if layout.get(col, row) != EMPTY or cell == layout.player:
                 return False
             layout.enemies.discard(cell)
+            layout.guards.discard(cell)
             layout.player = cell
             return True
         if tool == "goal":
@@ -472,7 +541,8 @@ class LevelEditor:
             return True
         if self.erase_layer == "boss":
             return False
-        has_front = layout.get(col, row) != EMPTY or (col, row) in layout.enemies
+        has_front = (layout.get(col, row) != EMPTY or (col, row) in layout.enemies
+                     or (col, row) in layout.guards)
         has_water = layout.get_water(col, row) != EMPTY
         has_back = layout.get_back(col, row) != EMPTY
         if self.erase_layer is None:  # noch nicht entschieden: das vorderste Ding zählt
@@ -501,6 +571,9 @@ class LevelEditor:
         if (col, row) in layout.enemies:
             layout.enemies.discard((col, row))
             return True
+        if (col, row) in layout.guards:
+            layout.guards.discard((col, row))
+            return True
         return False
 
     def _boss_rect(self, col, row):
@@ -517,9 +590,7 @@ class LevelEditor:
     # -------------------------------------------------------- Werkzeugleiste
 
     def _tool_rect(self, index):
-        # die Hintergrund-Ebene ist eine eigene Ebene: etwas Abstand zu den anderen Werkzeugen
-        gap = 8 if index >= FIRST_BACK_TOOL else 0
-        return pygame.Rect(6 + index * 56 + gap, VIEW_HEIGHT + 5, 48, 48)
+        return pygame.Rect(TOOL_X[index], VIEW_HEIGHT + 5, 46, 48)
 
     def _prev_rect(self):
         return pygame.Rect(576, VIEW_HEIGHT + 8, 22, 34)
@@ -640,7 +711,12 @@ class LevelEditor:
     def _play_test_music(self):
         """Beim Testen läuft die Level-Musik (jedes Mal von vorne), im Editor ist es still"""
         try:
-            pygame.mixer.music.load(BOSS_MUSIC if self.layout.boss is not None else GAME_MUSIC)
+            music = loop_safe(BOSS_MUSIC if self.layout.boss is not None else LEVEL_MUSIC[self.biome])
+            self._music_source = music  # aufheben: pygame liest beim Spielen daraus
+            if isinstance(music, str):
+                pygame.mixer.music.load(music)
+            else:
+                pygame.mixer.music.load(music, "wav")
             pygame.mixer.music.play(-1)  # -1 = Endlosschleife
         except (pygame.error, OSError) as e:
             print(f"[WARNUNG] Musik konnte nicht gestartet werden: {e}")
@@ -712,6 +788,11 @@ class LevelEditor:
                 surface.blit(self.img["enemy"], self._enemy_screen_pos(col, row, scroll))
         player_col, player_row = layout.player
         surface.blit(self.img["player"], (player_col * CELL - scroll, player_row * CELL))
+        guard = self.guard_frames[pygame.time.get_ticks() // int(config.GUARD_FRAME_TIME * 1000)
+                                  % len(self.guard_frames)]
+        for col, row in layout.guards:
+            if first_col - 1 <= col <= last_col + 1:
+                surface.blit(guard, self._guard_screen_pos(col, row, scroll))
         if layout.boss is not None:
             frame = self.boss_frames[pygame.time.get_ticks() // int(config.BOSS_FRAME_TIME * 1000)
                                      % len(self.boss_frames)]
@@ -735,6 +816,11 @@ class LevelEditor:
 
     def _goal_screen_pos(self, col, row, scroll):
         return col * CELL - scroll, (row + 1) * CELL - self.img["goal"].get_height()
+
+    def _guard_screen_pos(self, col, row, scroll):
+        """Wie im Spiel: die Mitte seines Körpers liegt in der Mitte des Felds (der Flügel steht über)"""
+        body_x, body_y = self.guard_body
+        return int((col + 0.5) * CELL - body_x) - scroll, int((row + 0.5) * CELL - body_y)
 
     def _enemy_screen_pos(self, col, row, scroll):
         image = self.img["enemy"]
@@ -767,6 +853,8 @@ class LevelEditor:
             return
         if tool == "enemy":
             surface.blit(self.ghost["enemy"], self._enemy_screen_pos(col, row, scroll))
+        elif tool == "guard":
+            surface.blit(self.ghost["guard"], self._guard_screen_pos(col, row, scroll))
         else:
             surface.blit(self.ghost[tool], (col * CELL - scroll, row * CELL))
         pygame.draw.rect(surface, config.COLOR_WHITE, (col * CELL - scroll, row * CELL, CELL, CELL), 2)
@@ -784,7 +872,7 @@ class LevelEditor:
             pygame.draw.rect(surface, COLOR_FOCUS if selected else config.COLOR_BLACK, rect, 3 if selected else 1)
             icon = self.icons[name]
             surface.blit(icon, icon.get_rect(center=rect.center))
-            number = self.small_font.render(str((i + 1) % 10), True, COLOR_DIM)  # Taste 1-9, 0
+            number = self.small_font.render(KEY_LABELS[i], True, COLOR_DIM)  # Taste 1-9, 0, W
             surface.blit(number, (rect.x + 3, rect.y + 2))
             # lange Namen (Verdächtiges Wasser) in zwei Zeilen
             lines = label.split(" ") if self.label_font.size(label)[0] > 60 else [label]
@@ -815,7 +903,10 @@ class LevelEditor:
         text = self.small_font.render(status, True, color)
         surface.blit(text, text.get_rect(center=(center_x, VIEW_HEIGHT + 54)))
         cell = self._cell_at(pygame.mouse.get_pos())
-        info = f"Feld {cell[0]} / {cell[1]}" if cell is not None else f"{self.layout.width} Blöcke lang"
+        if cell is not None:
+            info = f"Feld {cell[0]} / {cell[1]}"
+        else:
+            info = f"{BIOMES[self.biome]['editor_name']}, {self.layout.width} Blöcke"
         text = self.small_font.render(info, True, COLOR_DIM)
         surface.blit(text, text.get_rect(center=(center_x, VIEW_HEIGHT + 70)))
 
@@ -843,10 +934,11 @@ class LevelEditor:
                 return (x0, row * s, x1 - x0, rows * s)
 
             layout = self.layout
+            colors = BIOMES[self.biome]["map"]  # Farben der Blöcke dieser Welt
             for row in range(layout.height):
                 for col in range(layout.width):
                     if layout.back[row][col] == BACK_ROCK:
-                        image.fill((65, 65, 70), cell(col, row))
+                        image.fill(colors["back"], cell(col, row))
                     water = layout.water[row][col]
                     if water == WATER:
                         image.fill((50, 110, 220), cell(col, row))
@@ -854,9 +946,9 @@ class LevelEditor:
                         image.fill((98, 160, 40), cell(col, row))
                     char = layout.cells[row][col]
                     if char == GROUND:
-                        image.fill((150, 150, 150), cell(col, row))
+                        image.fill(colors["ground"], cell(col, row))
                     elif char == CRACKED:
-                        image.fill((153, 102, 51), cell(col, row))
+                        image.fill(colors["cracked"], cell(col, row))
             if layout.boss is not None:
                 image.fill((255, 0, 85), cell(layout.boss[0] - 1, layout.boss[1] - 2, 3, 4))
                 image.fill((150, 150, 150), cell(layout.boss[0] - 1, layout.boss[1] - 1, 3, 1))
@@ -865,6 +957,8 @@ class LevelEditor:
                 image.fill(config.COLOR_GOAL, cell(goal_col, goal_row - 2, 2, 3))
             for col, row in layout.enemies:
                 image.fill((255, 0, 85), cell(col, row))
+            for col, row in layout.guards:
+                image.fill((255, 170, 60), cell(col, row))  # Waldwächter: orange
             image.fill(config.COLOR_WHITE, cell(layout.player[0], layout.player[1]))
             self._minimap_cache = (self.version, image)
         surface.blit(image, rect)

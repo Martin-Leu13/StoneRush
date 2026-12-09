@@ -29,11 +29,16 @@ ZIP_PATH = os.path.join(BUILD_DIR, "stonerush_web.zip")
 
 # Python-Dateien im Hauptordner, die NICHT ins Browser-Spiel gehören
 EXCLUDE_SCRIPTS = {"level_editor.py", "build_web.py", "extract_blocks.py", "process_sprites.py",
-                   "level_extend.py", "make_portal.py"}
+                   "level_extend.py", "make_portal.py",
+                   "music_fix.py"}  # braucht 'wave' (gibt es im Browser nicht) - die .ogg sind schon korrigiert
 # Ordner mit Spiel-Code
 CODE_PACKAGES = ["entities", "screens", "systems", "world"]
 # Musik: wird für den Browser in das viel kleinere OGG-Format umgewandelt
-MUSIC_FILES = ["title.wav", "W1.wav", "boss.wav"]
+MUSIC_FILES = ["title.wav", "W1.wav", "boss.wav", "forest.wav"]
+# Die Stücke sind bis an die Grenze laut (Spitzen bei 100 %). Nach dem Umwandeln in OGG ragen
+# einzelne Spitzen sogar darüber (bis 105 %) - das Handy schneidet sie ab, das kratzt. Etwas
+# leiser (-1 dB, hört man kaum) bleibt alles darunter.
+MUSIC_WEB_GAIN = 0.89
 
 
 def copy_game_files():
@@ -66,6 +71,7 @@ def copy_game_files():
 
 def convert_music():
     import soundfile
+    from music_fix import loop_safe
 
     for wav in MUSIC_FILES:
         source = os.path.join(ROOT, wav)
@@ -74,13 +80,15 @@ def convert_music():
             continue
         target = os.path.join(STAGE_DIR, os.path.splitext(wav)[0] + ".ogg")
         os.makedirs(os.path.dirname(target), exist_ok=True)
+        # Anfang/Ende weich, falls das Stück nicht leise anfängt (sonst knackt jede Wiederholung)
+        fixed = loop_safe(source)
         # blockweise schreiben: der OGG-Encoder stürzt bei langen Stücken in einem Rutsch ab
-        with soundfile.SoundFile(source) as wav_file, \
+        with soundfile.SoundFile(fixed) as wav_file, \
                 soundfile.SoundFile(target, "w", samplerate=wav_file.samplerate, channels=wav_file.channels,
                                     format="OGG", subtype="VORBIS",
                                     compression_level=0.3) as ogg_file:  # 0 = beste Qualität, 1 = kleinste Datei
             for block in wav_file.blocks(blocksize=wav_file.samplerate):
-                ogg_file.write(block)
+                ogg_file.write(block * MUSIC_WEB_GAIN)
         print(f"  {wav}: {os.path.getsize(source) / 1e6:.1f} MB -> "
               f"{os.path.relpath(target, STAGE_DIR)}: {os.path.getsize(target) / 1e6:.1f} MB")
 

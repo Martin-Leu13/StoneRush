@@ -12,6 +12,7 @@ from systems.input_system import InputSystem
 from sprite_manager import SpriteManager
 from particle_system import ParticleSystem
 from world.sky import Sky
+from world.biome import BIOMES, biome_of, world_of
 import config
 
 
@@ -41,10 +42,11 @@ class GameScreen(BaseScreen):
         self.sprite_manager = SpriteManager()
         self.sky = None  # Hintergrund mit ziehenden Wolken
         self.transition_timer = 0  # Timer for level transition
+        self._text_cache = {}  # fertige Schriftbilder (siehe _blit_text)
 
     def show(self):
         """Initialize the game screen"""
-        self.sky = Sky.shared()
+        self.sky = Sky.shared(biome=biome_of(self.current_level))  # im Wald: Wald mit fallenden Blättern
 
         # Initialize font for UI
         self.font = pygame.font.Font(None, 36)
@@ -75,13 +77,15 @@ class GameScreen(BaseScreen):
             enemy.set_particle_system(self.enemy_particle_system)
         for lotus in self.level.get_lotuses():
             lotus.set_particle_system(self.particle_system)
+        for guard in self.level.get_guards():
+            guard.set_particle_system(self.enemy_particle_system)  # Blätter hinter den Gegnern
         if self.level.boss is not None:
             self.level.boss.set_particle_system(self.particle_system, self.enemy_particle_system)
 
         # Musik: im Level mit Boss die Boss-Musik (läuft beim Neustart nach einem Absturz einfach weiter)
         play_level_music = getattr(self.game, "play_level_music", None)
         if play_level_music is not None:
-            play_level_music(self.level.boss is not None)
+            play_level_music(self.level.boss is not None, self.level.biome)
 
         # Initialize camera (sofort beim Spieler, auch wenn er weit rechts startet)
         self.camera = Camera(self.player, self.level.pixel_width)
@@ -139,6 +143,8 @@ class GameScreen(BaseScreen):
             enemy.update(delta)
         for lotus in self.level.get_lotuses():
             lotus.update(delta)
+        for guard in self.level.get_guards():
+            guard.update(delta)  # Waldwächter fliegen selbst (ohne Schwerkraft)
         if self.level.boss is not None:
             self.level.boss.update(delta)
 
@@ -211,6 +217,10 @@ class GameScreen(BaseScreen):
         for enemy in self.level.get_enemies():
             enemy.render(surface, camera_offset)
 
+        # Waldwächter fliegen vor den Schleimen
+        for guard in self.level.get_guards():
+            guard.render(surface, camera_offset)
+
         # Verdächtige Lotusse (vor dem Wasser gezeichnet: unten sieht man sie nur durchs Wasser)
         for lotus in self.level.get_lotuses():
             lotus.render(surface, camera_offset)
@@ -239,12 +249,8 @@ class GameScreen(BaseScreen):
     def _render_ui(self, surface):
         """Render UI elements (lives, level, dash energy, messages)"""
         # Render lives and level number
-        lives_text = self.font.render(f"Lives: {self.player.get_lives()}", True, config.COLOR_BLACK)
-        surface.blit(lives_text, (10, 10))
-
-        level_text = self.font.render(f"Level: {self.current_level}/{config.LEVEL_COUNT}", True,
-                                      config.COLOR_BLACK)
-        surface.blit(level_text, (10, 40))
+        self._blit_text(surface, self.font, f"Lives: {self.player.get_lives()}", topleft=(10, 10))
+        self._blit_text(surface, self.font, f"Level: {self.current_level}/{config.LEVEL_COUNT}", topleft=(10, 40))
 
         touch = self._touch()
         if touch is not None and touch.active:
@@ -252,8 +258,8 @@ class GameScreen(BaseScreen):
             # auch in die Streifen neben dem Spiel
             touch.render(surface.get_abs_parent())
         else:
-            menu_text = self.small_font.render("ESC: Level select", True, config.COLOR_BLACK)
-            surface.blit(menu_text, (config.WINDOW_WIDTH - menu_text.get_width() - 10, 10))
+            self._blit_text(surface, self.small_font, "ESC: Level select",
+                            topright=(config.WINDOW_WIDTH - 10, 10))
 
         # Render dash energy bar
         bar_x = 10
@@ -277,22 +283,48 @@ class GameScreen(BaseScreen):
 
         center = (config.WINDOW_WIDTH // 2, config.WINDOW_HEIGHT // 2)
         if self.level_complete and self.level.boss is not None:
-            boss_text = self.font.render("BOSS DEFEATED!", True, config.COLOR_BLACK)
-            surface.blit(boss_text, boss_text.get_rect(center=(center[0], center[1] - 40)))
+            self._blit_text(surface, self.font, "BOSS DEFEATED!", center=(center[0], center[1] - 40))
 
         # Render victory screen after the last level
         if self.victory:
-            victory_text = self.font.render("VICTORY! ALL LEVELS COMPLETED!", True, config.COLOR_BLACK)
-            surface.blit(victory_text, victory_text.get_rect(center=center))
+            self._blit_text(surface, self.font, "VICTORY! ALL LEVELS COMPLETED!", center=center)
 
         # Render level complete message
         elif self.level_complete:
-            complete_text = self.font.render(f"LEVEL {self.current_level} COMPLETE!", True, config.COLOR_BLACK)
-            surface.blit(complete_text, complete_text.get_rect(center=center))
+            self._blit_text(surface, self.font, f"LEVEL {self.current_level} COMPLETE!", center=center)
             if self.newly_unlocked:
-                unlock_text = self.font.render(f"Level {self.current_level + 1} unlocked!", True,
-                                               config.COLOR_BLACK)
-                surface.blit(unlock_text, unlock_text.get_rect(center=(center[0], center[1] + 36)))
+                next_level = self.current_level + 1
+                if world_of(next_level) != world_of(self.current_level):
+                    unlock = f"WORLD {world_of(next_level)} unlocked!"  # z.B. nach dem Boss: der Wald
+                else:
+                    unlock = f"Level {next_level} unlocked!"
+                self._blit_text(surface, self.font, unlock, center=(center[0], center[1] + 36))
+
+    def _blit_text(self, surface, font, text, **position):
+        """Schrift im Spiel: schwarz auf hellem Hintergrund (Welt 1), im dunklen Wald weiß mit
+        schwarzem Umriss. Fertige Schriftbilder werden aufgehoben (Text ändert sich selten)."""
+        dark = BIOMES[self.level.biome]["dark"]
+        key = (id(font), text, dark)
+        image = self._text_cache.get(key)
+        if image is None:
+            if len(self._text_cache) > 64:
+                self._text_cache.clear()
+            if dark:
+                inner = font.render(text, True, config.COLOR_WHITE)
+                outline = font.render(text, True, config.COLOR_BLACK)
+                image = pygame.Surface((inner.get_width() + 4, inner.get_height() + 4), pygame.SRCALPHA)
+                for ox in (0, 2, 4):
+                    for oy in (0, 2, 4):
+                        image.blit(outline, (ox, oy))
+                image.blit(inner, (2, 2))
+            else:
+                image = font.render(text, True, config.COLOR_BLACK)
+            self._text_cache[key] = image
+        pad = 2 if dark else 0  # so breit ist der Umriss: die Schrift selbst steht dort, wo sie soll
+        rect = pygame.Rect(0, 0, image.get_width() - 2 * pad, image.get_height() - 2 * pad)
+        for name, value in position.items():
+            setattr(rect, name, value)
+        surface.blit(image, (rect.x - pad, rect.y - pad))
 
     BOSS_BAR_WIDTH = 320
 
@@ -303,8 +335,7 @@ class GameScreen(BaseScreen):
             return
         width, height = self.BOSS_BAR_WIDTH, 18
         x, y = (config.WINDOW_WIDTH - width) // 2, 30
-        label = self.small_font.render("BOSS", True, config.COLOR_BLACK)
-        surface.blit(label, label.get_rect(midbottom=(config.WINDOW_WIDTH // 2, y - 2)))
+        self._blit_text(surface, self.small_font, "BOSS", midbottom=(config.WINDOW_WIDTH // 2, y - 2))
         pygame.draw.rect(surface, config.COLOR_DARK_GRAY, (x, y, width, height))
         filled = int(width * max(0, boss.health) / boss.max_health)
         pygame.draw.rect(surface, (255, 0, 85), (x, y, filled, height))

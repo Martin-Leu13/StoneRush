@@ -60,6 +60,16 @@ LOTUS_MAX_JUMP = 480.0  # ... und höchstens (15 Blöcke)
 LOTUS_JUMP_ABOVE_PLAYER = 96.0  # px: er zielt so weit über den Stein hinaus (3 Blöcke)
 LOTUS_COOLDOWN = 1.2  # s: so lange bleibt er nach dem Untertauchen unten
 
+# Waldwächter (entities/forest_guard.py): fliegt dem Stein hinterher, verliert dabei Blätter
+GUARD_FRAME_TIME = 0.14  # s: so schnell wechseln die beiden Bilder im Schweben (Flügelschlag, beim Fliegen schneller)
+GUARD_WAKE_RANGE = 380.0  # px: so nah (waagrecht) muss der Stein kommen, damit er losfliegt ...
+GUARD_WAKE_RANGE_Y = 300.0  # px: ... und höchstens so weit darüber/darunter
+GUARD_LOSE_RANGE = 750.0  # px: ist der Stein so weit weg, fliegt er zurück an seinen Platz
+GUARD_SPEED = 125.0  # px/s beim Verfolgen (Stein: 200 px/s -> man kann wegrennen)
+GUARD_HOVER_ABOVE = 3  # Blöcke: so hoch über dem Stein schwebt er, bevor er herabstößt
+GUARD_DIVE_WAIT = (1.0, 2.0)  # s: so lange (zufällig) schwebt er über dem Stein, dann stößt er herab
+GUARD_DIVE_SPEED = 270.0  # px/s beim Herabstoßen
+
 # Boss (entities/boss.py): ein Schleim in einer fliegenden Maschine, ersetzt im Level das Ziel
 BOSS_SPRITE_SCALE = 3  # 64x64-Pixel-Grafik -> dreimal so groß (sichtbar ca. 90 x 120 px)
 BOSS_HITS = 10  # so oft muss man ihn rammen (nur ohne Schutzblase)
@@ -82,7 +92,11 @@ BLOCK_SIZE = 32.0
 # Level settings
 LEVEL_WIDTH_BLOCKS = 100
 LEVEL_HEIGHT_BLOCKS = 20
-LEVEL_COUNT = 10
+# Welten (Biome) mit eigenem Hintergrund und eigenen Blöcken, je 10 Level (siehe world/biome.py):
+# Welt 1 = Level 1-10 (Steinberge, am Ende der Boss), Welt 2 = Level 11-20 (Wald)
+LEVELS_PER_WORLD = 10
+WORLD_COUNT = 2
+LEVEL_COUNT = LEVELS_PER_WORLD * WORLD_COUNT
 
 # Colors (RGB format, 0-255)
 # Converted from LibGDX Color (0.0-1.0) by multiplying by 255

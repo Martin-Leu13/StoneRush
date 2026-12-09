@@ -192,6 +192,18 @@ class CollisionSystem:
                     player.take_damage()
         self.level.remove_dead_lotuses()
 
+        # Waldwächter: Rammen erledigt ihn, Berühren kostet ein Leben (dann prallt er zurück)
+        for guard in self.level.get_guards():
+            if guard.is_dead or not player_bounds.colliderect(guard.get_hitbox()):
+                continue
+            if player.is_ramming():
+                guard.die()
+                player.trigger_impact_freeze()
+            elif guard.can_hurt():
+                player.take_damage()
+                guard.bounce_off(player)
+        self.level.remove_dead_guards()
+
         self._handle_boss(player)
 
     def _handle_boss(self, player):

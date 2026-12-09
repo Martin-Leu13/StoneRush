@@ -5,12 +5,16 @@ Die Wolken erscheinen NUR im blauen Himmel des Hintergrundbilds: Berge und Büsc
 nach den Wolken noch einmal darübergezeichnet, so ziehen die Wolken hinter ihnen vorbei.
 Titel, Levelauswahl und Spiel benutzen denselben Himmel - die Wolken ziehen beim
 Bildschirmwechsel einfach weiter.
+
+Im Wald (Welt 2) gibt es keinen Himmel: dort fallen stattdessen Blätter aus den Baumkronen.
 """
+import math
 import random
 import pygame
 import config
 from sprite_manager import SpriteManager
 from systems.effects import make_light_rays, make_vignette
+from world.biome import BIOMES
 
 SKY_COLOR = (0, 51, 255)  # die Himmelsfarbe im Hintergrundbild (assets/background.png)
 SKY_TOP = (0, 44, 228)  # Farbverlauf: oben etwas dunkler ...
@@ -69,6 +73,34 @@ LAYERS = [
 ]
 
 
+LEAF_PIXEL = 3  # ein Blatt-Pixel ist 3x3 Bildschirm-Pixel groß
+LEAF_COUNT = 14
+# Blätter als Pixel-Art: L = hell, D = dunkel (Blattader / Schatten)
+LEAF_SHAPES = [
+    """
+..LL
+.LLD
+LLD.
+D...""",
+    """
+.LL.
+LLLD
+.DD.""",
+    """
+LL..
+LDL.
+.LDL
+...D""",
+]
+LEAF_COLORS = [
+    # (Gewicht, L, D): meist grün wie die Baumkronen, manchmal ein gelbes oder oranges Blatt
+    (5, (46, 150, 62), (15, 104, 38)),
+    (3, (88, 178, 64), (34, 124, 44)),
+    (1, (214, 176, 52), (160, 112, 30)),
+    (1, (210, 110, 40), (150, 66, 26)),
+]
+
+
 class Cloud:
     def __init__(self, image, x, y, speed):
         self.image = image
@@ -77,27 +109,55 @@ class Cloud:
         self.speed = speed
 
 
+class Leaf:
+    """Ein fallendes Blatt: sinkt langsam, pendelt hin und her und dreht sich dabei um"""
+
+    def __init__(self, images, x, y, rng):
+        self.images = images  # (normal, gespiegelt)
+        self.x = x
+        self.y = y
+        self.fall = rng.uniform(22, 42)  # px/s nach unten
+        self.drift = rng.uniform(-14, -4)  # leichter Wind nach links
+        self.swing = rng.uniform(14, 30)  # so weit pendelt es (px)
+        self.swing_speed = rng.uniform(1.2, 2.2)
+        self.phase = rng.uniform(0, 2 * math.pi)
+        self.time = 0.0
+
+    def screen_pos(self):
+        return int(self.x + math.sin(self.time * self.swing_speed + self.phase) * self.swing), int(self.y)
+
+    def image(self):
+        # beim Umkehren des Pendelns kippt das Blatt auf die andere Seite
+        return self.images[0 if math.cos(self.time * self.swing_speed + self.phase) > 0 else 1]
+
+
 class Sky:
-    """Hintergrundbild mit Farbverlauf im Himmel und ziehenden Wolken"""
+    """Hintergrundbild mit Farbverlauf im Himmel und ziehenden Wolken (im Wald: fallende Blätter)"""
 
     _shared = {}
 
     @classmethod
-    def shared(cls, size=(config.WINDOW_WIDTH, config.WINDOW_HEIGHT)):
-        """Ein Himmel für alle Bildschirme (die Wolken ziehen beim Wechsel weiter)"""
-        sky = cls._shared.get(size)
+    def shared(cls, size=(config.WINDOW_WIDTH, config.WINDOW_HEIGHT), biome=0):
+        """Ein Himmel pro Welt für alle Bildschirme (die Wolken ziehen beim Wechsel weiter)"""
+        key = (tuple(size), biome)
+        sky = cls._shared.get(key)
         if sky is None:
-            sky = cls._shared[size] = cls(size)
+            sky = cls._shared[key] = cls(size, biome=biome)
         return sky
 
-    def __init__(self, size, seed=3):
+    def __init__(self, size, seed=3, biome=0):
         self.width, self.height = size
         self.rng = random.Random(seed)
-        source = SpriteManager().get_sprite("background")
+        self.biome = biome
+        source = SpriteManager().get_biome_sprite(biome, "background")
         self._build_images(source)
+        self.layers = []
+        self.leaves = []
+        if not BIOMES[biome]["clouds"] or self.front is None:
+            self._make_leaves()
+            return
         self._cloud_images = {(id(layer), shape): self._make_cloud_image(shape, layer["colors"])
                               for layer in LAYERS for shape in layer["shapes"]}
-        self.layers = []
         for layer in LAYERS:
             clouds = []
             for i in range(layer["count"]):
@@ -133,6 +193,12 @@ class Sky:
             full.blit(make_vignette(size), (0, 0))
         self.background = full.convert()
 
+        if not sky_rows:
+            # kein Himmel im Bild (Wald): keine Wolken
+            self.cloud_band = 0
+            self.front = None
+            return
+
         # nur der obere Streifen, in dem es Himmel gibt (darunter kommen keine Wolken hin)
         self.cloud_band = (lowest + 1) * self.height // src_h
         front = full.convert_alpha()
@@ -140,15 +206,33 @@ class Sky:
         self.front = front.subsurface((0, 0, self.width, self.cloud_band)).copy()
 
     @staticmethod
-    def _make_cloud_image(shape, colors):
-        """Pixel-Wolke aus CLOUD_SHAPES in den Farben der Ebene"""
-        rows = CLOUD_SHAPES[shape].strip().splitlines()
-        image = pygame.Surface((len(rows[0]) * CLOUD_PIXEL, len(rows) * CLOUD_PIXEL), pygame.SRCALPHA)
+    def _make_cloud_image(shape, colors, pixel=CLOUD_PIXEL):
+        """Pixel-Bild (Wolke aus CLOUD_SHAPES oder ein Blatt-Muster) in den angegebenen Farben"""
+        rows = CLOUD_SHAPES.get(shape, shape).strip().splitlines()
+        image = pygame.Surface((max(len(row) for row in rows) * pixel, len(rows) * pixel), pygame.SRCALPHA)
         for y, row in enumerate(rows):
             for x, char in enumerate(row):
                 if char in colors:
-                    image.fill(colors[char], (x * CLOUD_PIXEL, y * CLOUD_PIXEL, CLOUD_PIXEL, CLOUD_PIXEL))
+                    image.fill(colors[char], (x * pixel, y * pixel, pixel, pixel))
         return image
+
+    def _make_leaves(self):
+        """Blätter in allen Farben und Formen, am Anfang schon über das ganze Bild verteilt"""
+        images = []
+        for shape in LEAF_SHAPES:
+            for weight, light, dark in LEAF_COLORS:
+                image = self._make_cloud_image(shape, {"L": light, "D": dark}, LEAF_PIXEL)
+                images += [(image, pygame.transform.flip(image, True, False))] * weight
+        self._leaf_images = images
+        for i in range(LEAF_COUNT):
+            x = self.rng.uniform(0, self.width + 60)
+            y = (i + self.rng.random()) * self.height / LEAF_COUNT - 20
+            self.leaves.append(Leaf(self.rng.choice(images), x, y, self.rng))
+
+    def _new_leaf(self):
+        """Neues Blatt oben aus den Baumkronen (auch etwas rechts vom Bild: der Wind weht nach links)"""
+        return Leaf(self.rng.choice(self._leaf_images), self.rng.uniform(0, self.width + 80),
+                    self.rng.uniform(-30, -14), self.rng)
 
     def _new_cloud(self, layer, x):
         image = self._cloud_images[(id(layer), self.rng.choice(layer["shapes"]))]
@@ -165,9 +249,17 @@ class Sky:
                 if cloud.x + cloud.image.get_width() < 0:
                     # links raus -> neue Wolke kommt rechts herein
                     clouds[i] = self._new_cloud(layer, self.width + self.rng.uniform(0, 160))
+        for i, leaf in enumerate(self.leaves):
+            leaf.time += delta
+            leaf.y += leaf.fall * delta
+            leaf.x += leaf.drift * delta
+            if leaf.y > self.height + 10 or leaf.x < -60:
+                self.leaves[i] = self._new_leaf()  # unten oder links raus -> neues Blatt oben
 
     def render(self, surface):
         surface.blit(self.background, (0, 0))
+        for leaf in self.leaves:
+            surface.blit(leaf.image(), leaf.screen_pos())
         band = self.cloud_band
         for _, clouds in self.layers:
             for cloud in clouds:

@@ -1,5 +1,5 @@
 """
-Level-Dateien für den Level-Editor (levels/level_01.json ... level_10.json).
+Level-Dateien für den Level-Editor (levels/level_01.json ... level_20.json).
 Gibt es für ein Level eine Datei, lädt das Spiel sie statt des automatisch erzeugten Levels.
 
 Format (Zeile 0 = oben, Spalte 0 = links, ein Feld = ein 32x32-Block):
@@ -15,6 +15,8 @@ Format (Zeile 0 = oben, Spalte 0 = links, ein Feld = ein 32x32-Block):
   "player": [spalte, zeile],      Startfeld des Spielers
   "goal": [spalte, zeile],        Feld unten links des Ziels (Ziel ist 2 Felder breit, 3 hoch)
   "enemies": [[spalte, zeile]]    ein Schleim pro Feld
+  "guards": [[spalte, zeile]]     optional: ein Waldwächter pro Feld (schwebt in der Mitte des Felds
+                                  und fliegt dem Stein hinterher, siehe entities/forest_guard.py)
   "boss": [spalte, zeile]         optional: Feld, auf dem die Mitte des Bosses liegt. Mit Boss gibt es
                                   kein Ziel - das Level ist geschafft, wenn der Boss besiegt ist.
                                   ("goal" bleibt trotzdem gespeichert.)
@@ -53,7 +55,7 @@ MAX_WIDTH = 400
 
 
 class LevelLayout:
-    """Ein Level als Raster: Blöcke, Startfeld, Ziel und Schleime"""
+    """Ein Level als Raster: Blöcke, Startfeld, Ziel, Schleime und Waldwächter"""
 
     def __init__(self, width=config.LEVEL_WIDTH_BLOCKS):
         self.width = max(MIN_WIDTH, min(MAX_WIDTH, int(width)))
@@ -64,6 +66,7 @@ class LevelLayout:
         self.player = (2, self.height - 4)
         self.goal = (self.width - 4, self.height - 4)
         self.enemies = set()
+        self.guards = set()  # Waldwächter: (Spalte, Zeile) des Felds, in dem er schwebt
         self.boss = None  # (Spalte, Zeile) der Mitte des Bosses - mit Boss gibt es kein Ziel
 
     def copy(self):
@@ -74,6 +77,7 @@ class LevelLayout:
         other.player = self.player
         other.goal = self.goal
         other.enemies = set(self.enemies)
+        other.guards = set(self.guards)
         other.boss = self.boss
         return other
 
@@ -86,6 +90,7 @@ class LevelLayout:
                 grid[r] = row[:width] + [EMPTY] * (width - len(row))
         self.width = width
         self.enemies = {(c, r) for c, r in self.enemies if c < width}
+        self.guards = {(c, r) for c, r in self.guards if c < width}
         self.player = (min(self.player[0], width - 1), self.player[1])
         self.goal = self.clamp_goal(*self.goal)
         if self.boss is not None:
@@ -145,6 +150,8 @@ class LevelLayout:
             "goal": list(self.goal),
             "enemies": [list(cell) for cell in sorted(self.enemies)],
         }
+        if self.guards:  # (nur wenn es welche gibt - ältere Level bleiben beim Speichern gleich)
+            data["guards"] = [list(cell) for cell in sorted(self.guards)]
         if self.boss is not None:
             data["boss"] = list(self.boss)
         return data
@@ -178,6 +185,10 @@ class LevelLayout:
             col, row = int(cell[0]), int(cell[1])
             if layout.in_bounds(col, row):
                 layout.enemies.add((col, row))
+        for cell in data.get("guards", []):  # (ältere Level-Dateien haben keine Waldwächter)
+            col, row = int(cell[0]), int(cell[1])
+            if layout.in_bounds(col, row):
+                layout.guards.add((col, row))
         if data.get("boss") is not None:
             layout.boss = layout.clamp_boss(*(int(v) for v in data["boss"]))
         return layout
@@ -208,6 +219,14 @@ def save_layout(level_number, layout):
 
 def generated_layout(level_number):
     """Das automatisch erzeugte Level als Raster (Startpunkt für den Editor)"""
+    if level_number > config.LEVELS_PER_WORLD:
+        # Welt 2 und weiter: Level aus den Bausteinen von level_extend.py
+        # (das Skript gibt es nur am PC - im Browser liegen die Level als Dateien bei)
+        try:
+            import level_extend
+            return level_extend.new_level(level_number)
+        except ImportError:
+            level_number = (level_number - 1) % config.LEVELS_PER_WORLD + 1
     from world.level import Level  # hier importiert, sonst gibt es einen Import-Kreis
     data = Level._create_level_data(level_number)
     layout = LevelLayout()

@@ -4,6 +4,7 @@ Sprite Manager for loading and managing game sprites
 import pygame
 import os
 import config
+from world.biome import BIOMES
 
 
 GREEN_BACKGROUND = (168, 230, 29)  # Hintergrundfarbe in Martins Boss-Bildern
@@ -57,13 +58,29 @@ class SpriteManager:
         self._sprites["player_dash"] = dash.subsurface(
             (left, body.top, body.right - left, body.height)).copy()
 
-        # Load block sprites
+        # Blöcke und Hintergrundbild jeder Welt (world/biome.py). Fehlt ein Bild, nimmt die Welt
+        # das Bild von Welt 1. Die alten Namen ("block_ground", "background", ...) sind Welt 1.
         print("[SPRITE MANAGER] Lade Block-Sprites...")
-        for name, filename in (("block_ground", "rock.png"), ("block_cracked", "crackedrock.png"),
-                               ("block_background", "bgrock.png")):  # Hintergrund-Stein (ohne Hitbox)
-            image = load(filename)
-            self._sprites[name] = image.subsurface(image.get_bounding_rect()).copy()
-            print(f"[OK] {filename} geladen: {self._sprites[name].get_size()}")
+        self._sprites["biomes"] = []
+        for biome in BIOMES:
+            sprites = {}
+            for name, key in (("block_ground", "ground"), ("block_cracked", "cracked"),
+                              ("block_background", "back")):  # Hintergrund-Block (ohne Hitbox)
+                filename = biome[key]
+                if not os.path.exists(os.path.join(assets_path, filename)):
+                    print(f"[WARNUNG] {filename} fehlt - nehme das Bild von Welt 1")
+                    sprites[name] = self._sprites["biomes"][0][name]
+                    continue
+                image = load(filename)
+                sprites[name] = image.subsurface(image.get_bounding_rect()).copy()
+                print(f"[OK] {filename} geladen: {sprites[name].get_size()}")
+            path = os.path.join(assets_path, biome["background"])
+            if os.path.exists(path):
+                sprites["background"] = pygame.image.load(path).convert()
+            else:
+                sprites["background"] = self._sprites["biomes"][0]["background"]
+            self._sprites["biomes"].append(sprites)
+        self._sprites.update(self._sprites["biomes"][0])
 
         # Ziel: animiertes Portal - der Streifen wird in die einzelnen Bilder zerlegt
         portal_path = os.path.join(assets_path, "portal.png")
@@ -92,14 +109,21 @@ class SpriteManager:
         if frames:
             self._sprites["boss_frames"] = frames
 
-        # Load background
-        self._sprites["background"] = pygame.image.load(
-            os.path.join(assets_path, "background.png")
-        ).convert()
+        # Waldwächter: zwei Bilder (Flügel offen / angelegt), zwischen denen er beim Fliegen wechselt
+        frames = [load(name) for name in ("forest_guard1.png", "forest_guard2.png")
+                  if os.path.exists(os.path.join(assets_path, name))]
+        if frames:
+            self._sprites["guard_frames"] = frames
 
     def get_sprite(self, name):
         """Get a sprite by name"""
         return self._sprites.get(name)
+
+    def get_biome_sprite(self, biome_index, name):
+        """Bild einer Welt: "background", "block_ground", "block_cracked" oder "block_background"
+        (biome_index 0 = Welt 1, siehe world/biome.py)"""
+        biomes = self._sprites["biomes"]
+        return biomes[max(0, min(len(biomes) - 1, biome_index))].get(name)
 
     def get_flipped_sprite(self, name, flip_x=False, flip_y=False):
         """Get a flipped version of a sprite"""

@@ -57,6 +57,11 @@ class Progress:
             self.unlocked_level = max(1, min(config.LEVEL_COUNT, unlocked))
             self.completed = {int(n) for n in data.get("completed", [])
                               if 1 <= int(n) <= config.LEVEL_COUNT}
+            # Ein geschafftes Level schaltet das nächste frei - auch wenn es das nächste damals
+            # noch nicht gab (z.B. Welt 2, wenn der Boss in Level 10 schon besiegt ist)
+            for n in self.completed:
+                if n < config.LEVEL_COUNT:
+                    self.unlocked_level = max(self.unlocked_level, n + 1)
         except Exception:
             self.unlocked_level = 1
             self.completed = set()

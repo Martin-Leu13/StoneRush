@@ -20,6 +20,8 @@ from screens.level_select_screen import LevelSelectScreen
 from screens.game_screen import GameScreen
 from screens.game_over_screen import GameOverScreen
 from systems.touch_controls import TouchControls
+from world.biome import BIOMES
+import importlib
 import config
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -33,9 +35,20 @@ def _music_file(*parts):
 
 
 TITLE_MUSIC = _music_file("title.wav")  # Titelbildschirm + Levelauswahl
-GAME_MUSIC = _music_file("W1.wav")  # im Level
+LEVEL_MUSIC = [_music_file(biome["music"]) for biome in BIOMES]  # im Level, je Welt eine (W1, forest)
+GAME_MUSIC = LEVEL_MUSIC[0]  # Welt 1
 BOSS_MUSIC = _music_file("boss.wav")  # im Level mit Boss
 MUSIC_CHECK_INTERVAL = 0.5  # so oft (Sekunden) schauen, ob der Browser die Musik abspielen kann
+
+
+def loop_safe(path):
+    """Am PC: WAV ohne Knacken beim Wiederholen (siehe music_fix.py). Im Browser sind die .ogg schon
+    beim Bauen korrigiert - music_fix.py kommt dort gar nicht mit: es braucht das Modul wave, das der
+    Browser nicht hat (die Web-Version würde sonst beim Start ein falsches 'wave' aus dem Internet laden
+    und hängen bleiben). Darum wird es hier über seinen Namen geladen statt mit 'import'."""
+    if config.IS_WEB:
+        return path
+    return importlib.import_module("music_fix").loop_safe(path)
 
 
 def _web_music_player():
@@ -164,17 +177,22 @@ class StoneRushGame:
                 self.web_music = None
         self._play_with_pygame(path)
 
-    @staticmethod
-    def _play_with_pygame(path):
+    def _play_with_pygame(self, path):
         try:
-            pygame.mixer.music.load(path)
+            # WAV, die nicht leise anfängt (forest.wav), würde bei jedem Wiederholen knacken
+            self._music_source = loop_safe(path)  # aufheben: pygame liest beim Spielen daraus
+            if isinstance(self._music_source, str):
+                pygame.mixer.music.load(self._music_source)
+            else:
+                pygame.mixer.music.load(self._music_source, "wav")
             pygame.mixer.music.play(-1)  # -1 = infinite loop
         except (pygame.error, OSError) as e:
             print(f"[WARNUNG] Musik konnte nicht gestartet werden: {e}")
 
-    def play_level_music(self, boss):
-        """Vom Spielbildschirm aufgerufen: Level-Musik, im Level mit Boss die Boss-Musik"""
-        self.play_music(BOSS_MUSIC if boss else GAME_MUSIC)
+    def play_level_music(self, boss, biome=0):
+        """Vom Spielbildschirm aufgerufen: Musik der Welt (biome, siehe world/biome.py),
+        im Level mit Boss die Boss-Musik"""
+        self.play_music(BOSS_MUSIC if boss else LEVEL_MUSIC[max(0, min(len(LEVEL_MUSIC) - 1, biome))])
 
     def _check_web_music(self, delta):
         """Konnte der Browser die Musik nicht abspielen (z.B. ein altes iPhone ohne OGG)? Dann pygame"""
