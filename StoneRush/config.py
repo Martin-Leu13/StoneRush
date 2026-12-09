@@ -7,6 +7,12 @@ import sys
 # Läuft das Spiel im Browser (Web-Version, gebaut mit build_web.py / pygbag)?
 IS_WEB = sys.platform == "emscripten"
 
+# Musik im Browser: so viele Samples mischt das Spiel auf einmal (bei 48 kHz ca. 170 ms).
+# Im Browser läuft das Mischen zwischen den Bildern - mit dem Standardwert (512 = 11 ms) kommt
+# es auf dem Handy oft zu spät, dann knackt die Musik. Mit einem großen Puffer klingt sie glatt.
+# (Es gibt nur Musik, keine Sound-Effekte - die kleine Verzögerung beim Start hört man nicht.)
+WEB_AUDIO_BUFFER = 8192
+
 # Window settings
 WINDOW_WIDTH = 800
 WINDOW_HEIGHT = 600
@@ -53,6 +59,22 @@ LOTUS_MIN_JUMP = 288.0  # px: so hoch springt er mindestens (9 Blöcke) ...
 LOTUS_MAX_JUMP = 480.0  # ... und höchstens (15 Blöcke)
 LOTUS_JUMP_ABOVE_PLAYER = 96.0  # px: er zielt so weit über den Stein hinaus (3 Blöcke)
 LOTUS_COOLDOWN = 1.2  # s: so lange bleibt er nach dem Untertauchen unten
+
+# Boss (entities/boss.py): ein Schleim in einer fliegenden Maschine, ersetzt im Level das Ziel
+BOSS_SPRITE_SCALE = 3  # 64x64-Pixel-Grafik -> dreimal so groß (sichtbar ca. 90 x 120 px)
+BOSS_HITS = 10  # so oft muss man ihn rammen (nur ohne Schutzblase)
+BOSS_FRAME_TIME = 0.07  # s: so schnell wechseln die beiden Bilder (das Feuer flackert)
+BOSS_ACTIVATE_RANGE = 520.0  # px: so nah muss der Stein kommen, damit der Kampf beginnt
+BOSS_SPEED = 150.0  # px/s: so schnell fliegt er
+BOSS_HOVER_ABOVE = 270.0  # px: so hoch über dem Stein fliegt er beim Schießen
+BOSS_SHIELD_TIME = 5.0  # s: so lange greift er mit Schutzblase an ...
+BOSS_OPEN_TIME = 3.0  # s: ... und so lange ist er danach ohne Blase unten (jetzt rammen!)
+BOSS_LOW_DISTANCE = 170.0  # px: so weit neben dem Stein kommt er dann herunter
+BOSS_SHOT_INTERVAL = 0.8  # s zwischen zwei Schüssen (wird schneller, je weniger Leben er hat)
+BOSS_SHOT_SPEED = 280.0  # px/s: so schnell fliegen seine Kugeln (schneller als der Stein läuft: 200)
+BOSS_SHOT_LEAD = 1.0  # zielt dahin, wo der Stein gleich ist (0 = wo er gerade ist, 1 = genau dorthin, wo er beim Weiterlaufen ist)
+BOSS_MAX_SLIMES = 3  # so viele seiner Schleime gibt es höchstens gleichzeitig
+BOSS_SLIMES_PER_ATTACK = 1  # so viele Schleime wirft er pro Angriff ab (ab halber Kraft einen mehr)
 
 # Block settings
 BLOCK_SIZE = 32.0

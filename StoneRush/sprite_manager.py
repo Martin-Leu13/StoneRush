@@ -6,6 +6,19 @@ import os
 import config
 
 
+GREEN_BACKGROUND = (168, 230, 29)  # Hintergrundfarbe in Martins Boss-Bildern
+
+
+def _without_green(image):
+    """Hellgrünen Hintergrund durchsichtig machen"""
+    image = image.copy()
+    for x in range(image.get_width()):
+        for y in range(image.get_height()):
+            if image.get_at((x, y))[:3] == GREEN_BACKGROUND:
+                image.set_at((x, y), (0, 0, 0, 0))
+    return image
+
+
 class SpriteManager:
     """Manages loading and caching of sprite images"""
 
@@ -69,6 +82,15 @@ class SpriteManager:
         lotus_path = os.path.join(assets_path, "suspicious_lotus.png")
         if os.path.exists(lotus_path):
             self._sprites["lotus"] = load("suspicious_lotus.png")
+
+        # Boss (Schleim in fliegender Maschine): zwei Bilder, zwischen denen er ständig wechselt
+        # (das Feuer flackert). Ein hellgrüner Hintergrund (wie in Martins Originalen) wird durchsichtig.
+        frames = []
+        for name in ("boss_fire1.png", "boss_fire2.png"):
+            if os.path.exists(os.path.join(assets_path, name)):
+                frames.append(_without_green(load(name)))
+        if frames:
+            self._sprites["boss_frames"] = frames
 
         # Load background
         self._sprites["background"] = pygame.image.load(

@@ -192,6 +192,39 @@ class CollisionSystem:
                     player.take_damage()
         self.level.remove_dead_lotuses()
 
+        self._handle_boss(player)
+
+    def _handle_boss(self, player):
+        """Boss (entities/boss.py): seine Kugeln, seine Schutzblase - und Rammen ohne Blase"""
+        boss = self.level.boss
+        if boss is None or boss.is_defeated():
+            return
+        player_bounds = player.get_bounds()
+
+        # Kugeln: kosten ein Leben - im Dash zerplatzen sie einfach
+        for shot in boss.shots:
+            if not shot.is_dead and player_bounds.colliderect(shot.get_hitbox()):
+                shot.pop()
+                if not player.is_ramming():
+                    player.take_damage()
+
+        if boss.grace > 0:
+            return  # gerade getroffen: kurz zählt keine Berührung
+        if boss.shielded:
+            # Schutzblase: Rammen prallt ab, Berühren tut weh - beides schubst den Stein weg
+            if boss.bubble_touches(player_bounds):
+                if player.is_ramming():
+                    player.stop_ram()
+                else:
+                    player.take_damage()
+                boss.push_away(player)
+        elif player.is_ramming() and player_bounds.colliderect(boss.get_hitbox()):
+            # Ohne Blase: Rammen trifft (Berühren ohne Rammen tut nicht weh - er ist wehrlos)
+            direction = player.locked_dash_direction.get_value() if player.locked_dash_direction else (
+                1 if boss.center().x >= player_bounds.centerx else -1)
+            if boss.take_hit(direction):
+                player.trigger_impact_freeze()
+
     ENEMY_SEPARATION_STEP = 1.5  # px pro Frame, mit denen sich überlappende Gegner wegschieben
     ENEMY_SLIDE_STEP = 2.5  # px pro Frame, mit denen ein Schleim vom Kopf eines anderen rutscht
     ENEMY_OVERLAP_TOLERANCE = 1.0  # px Überlappung, die noch als "berühren" gilt, nicht als "drinstecken"

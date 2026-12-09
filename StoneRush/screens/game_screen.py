@@ -75,6 +75,13 @@ class GameScreen(BaseScreen):
             enemy.set_particle_system(self.enemy_particle_system)
         for lotus in self.level.get_lotuses():
             lotus.set_particle_system(self.particle_system)
+        if self.level.boss is not None:
+            self.level.boss.set_particle_system(self.particle_system, self.enemy_particle_system)
+
+        # Musik: im Level mit Boss die Boss-Musik (läuft beim Neustart nach einem Absturz einfach weiter)
+        play_level_music = getattr(self.game, "play_level_music", None)
+        if play_level_music is not None:
+            play_level_music(self.level.boss is not None)
 
         # Initialize camera (sofort beim Spieler, auch wenn er weit rechts startet)
         self.camera = Camera(self.player, self.level.pixel_width)
@@ -132,6 +139,8 @@ class GameScreen(BaseScreen):
             enemy.update(delta)
         for lotus in self.level.get_lotuses():
             lotus.update(delta)
+        if self.level.boss is not None:
+            self.level.boss.update(delta)
 
         # Apply physics
         self.physics_system.update(delta, self.player)
@@ -154,8 +163,11 @@ class GameScreen(BaseScreen):
 
     def _check_game_state(self):
         """Check if the level is complete, the player fell or has no lives left"""
-        # Check if player reached goal
-        if self.player.get_bounds().colliderect(self.level.get_goal_bounds()):
+        # Check if player reached goal (oder den Boss besiegt hat - dann gibt es kein Ziel)
+        goal = self.level.get_goal_bounds()
+        boss = self.level.boss
+        if ((goal is not None and self.player.get_bounds().colliderect(goal))
+                or (boss is not None and boss.finished)):
             self.level_complete = True
             self.victory = self.current_level >= config.LEVEL_COUNT
             progress = self.game.progress
@@ -183,8 +195,11 @@ class GameScreen(BaseScreen):
         # Hintergrund mit Wolken (nur im blauen Himmel)
         self.sky.render(surface)
 
-        # Get camera offset
+        # Get camera offset (wackelt, wenn der Boss getroffen wird oder explodiert)
         camera_offset = self.camera.get_offset()
+        boss = self.level.boss
+        if boss is not None:
+            camera_offset = boss.shaken(camera_offset)
 
         # Render level (blocks and goal)
         self.level.render(surface, camera_offset)
@@ -200,14 +215,23 @@ class GameScreen(BaseScreen):
         for lotus in self.level.get_lotuses():
             lotus.render(surface, camera_offset)
 
+        if boss is not None:
+            boss.render(surface, camera_offset)
+
         # Render player
         self.player.render(surface, camera_offset)
+
+        if boss is not None:
+            boss.render_shots(surface, camera_offset)  # Kugeln vor allem anderen: man muss sie sehen
 
         # Render particles
         self.particle_system.render(surface, camera_offset)
 
         # Wasser zuletzt, halb durchsichtig: was darin ist, sieht untergetaucht aus
         self.level.render_water(surface, camera_offset)
+
+        if boss is not None:
+            boss.render_flash(surface)  # Lichtblitz beim großen Knall
 
         # Render UI
         self._render_ui(surface)
@@ -249,7 +273,12 @@ class GameScreen(BaseScreen):
         # Draw border (black)
         pygame.draw.rect(surface, config.COLOR_BLACK, (bar_x, bar_y, bar_width, bar_height), 2)
 
+        self._render_boss_bar(surface)
+
         center = (config.WINDOW_WIDTH // 2, config.WINDOW_HEIGHT // 2)
+        if self.level_complete and self.level.boss is not None:
+            boss_text = self.font.render("BOSS DEFEATED!", True, config.COLOR_BLACK)
+            surface.blit(boss_text, boss_text.get_rect(center=(center[0], center[1] - 40)))
 
         # Render victory screen after the last level
         if self.victory:
@@ -264,3 +293,23 @@ class GameScreen(BaseScreen):
                 unlock_text = self.font.render(f"Level {self.current_level + 1} unlocked!", True,
                                                config.COLOR_BLACK)
                 surface.blit(unlock_text, unlock_text.get_rect(center=(center[0], center[1] + 36)))
+
+    BOSS_BAR_WIDTH = 320
+
+    def _render_boss_bar(self, surface):
+        """Boss-Leiste oben in der Mitte: ein Stück pro Treffer, der noch fehlt"""
+        boss = self.level.boss
+        if boss is None or not boss.active or boss.finished:
+            return
+        width, height = self.BOSS_BAR_WIDTH, 18
+        x, y = (config.WINDOW_WIDTH - width) // 2, 30
+        label = self.small_font.render("BOSS", True, config.COLOR_BLACK)
+        surface.blit(label, label.get_rect(midbottom=(config.WINDOW_WIDTH // 2, y - 2)))
+        pygame.draw.rect(surface, config.COLOR_DARK_GRAY, (x, y, width, height))
+        filled = int(width * max(0, boss.health) / boss.max_health)
+        pygame.draw.rect(surface, (255, 0, 85), (x, y, filled, height))
+        pygame.draw.rect(surface, (255, 120, 160), (x, y, filled, 4))  # Glanz oben
+        for i in range(1, boss.max_health):  # Striche zwischen den Treffern
+            sx = x + width * i // boss.max_health
+            pygame.draw.line(surface, config.COLOR_BLACK, (sx, y), (sx, y + height - 1))
+        pygame.draw.rect(surface, config.COLOR_BLACK, (x, y, width, height), 2)

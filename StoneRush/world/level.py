@@ -6,6 +6,7 @@ import pygame
 from entities.block import Block
 from entities.enemy import Enemy
 from entities.lotus import Lotus
+from entities.boss import Boss
 from entities.player import Player
 from enums import BlockType
 from world.level_data import LevelData
@@ -80,7 +81,8 @@ class Level:
         self.pixel_height = self.height_blocks * config.BLOCK_SIZE
         self.enemies = []
         self.player = None
-        self.goal_bounds = None
+        self.goal_bounds = None  # Ziel (None, wenn es einen Boss gibt)
+        self.boss = None  # Boss (entities/boss.py), ersetzt das Ziel
         self.level_data = None
         self.level_number = level_number
 
@@ -95,9 +97,11 @@ class Level:
             self.level_data = self._create_level_data(level_number)
             self._build_level()
 
-        if self.enemies:
-            # Gehirn der Schleime schon beim Laden vorbereiten (sonst ruckelt das erste Nachdenken)
-            self.get_slime_brain(self.enemies[0].width, self.enemies[0].height).prepare()
+        if self.enemies or self.boss is not None:
+            # Gehirn der Schleime schon beim Laden vorbereiten (sonst ruckelt das erste Nachdenken).
+            # Auch mit Boss: er wirft Schleime ab.
+            slime = self.enemies[0] if self.enemies else Enemy(0, 0, self)
+            self.get_slime_brain(slime.width, slime.height).prepare()
 
     def _build_from_layout(self, layout):
         """Build level from a LevelLayout (grid cells, row 0 = top)"""
@@ -135,6 +139,11 @@ class Level:
             enemy.prev_position.update(enemy.position)
             enemy.update_bounds()
             self.enemies.append(enemy)
+
+        # Boss: ersetzt das Ziel (besiegt = Level geschafft)
+        if layout.boss is not None:
+            self.boss = Boss(*layout.boss, self)
+            return
 
         # Ziel: Feld unten links, 2 Felder breit und 3 hoch
         goal_col, goal_row = layout.goal
@@ -303,6 +312,8 @@ class Level:
                                            block.position.y - camera_offset[1], *free)
 
         # Ziel: animiertes Portal (ohne Bilddatei wie früher: grünes Rechteck mit Fahnenstange)
+        if self.goal_bounds is None:
+            return  # kein Ziel: es gibt einen Boss
         screen_x = self.goal_bounds.x - camera_offset[0]
         screen_y = self.goal_bounds.y - camera_offset[1]
         frame = portal_frame(self.goal_bounds.size)

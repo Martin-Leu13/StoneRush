@@ -15,6 +15,9 @@ Format (Zeile 0 = oben, Spalte 0 = links, ein Feld = ein 32x32-Block):
   "player": [spalte, zeile],      Startfeld des Spielers
   "goal": [spalte, zeile],        Feld unten links des Ziels (Ziel ist 2 Felder breit, 3 hoch)
   "enemies": [[spalte, zeile]]    ein Schleim pro Feld
+  "boss": [spalte, zeile]         optional: Feld, auf dem die Mitte des Bosses liegt. Mit Boss gibt es
+                                  kein Ziel - das Level ist geschafft, wenn der Boss besiegt ist.
+                                  ("goal" bleibt trotzdem gespeichert.)
 }
 """
 import json
@@ -41,6 +44,8 @@ WATER_CHARS = {WATER, SUSPICIOUS_WATER}
 
 GOAL_WIDTH_CELLS = 2
 GOAL_HEIGHT_CELLS = 3
+BOSS_MARGIN_COLS = 2  # so weit muss die Mitte des Bosses vom Levelrand weg sein (er ist ca. 3 x 4 Felder groß)
+BOSS_MARGIN_ROWS = 2
 
 
 MIN_WIDTH = config.LEVEL_WIDTH_BLOCKS  # kürzer als 100 Blöcke wird kein Level
@@ -59,6 +64,7 @@ class LevelLayout:
         self.player = (2, self.height - 4)
         self.goal = (self.width - 4, self.height - 4)
         self.enemies = set()
+        self.boss = None  # (Spalte, Zeile) der Mitte des Bosses - mit Boss gibt es kein Ziel
 
     def copy(self):
         other = LevelLayout(self.width)
@@ -68,6 +74,7 @@ class LevelLayout:
         other.player = self.player
         other.goal = self.goal
         other.enemies = set(self.enemies)
+        other.boss = self.boss
         return other
 
     def resize(self, width):
@@ -81,6 +88,8 @@ class LevelLayout:
         self.enemies = {(c, r) for c, r in self.enemies if c < width}
         self.player = (min(self.player[0], width - 1), self.player[1])
         self.goal = self.clamp_goal(*self.goal)
+        if self.boss is not None:
+            self.boss = self.clamp_boss(*self.boss)
 
     def in_bounds(self, col, row):
         return 0 <= col < self.width and 0 <= row < self.height
@@ -112,6 +121,12 @@ class LevelLayout:
         row = max(GOAL_HEIGHT_CELLS - 1, min(self.height - 1, row))
         return col, row
 
+    def clamp_boss(self, col, row):
+        """Boss-Feld so begrenzen, dass der ganze Boss im Level liegt"""
+        col = max(BOSS_MARGIN_COLS, min(self.width - 1 - BOSS_MARGIN_COLS, col))
+        row = max(BOSS_MARGIN_ROWS, min(self.height - 1 - BOSS_MARGIN_ROWS, row))
+        return col, row
+
     def drop_to_floor(self, col, row, width_cells=1):
         """Feld direkt über dem ersten Block unterhalb von (col, row). Ohne Boden: unverändert."""
         for r in range(max(0, row), self.height):
@@ -122,7 +137,7 @@ class LevelLayout:
     # ------------------------------------------------------------ JSON
 
     def to_dict(self):
-        return {
+        data = {
             "rows": ["".join(row) for row in self.cells],
             "background": ["".join(row) for row in self.back],
             "water": ["".join(row) for row in self.water],
@@ -130,6 +145,9 @@ class LevelLayout:
             "goal": list(self.goal),
             "enemies": [list(cell) for cell in sorted(self.enemies)],
         }
+        if self.boss is not None:
+            data["boss"] = list(self.boss)
+        return data
 
     @classmethod
     def from_dict(cls, data):
@@ -160,6 +178,8 @@ class LevelLayout:
             col, row = int(cell[0]), int(cell[1])
             if layout.in_bounds(col, row):
                 layout.enemies.add((col, row))
+        if data.get("boss") is not None:
+            layout.boss = layout.clamp_boss(*(int(v) for v in data["boss"]))
         return layout
 
 

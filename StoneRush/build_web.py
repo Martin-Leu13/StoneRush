@@ -33,7 +33,7 @@ EXCLUDE_SCRIPTS = {"level_editor.py", "build_web.py", "extract_blocks.py", "proc
 # Ordner mit Spiel-Code
 CODE_PACKAGES = ["entities", "screens", "systems", "world"]
 # Musik: wird für den Browser in das viel kleinere OGG-Format umgewandelt
-MUSIC_FILES = ["title.wav", os.path.join("import", "ovrworld.wav")]
+MUSIC_FILES = ["title.wav", "W1.wav", "boss.wav"]
 
 
 def copy_game_files():
@@ -166,6 +166,98 @@ NO_SCROLL_KEYS = """
 </script>
 """
 
+# Musik direkt vom Browser abspielen (Web Audio). Normalerweise mischt pygame die Musik zwischen
+# zwei Bildern des Spiels - auf dem Handy kommt es damit oft zu spät, und die Musik knackt. Der
+# Browser spielt sie dagegen in einem eigenen Faden ab, unabhängig davon, wie viel das Spiel gerade
+# zu tun hat, und wiederholt sie nahtlos. main.py ruft window.stonerushMusic.play(pfad) auf.
+# Kann der Browser das Format nicht (state() == "failed"), nimmt main.py wieder pygame.
+WEB_MUSIC = """
+<script id="stonerush-music">
+window.stonerushMusic = (function () {
+    var ctx = null, out = null, current = null, token = 0, state = "idle", cache = [];
+    function context() {
+        if (!ctx) {
+            var AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) { state = "failed"; return null; }
+            ctx = new AC();
+            out = ctx.createGain();
+            out.connect(ctx.destination);
+        }
+        return ctx;
+    }
+    // Browser spielen Ton erst nach einem Tipp/Klick/Tastendruck
+    function unlock() {
+        var c = context();
+        if (c && c.state !== "running" && !document.hidden) { c.resume(); }
+    }
+    ["pointerdown", "touchend", "mousedown", "keydown"].forEach(function (type) {
+        window.addEventListener(type, unlock, true);
+    });
+    // Tab/App im Hintergrund: Musik anhalten
+    document.addEventListener("visibilitychange", function () {
+        if (!ctx) { return; }
+        if (document.hidden) { ctx.suspend(); } else { ctx.resume(); }
+    });
+    function readFile(path) {
+        var fs = (window.Module && window.Module.FS) || window.FS;
+        return fs.readFile(path);
+    }
+    function decode(path) {
+        for (var i = 0; i < cache.length; i++) {
+            if (cache[i].path === path) { return cache[i].promise; }
+        }
+        var promise = new Promise(function (resolve, reject) {
+            var bytes = readFile(path);
+            var data = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+            var result = context().decodeAudioData(data, resolve, reject);
+            if (result && result.catch) { result.catch(function () {}); }
+        });
+        cache.push({path: path, promise: promise});
+        if (cache.length > 2) { cache.shift(); }  // höchstens zwei Stücke im Speicher
+        return promise;
+    }
+    function fadeOut() {
+        if (!current) { return; }
+        var t = ctx.currentTime;
+        current.gain.gain.setValueAtTime(current.gain.gain.value, t);
+        current.gain.gain.linearRampToValueAtTime(0, t + 0.25);
+        current.source.stop(t + 0.3);
+        current = null;
+    }
+    return {
+        play: function (path) {
+            var my = ++token;
+            if (!context()) { return; }
+            fadeOut();
+            state = "loading";
+            try {
+                decode(path).then(function (buffer) {
+                    if (my !== token) { return; }
+                    var source = ctx.createBufferSource();
+                    var gain = ctx.createGain();
+                    source.buffer = buffer;
+                    source.loop = true;  // nahtlos von vorne
+                    source.connect(gain);
+                    gain.connect(out);
+                    source.start(0);
+                    current = {source: source, gain: gain};
+                    state = "playing";
+                }, function (error) {
+                    console.warn("StoneRush: Browser kann die Musik nicht abspielen", path, error);
+                    if (my === token) { state = "failed"; }
+                });
+            } catch (error) {
+                console.warn("StoneRush: Musik nicht gefunden", path, error);
+                state = "failed";
+            }
+        },
+        stop: function () { token++; if (ctx) { fadeOut(); } state = "idle"; },
+        state: function () { return state; }
+    };
+})();
+</script>
+"""
+
 # Code zum Einbinden in eine eigene Webseite: das Spiel im Seitenverhältnis 4:3, höchstens 800 px breit
 EMBED_CODE = """<div style="max-width: {w}px; margin: 0 auto;">
   <iframe src="{src}" title="StoneRush"
@@ -228,7 +320,7 @@ def patch_page():
     import main
     css = MOBILE_CSS.format(aspect=f"{config.WINDOW_WIDTH / config.WINDOW_HEIGHT:.5f}",
                             side_color="#%02x%02x%02x" % main.SIDE_BAR_COLOR)
-    html = html.replace("</head>", css + NO_SCROLL_KEYS + "</head>", 1)
+    html = html.replace("</head>", css + NO_SCROLL_KEYS + WEB_MUSIC + "</head>", 1)
     html = html.replace("<body>", "<body>\n" + ROTATE_HINT, 1)
     with open(path, "w", encoding="utf-8") as f:
         f.write(html)

@@ -33,7 +33,24 @@ def _music_file(*parts):
 
 
 TITLE_MUSIC = _music_file("title.wav")  # Titelbildschirm + Levelauswahl
-GAME_MUSIC = _music_file("import", "ovrworld.wav")  # im Level
+GAME_MUSIC = _music_file("W1.wav")  # im Level
+BOSS_MUSIC = _music_file("boss.wav")  # im Level mit Boss
+MUSIC_CHECK_INTERVAL = 0.5  # so oft (Sekunden) schauen, ob der Browser die Musik abspielen kann
+
+
+def _web_music_player():
+    """Musik-Spieler der Webseite (window.stonerushMusic, siehe build_web.py) - oder None
+    (am PC, oder wenn die Webseite ihn nicht hat)"""
+    if not config.IS_WEB:
+        return None
+    try:
+        import platform
+        player = platform.window.stonerushMusic
+        if str(player.state()) in ("idle", "loading", "playing", "failed"):
+            return player
+    except Exception as e:
+        print(f"[INFO] Musik über pygame statt über den Browser: {e}")
+    return None
 
 # Handy quer: Die Anzeige wird so breit wie der Bildschirm (höchstens so breit), das Spiel bleibt
 # 800x600 in der Mitte und die Touch-Knöpfe kommen in die Streifen links und rechts daneben
@@ -46,7 +63,9 @@ class StoneRushGame:
     """Main game class: game loop and screen changes"""
 
     def __init__(self):
-        # Initialize Pygame
+        # Initialize Pygame (im Browser mit großem Musik-Puffer, siehe config.WEB_AUDIO_BUFFER)
+        if config.IS_WEB:
+            pygame.mixer.pre_init(buffer=config.WEB_AUDIO_BUFFER)
         pygame.init()
 
         # Knöpfe auf dem Bildschirm fürs Smartphone
@@ -75,6 +94,10 @@ class StoneRushGame:
 
         # Currently playing music file
         self.current_music = None
+        # Im Browser spielt der Browser selbst die Musik ab (läuft neben dem Spiel her und
+        # knackt auf dem Handy nicht). Kann er das Format nicht, übernimmt wieder pygame.
+        self.web_music = _web_music_player()
+        self._music_check_timer = 0.0
 
     # ---------------------------------------------------------------- Anzeige
 
@@ -132,11 +155,44 @@ class StoneRushGame:
         if path == self.current_music:
             return
         self.current_music = path
+        if self.web_music is not None:
+            try:
+                self.web_music.play(path)
+                return
+            except Exception as e:
+                print(f"[WARNUNG] Browser-Musik geht nicht, nehme pygame: {e}")
+                self.web_music = None
+        self._play_with_pygame(path)
+
+    @staticmethod
+    def _play_with_pygame(path):
         try:
             pygame.mixer.music.load(path)
             pygame.mixer.music.play(-1)  # -1 = infinite loop
         except (pygame.error, OSError) as e:
             print(f"[WARNUNG] Musik konnte nicht gestartet werden: {e}")
+
+    def play_level_music(self, boss):
+        """Vom Spielbildschirm aufgerufen: Level-Musik, im Level mit Boss die Boss-Musik"""
+        self.play_music(BOSS_MUSIC if boss else GAME_MUSIC)
+
+    def _check_web_music(self, delta):
+        """Konnte der Browser die Musik nicht abspielen (z.B. ein altes iPhone ohne OGG)? Dann pygame"""
+        if self.web_music is None:
+            return
+        self._music_check_timer -= delta
+        if self._music_check_timer > 0:
+            return
+        self._music_check_timer = MUSIC_CHECK_INTERVAL
+        try:
+            failed = str(self.web_music.state()) == "failed"
+        except Exception:
+            failed = True
+        if failed:
+            print("[INFO] Der Browser kann die Musik nicht abspielen - nehme pygame")
+            self.web_music = None
+            if self.current_music is not None:
+                self._play_with_pygame(self.current_music)
 
     # ------------------------------------------------------------- Navigation
 
@@ -153,7 +209,7 @@ class StoneRushGame:
         self.change_screen(LevelSelectScreen(self, selected))
 
     def start_level(self, level_number):
-        self.play_music(GAME_MUSIC)
+        # (die Musik startet der Spielbildschirm: er weiß, ob es einen Boss gibt)
         self.change_screen(GameScreen(self, level_number))
 
     def show_game_over(self, level_number):
@@ -173,6 +229,7 @@ class StoneRushGame:
             delta = min(self.clock.tick(config.TARGET_FPS) / 1000.0, config.MAX_DELTA)
 
             self._check_display_size(delta)
+            self._check_web_music(delta)
             self._switch_screen_if_needed()
 
             # Handle events

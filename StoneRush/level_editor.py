@@ -15,12 +15,13 @@ import config
 from sprite_manager import SpriteManager
 from entities.enemy import Enemy
 from entities.lotus import Lotus
+from entities.boss import Boss
 from screens.game_screen import GameScreen
 from world.level import portal_frame
 from world import level_file
 from world.level_file import EMPTY, GROUND, CRACKED, BACK_ROCK, WATER, SUSPICIOUS_WATER, WATER_CHARS
 from world.water import water_frame
-from main import GAME_MUSIC  # dieselbe Level-Musik wie im Spiel
+from main import GAME_MUSIC, BOSS_MUSIC  # dieselbe Level-Musik wie im Spiel
 
 CELL = int(config.BLOCK_SIZE)
 WINDOW_WIDTH = 1024
@@ -29,7 +30,7 @@ TOOLBAR_HEIGHT = 80
 WINDOW_HEIGHT = VIEW_HEIGHT + TOOLBAR_HEIGHT
 SCROLL_SPEED = 700  # px/s mit Pfeiltasten
 WHEEL_STEP = 3 * CELL  # px pro Mausrad-Raster
-MINIMAP_WIDTH = 238  # px: so breit ist die Minimap - lange Level werden hineingestaucht
+MINIMAP_WIDTH = 180  # px: so breit ist die Minimap - lange Level werden hineingestaucht
 MINIMAP_HEIGHT = config.LEVEL_HEIGHT_BLOCKS * 3
 RESIZE_STEP = 10  # Spalten pro Druck auf + / -
 UNDO_LIMIT = 100
@@ -46,6 +47,7 @@ TOOLS = [
     ("background", "Hintergrund", pygame.K_7),
     ("water", "Wasser", pygame.K_8),  # halb durchsichtig, macht den Stein langsamer
     ("suspicious", "Verdächtiges Wasser", pygame.K_9),  # wie Wasser - darin wohnt ein Lotus
+    ("boss", "Boss", pygame.K_0),  # ersetzt das Ziel: besiegt = Level geschafft
 ]
 # Werkzeuge für die Hintergrund- und die Wasser-Ebene und was sie dort hinsetzen.
 # Beide Ebenen sind getrennt: ein Hintergrund-Stein kann unter Wasser liegen.
@@ -64,6 +66,8 @@ HELP_LINES = [
     "8: Wasser - ohne Hitbox, halb durchsichtig, macht den Stein langsamer",
     "9: Verdächtiges Wasser - daraus springt ein Lotus, wenn der Stein nah ist",
     "   (Wasser auf einen Hintergrund-Stein setzen: der Stein liegt dann unter Wasser)",
+    "0: Boss - ersetzt das Ziel: Ist er besiegt (10x rammen), ist das Level geschafft",
+    "   (Ziel wieder setzen = Boss weg)",
     "Mausrad / Pfeiltasten: scrollen            Pos1 / Ende: Anfang / Ende",
     "+ / -: Level 10 Blöcke länger / kürzer (rechts)",
     "Bild auf / Bild ab: anderes Level          Strg+S: speichern",
@@ -99,7 +103,9 @@ class _TestHost:
     def show_level_select(self, selected=None):
         screen = self.editor.test_screen
         won = screen is not None and screen.level_complete
-        self.editor.end_test("Ziel erreicht! Test beendet." if won else "Test beendet.")
+        boss = screen is not None and screen.level.boss is not None
+        reached = "Boss besiegt!" if boss else "Ziel erreicht!"
+        self.editor.end_test(f"{reached} Test beendet." if won else "Test beendet.")
 
     def show_game_over(self, level_number):
         self.editor.end_test("Game Over im Test.")
@@ -176,6 +182,8 @@ class LevelEditor:
             suspicious.blit(self.lotus, (0, 4))
         suspicious.blit(self.img["water"], (0, 0))
         self.img["suspicious"] = suspicious
+        self.boss_frames = Boss._load_art()["frames"][False]  # das Feuer flackert auch im Editor
+        self.img["boss"] = self.boss_frames[0]
 
         # Halbdurchsichtige Vorschau unter dem Mauszeiger
         self.ghost = {}
@@ -370,7 +378,8 @@ class LevelEditor:
             # nur Wasser. Sonst entscheidet das erste Feld mit etwas darauf: liegt vorne etwas, wird
             # (den ganzen Strich lang) nur vorne gelöscht - Wasser und Hintergrund bleiben.
             tool = TOOLS[self.tool][0]
-            self.erase_layer = "back" if tool in BACK_TOOLS else "water" if tool in WATER_TOOLS else None
+            self.erase_layer = ("back" if tool in BACK_TOOLS else "water" if tool in WATER_TOOLS
+                                else "boss" if tool == "boss" else None)
             self.stroke_snapshot = self.layout.copy()
             self.stroke_changed = False
             self._apply_at(pos)
@@ -428,9 +437,16 @@ class LevelEditor:
             return True
         if tool == "goal":
             goal = layout.clamp_goal(col, row)
-            if goal == layout.goal:
+            if goal == layout.goal and layout.boss is None:
                 return False
             layout.goal = goal
+            layout.boss = None  # Ziel statt Boss
+            return True
+        if tool == "boss":
+            boss = layout.clamp_boss(col, row)
+            if boss == layout.boss:
+                return False
+            layout.boss = boss  # das Ziel ist damit weg (bleibt aber gespeichert, falls der Boss geht)
             return True
         if tool in BACK_TOOLS:
             # Hintergrund-Stein darf überall hin: hinter Blöcke, Schleime, Start, Ziel und unter Wasser
@@ -450,6 +466,12 @@ class LevelEditor:
 
     def _erase(self, col, row):
         layout = self.layout
+        if self.erase_layer in (None, "boss") and self._boss_at(col, row):
+            self.erase_layer = "boss"
+            layout.boss = None  # das Ziel ist wieder da
+            return True
+        if self.erase_layer == "boss":
+            return False
         has_front = layout.get(col, row) != EMPTY or (col, row) in layout.enemies
         has_water = layout.get_water(col, row) != EMPTY
         has_back = layout.get_back(col, row) != EMPTY
@@ -481,6 +503,17 @@ class LevelEditor:
             return True
         return False
 
+    def _boss_rect(self, col, row):
+        """Wo der Boss (Mitte auf diesem Feld) im Level liegt, in Pixeln"""
+        rect = self.img["boss"].get_rect()
+        rect.center = (int((col + 0.5) * CELL), int((row + 0.5) * CELL))
+        return rect
+
+    def _boss_at(self, col, row):
+        """Liegt der Boss auf diesem Feld?"""
+        boss = self.layout.boss
+        return boss is not None and self._boss_rect(*boss).collidepoint((col + 0.5) * CELL, (row + 0.5) * CELL)
+
     # -------------------------------------------------------- Werkzeugleiste
 
     def _tool_rect(self, index):
@@ -489,13 +522,13 @@ class LevelEditor:
         return pygame.Rect(6 + index * 56 + gap, VIEW_HEIGHT + 5, 48, 48)
 
     def _prev_rect(self):
-        return pygame.Rect(520, VIEW_HEIGHT + 8, 22, 34)
+        return pygame.Rect(576, VIEW_HEIGHT + 8, 22, 34)
 
     def _next_rect(self):
-        return pygame.Rect(650, VIEW_HEIGHT + 8, 22, 34)
+        return pygame.Rect(706, VIEW_HEIGHT + 8, 22, 34)
 
     def _minimap_rect(self):
-        return pygame.Rect(678, VIEW_HEIGHT + 10, MINIMAP_WIDTH, MINIMAP_HEIGHT)
+        return pygame.Rect(734, VIEW_HEIGHT + 10, MINIMAP_WIDTH, MINIMAP_HEIGHT)
 
     def _minimap_scale(self):
         """px pro Spalte in der Minimap (lange Level werden schmaler gezeichnet)"""
@@ -604,11 +637,10 @@ class LevelEditor:
             self.test_end_message = None
             self._stop_test_music()
 
-    @staticmethod
-    def _play_test_music():
+    def _play_test_music(self):
         """Beim Testen läuft die Level-Musik (jedes Mal von vorne), im Editor ist es still"""
         try:
-            pygame.mixer.music.load(GAME_MUSIC)
+            pygame.mixer.music.load(BOSS_MUSIC if self.layout.boss is not None else GAME_MUSIC)
             pygame.mixer.music.play(-1)  # -1 = Endlosschleife
         except (pygame.error, OSError) as e:
             print(f"[WARNUNG] Musik konnte nicht gestartet werden: {e}")
@@ -670,15 +702,20 @@ class LevelEditor:
 
         surface.blit(self.grid_overlay, (-(scroll % CELL), 0))
 
-        # Ziel, Schleime, Start
-        goal_col, goal_row = layout.goal
-        goal_image = portal_frame(self.img["goal"].get_size()) or self.img["goal"]  # Portal dreht sich
-        surface.blit(goal_image, self._goal_screen_pos(goal_col, goal_row, scroll))
+        # Ziel (oder Boss statt Ziel), Schleime, Start
+        if layout.boss is None:
+            goal_col, goal_row = layout.goal
+            goal_image = portal_frame(self.img["goal"].get_size()) or self.img["goal"]  # Portal dreht sich
+            surface.blit(goal_image, self._goal_screen_pos(goal_col, goal_row, scroll))
         for col, row in layout.enemies:
             if first_col - 1 <= col <= last_col:
                 surface.blit(self.img["enemy"], self._enemy_screen_pos(col, row, scroll))
         player_col, player_row = layout.player
         surface.blit(self.img["player"], (player_col * CELL - scroll, player_row * CELL))
+        if layout.boss is not None:
+            frame = self.boss_frames[pygame.time.get_ticks() // int(config.BOSS_FRAME_TIME * 1000)
+                                     % len(self.boss_frames)]
+            surface.blit(frame, self._boss_rect(*layout.boss).move(-scroll, 0))
 
         # Wasser halb durchsichtig darüber (im verdächtigen Wasser sieht man den Lotus)
         ticks = pygame.time.get_ticks()
@@ -723,6 +760,11 @@ class LevelEditor:
             surface.blit(self.ghost["goal"], pos)
             pygame.draw.rect(surface, config.COLOR_WHITE, pygame.Rect(pos, self.img["goal"].get_size()), 2)
             return
+        if tool == "boss":
+            rect = self._boss_rect(*self.layout.clamp_boss(col, row)).move(-scroll, 0)
+            surface.blit(self.ghost["boss"], rect)
+            pygame.draw.rect(surface, config.COLOR_WHITE, rect, 2)
+            return
         if tool == "enemy":
             surface.blit(self.ghost["enemy"], self._enemy_screen_pos(col, row, scroll))
         else:
@@ -742,7 +784,7 @@ class LevelEditor:
             pygame.draw.rect(surface, COLOR_FOCUS if selected else config.COLOR_BLACK, rect, 3 if selected else 1)
             icon = self.icons[name]
             surface.blit(icon, icon.get_rect(center=rect.center))
-            number = self.small_font.render(str(i + 1), True, COLOR_DIM)
+            number = self.small_font.render(str((i + 1) % 10), True, COLOR_DIM)  # Taste 1-9, 0
             surface.blit(number, (rect.x + 3, rect.y + 2))
             # lange Namen (Verdächtiges Wasser) in zwei Zeilen
             lines = label.split(" ") if self.label_font.size(label)[0] > 60 else [label]
@@ -815,8 +857,12 @@ class LevelEditor:
                         image.fill((150, 150, 150), cell(col, row))
                     elif char == CRACKED:
                         image.fill((153, 102, 51), cell(col, row))
-            goal_col, goal_row = layout.goal
-            image.fill(config.COLOR_GOAL, cell(goal_col, goal_row - 2, 2, 3))
+            if layout.boss is not None:
+                image.fill((255, 0, 85), cell(layout.boss[0] - 1, layout.boss[1] - 2, 3, 4))
+                image.fill((150, 150, 150), cell(layout.boss[0] - 1, layout.boss[1] - 1, 3, 1))
+            else:
+                goal_col, goal_row = layout.goal
+                image.fill(config.COLOR_GOAL, cell(goal_col, goal_row - 2, 2, 3))
             for col, row in layout.enemies:
                 image.fill((255, 0, 85), cell(col, row))
             image.fill(config.COLOR_WHITE, cell(layout.player[0], layout.player[1]))
