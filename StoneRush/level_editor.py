@@ -9,7 +9,10 @@ Optional mit Level und/oder Werkzeug, z.B.:
 Gespeicherte Level landen in levels/level_01.json ... level_20.json.
 Das Spiel lädt sie automatisch statt der erzeugten Level.
 Level 1-10 sind Welt 1 (Steinberge), Level 11-20 Welt 2 (Wald) - mit deren Bildern und Musik.
+Mit der Biom-Auswahl unten links (Taste B) bekommt ein Level das Aussehen einer anderen Welt.
 Taste W setzt Waldwächter (fliegen dem Stein hinterher) - die gibt es in jeder Welt.
+Bosse: 0 = Lord Slimer, E = Wild Empress - jeder Boss geht in jedem Biom.
+Die Werkzeuge stehen rechts in einer Liste, die man mit dem Mausrad scrollen kann.
 """
 import sys
 import pygame
@@ -17,10 +20,9 @@ import config
 from sprite_manager import SpriteManager
 from entities.enemy import Enemy
 from entities.lotus import Lotus
-from entities.boss import Boss
 from entities.forest_guard import load_art as load_guard_art
 from screens.game_screen import GameScreen
-from world.level import portal_frame
+from world.level import portal_frame, BOSS_TYPES, boss_id, layout_biome
 from world import level_file
 from world.level_file import EMPTY, GROUND, CRACKED, BACK_ROCK, WATER, SUSPICIOUS_WATER, WATER_CHARS
 from world.water import water_frame
@@ -29,13 +31,17 @@ from main import LEVEL_MUSIC, BOSS_MUSIC  # dieselbe Level-Musik wie im Spiel
 from music_fix import loop_safe  # WAV ohne Knacken beim Wiederholen (der Editor läuft nur am PC)
 
 CELL = int(config.BLOCK_SIZE)
-WINDOW_WIDTH = 1024
+VIEW_WIDTH = 1024  # so breit ist das Level im Bild
+PANEL_WIDTH = 176  # rechts daneben: die Werkzeug-Liste
+WINDOW_WIDTH = VIEW_WIDTH + PANEL_WIDTH
 VIEW_HEIGHT = config.LEVEL_HEIGHT_BLOCKS * CELL  # 640: das ganze Level passt in der Höhe drauf
 TOOLBAR_HEIGHT = 80
 WINDOW_HEIGHT = VIEW_HEIGHT + TOOLBAR_HEIGHT
 SCROLL_SPEED = 700  # px/s mit Pfeiltasten
 WHEEL_STEP = 3 * CELL  # px pro Mausrad-Raster
-MINIMAP_WIDTH = 180  # px: so breit ist die Minimap - lange Level werden hineingestaucht
+PALETTE_WHEEL_STEP = 60  # px pro Mausrad-Raster in der Werkzeug-Liste
+MINIMAP_MAX_WIDTH = 590  # px: so breit wird die Minimap höchstens - lange Level werden hineingestaucht
+MINIMAP_COL_WIDTH = 3  # px pro Spalte (solange die Minimap nicht zu breit wird)
 MINIMAP_HEIGHT = config.LEVEL_HEIGHT_BLOCKS * 3
 RESIZE_STEP = 10  # Spalten pro Druck auf + / -
 UNDO_LIMIT = 100
@@ -52,53 +58,72 @@ TOOLS = [
     ("background", "Hintergrund", pygame.K_7),
     ("water", "Wasser", pygame.K_8),  # halb durchsichtig, macht den Stein langsamer
     ("suspicious", "Verdächtiges Wasser", pygame.K_9),  # wie Wasser - darin wohnt ein Lotus
-    ("boss", "Boss", pygame.K_0),  # ersetzt das Ziel: besiegt = Level geschafft
+    ("boss", "Lord Slimer", pygame.K_0),  # Boss: ersetzt das Ziel, besiegt = Level geschafft
+    ("empress", "Wild Empress", pygame.K_e),  # der andere Boss (jeder Boss geht in jeder Welt)
     ("guard", "Wächter", pygame.K_w),  # Waldwächter: fliegt dem Stein hinterher
 ]
+# Boss-Werkzeuge und welchen Boss sie setzen (Name wie in der Level-Datei, siehe world/biome.py)
+BOSS_TOOLS = {"boss": "slimer", "empress": "empress"}
 # Werkzeuge für die Hintergrund- und die Wasser-Ebene und was sie dort hinsetzen.
 # Beide Ebenen sind getrennt: ein Hintergrund-Stein kann unter Wasser liegen.
 BACK_TOOLS = {"background": BACK_ROCK}
 WATER_TOOLS = {"water": WATER, "suspicious": SUSPICIOUS_WATER}
 LAYER_TOOLS = {**BACK_TOOLS, **WATER_TOOLS}
-FIRST_BACK_TOOL = next(i for i, (tool, _, _) in enumerate(TOOLS) if tool in LAYER_TOOLS)
-KEY_LABELS = [pygame.key.name(key).upper() for _, _, key in TOOLS]  # "1" ... "0", "W"
+KEY_LABELS = [pygame.key.name(key).upper() for _, _, key in TOOLS]  # "1" ... "0", "E", "W"
+TOOL_INDEX = {tool: i for i, (tool, _, _) in enumerate(TOOLS)}
+
+# Die Werkzeug-Liste rechts: Überschriften und Werkzeuge untereinander (scrollbar)
+PALETTE_GROUPS = [
+    ("Blöcke", ["ground", "cracked", "eraser"]),
+    ("Figuren", ["player", "goal", "enemy", "guard"]),
+    ("Ebenen ohne Hitbox", ["background", "water", "suspicious"]),
+    ("Bosse", ["boss", "empress"]),
+]
+PALETTE_TOP = 30  # darüber steht "WERKZEUGE"
+PALETTE_HEADING = 26  # Höhe einer Überschrift
+PALETTE_ROW = 58  # Höhe eines Werkzeugs
 
 
-def _tool_positions():
-    """x-Position jedes Werkzeugs in der Leiste: Die Ebenen-Werkzeuge haben lange Namen
-    (Hintergrund, Verdächtiges Wasser) und bekommen mehr Platz, davor etwas Abstand
-    (eigene Ebenen). Alles muss links von den Level-Pfeilen (x = 576) bleiben."""
-    positions, x = [], 2
-    for i, (tool, _, _) in enumerate(TOOLS):
-        if i > 0:
-            x += 56 if tool in LAYER_TOOLS or TOOLS[i - 1][0] in LAYER_TOOLS else 49
-            if i == FIRST_BACK_TOOL:
-                x += 4
-        positions.append(x)
-    return positions
+def _palette_entries():
+    """[(Art, Wert, y, Höhe)]: Art "heading" (Wert = Text) oder "tool" (Wert = Nummer in TOOLS)"""
+    entries, y = [], 0
+    for heading, tools in PALETTE_GROUPS:
+        entries.append(("heading", heading, y, PALETTE_HEADING))
+        y += PALETTE_HEADING
+        for tool in tools:
+            entries.append(("tool", TOOL_INDEX[tool], y, PALETTE_ROW))
+            y += PALETTE_ROW
+    listed = {value for kind, value, _, _ in entries if kind == "tool"}
+    for i in range(len(TOOLS)):  # (falls ein Werkzeug in keiner Gruppe steht)
+        if i not in listed:
+            entries.append(("tool", i, y, PALETTE_ROW))
+            y += PALETTE_ROW
+    return entries, y
 
 
-TOOL_X = _tool_positions()
+PALETTE_ENTRIES, PALETTE_HEIGHT = _palette_entries()
 
 HELP_LINES = [
     "LEVEL-EDITOR",
     "",
     "Linke Maustaste (auch ziehen): setzen      Rechte Maustaste: löschen",
-    "1-6: Werkzeug (Boden, Rissig, Schleim, Ziel, Start, Radierer)",
+    "Werkzeuge: Liste rechts (Mausrad darüber = scrollen) oder Tasten:",
+    "1-6: Boden, Rissig, Schleim, Ziel, Start, Radierer",
     "7: Hintergrund-Stein - ohne Hitbox, liegt hinter den Blöcken",
     "   (sichtbar, wenn der Block davor zerstört wird)",
     "8: Wasser - ohne Hitbox, halb durchsichtig, macht den Stein langsamer",
     "9: Verdächtiges Wasser - daraus springt ein Lotus, wenn der Stein nah ist",
     "   (Wasser auf einen Hintergrund-Stein setzen: der Stein liegt dann unter Wasser)",
-    "0: Boss - ersetzt das Ziel: Ist er besiegt (10x rammen), ist das Level geschafft",
-    "   (Ziel wieder setzen = Boss weg)",
+    "0: Lord Slimer, E: Wild Empress - ein Boss ersetzt das Ziel: besiegt = geschafft",
+    "   (jeder Boss geht in jeder Welt - Ziel wieder setzen = Boss weg)",
     "W: Waldwächter - fliegt dem Stein hinterher und stößt herab (Rammen erledigt ihn)",
     "Mausrad / Pfeiltasten: scrollen            Pos1 / Ende: Anfang / Ende",
     "+ / -: Level 10 Blöcke länger / kürzer (rechts)",
     "Bild auf / Bild ab: anderes Level          Strg+S: speichern",
-    "   (Level 1-10: Welt 1 Steinberge, Level 11-20: Welt 2 Wald)",
+    "B: Biom (Aussehen, Blöcke, Musik) - unten links, auch zum Anklicken",
+    "   (Standard: Level 1-10 Steinberge, Level 11-20 Wald)",
     "Strg+Z: rückgängig                         Strg+R: Original-Level laden",
-    "F5: Level testen (im Test: ESC = zurück)   H: Hilfe an/aus   ESC: beenden",
+    "F5: Level testen (im Test: ESC = zurück, P = Pause)   H: Hilfe   ESC: beenden",
     "",
     "Start und Ziel gibt es genau einmal - setzen verschiebt sie.",
     "Löschen nimmt erst den Block weg, dann das Wasser, dann den Hintergrund.",
@@ -121,6 +146,9 @@ class _TestProgress:
 
 class _TestHost:
     """Stellt sich für den GameScreen als 'Spiel' hin und bringt einen zurück in den Editor"""
+
+    ESC_LEAVES_LEVEL = True  # ESC im Test: gleich zurück in den Editor (P = Pause-Menü)
+    PAUSE_EXIT_LABEL = "EDITOR"  # im Pause-Menü statt "LEVEL SELECT"
 
     def __init__(self, editor):
         self.editor = editor
@@ -157,6 +185,9 @@ class LevelEditor:
         self.help_font = pygame.font.Font(None, 26)
         self._load_images()
         self.biome = 0  # _load_images hat die Bilder von Welt 1 geladen
+        self.palette_scroll = 0.0  # wie weit die Werkzeug-Liste gescrollt ist (px)
+        self.palette_target = 0.0  # dorthin gleitet sie
+        self.palette_drag = None  # Maus-y beim Ziehen des Schiebers (sonst None)
 
         self.running = True
         self.tool = tool
@@ -182,7 +213,7 @@ class LevelEditor:
     def _load_images(self):
         sprites = SpriteManager()
         scale = pygame.transform.scale
-        self.background = scale(sprites.get_sprite("background"), (WINDOW_WIDTH, VIEW_HEIGHT))
+        self.background = scale(sprites.get_sprite("background"), (VIEW_WIDTH, VIEW_HEIGHT))
         self.img = {
             "ground": scale(sprites.get_sprite("block_ground"), (CELL, CELL)),
             "cracked": scale(sprites.get_sprite("block_cracked"), (CELL, CELL)),
@@ -209,8 +240,7 @@ class LevelEditor:
             suspicious.blit(self.lotus, (0, 4))
         suspicious.blit(self.img["water"], (0, 0))
         self.img["suspicious"] = suspicious
-        self.boss_frames = Boss._load_art()["frames"][False]  # das Feuer flackert auch im Editor
-        self.img["boss"] = self.boss_frames[0]
+        self._load_boss_images()  # beide Bosse
         guard = load_guard_art()  # Waldwächter: flattert auch im Editor
         if guard["frames"] is not None:
             self.guard_frames = guard["frames"][False]
@@ -231,13 +261,19 @@ class LevelEditor:
         # Symbole für die Werkzeugleiste
         self.icons = {name: self._fit(image, 40) for name, image in self.img.items()}
         self.icons["eraser"] = self._make_eraser_icon()
+        for tool, boss in BOSS_TOOLS.items():
+            frames, box = self.boss_art[boss]
+            self.icons[tool] = self._fit(frames[0].subsurface(box), 44)
+            ghost = frames[0].copy()
+            ghost.set_alpha(130)
+            self.ghost[tool] = ghost
 
         # Raster-Linien
-        self.grid_overlay = pygame.Surface((WINDOW_WIDTH + CELL, VIEW_HEIGHT), pygame.SRCALPHA)
-        for x in range(0, WINDOW_WIDTH + CELL, CELL):
+        self.grid_overlay = pygame.Surface((VIEW_WIDTH + CELL, VIEW_HEIGHT), pygame.SRCALPHA)
+        for x in range(0, VIEW_WIDTH + CELL, CELL):
             pygame.draw.line(self.grid_overlay, (255, 255, 255, 35), (x, 0), (x, VIEW_HEIGHT))
         for y in range(0, VIEW_HEIGHT, CELL):
-            pygame.draw.line(self.grid_overlay, (255, 255, 255, 35), (0, y), (WINDOW_WIDTH + CELL, y))
+            pygame.draw.line(self.grid_overlay, (255, 255, 255, 35), (0, y), (VIEW_WIDTH + CELL, y))
 
     @staticmethod
     def _make_goal_image():
@@ -266,13 +302,14 @@ class LevelEditor:
         return pygame.transform.scale(image, (max(1, int(width * factor)), max(1, int(height * factor))))
 
     def _apply_biome(self, biome):
-        """Hintergrund und Blöcke der Welt (biome, siehe world/biome.py) - ab Level 11 der Wald"""
+        """Hintergrund und Blöcke der Welt (biome, siehe world/biome.py) - ab Level 11 der Wald,
+        oder was in der Biom-Auswahl eingestellt ist"""
         if biome == self.biome:
             return
         self.biome = biome
         sprites = SpriteManager()
         scale = pygame.transform.scale
-        self.background = scale(sprites.get_biome_sprite(biome, "background"), (WINDOW_WIDTH, VIEW_HEIGHT))
+        self.background = scale(sprites.get_biome_sprite(biome, "background"), (VIEW_WIDTH, VIEW_HEIGHT))
         for name, sprite in (("ground", "block_ground"), ("cracked", "block_cracked"),
                              ("background", "block_background")):
             image = scale(sprites.get_biome_sprite(biome, sprite), (CELL, CELL))
@@ -285,13 +322,25 @@ class LevelEditor:
                 faded = image.copy()
                 faded.set_alpha(90)
                 self.faded[name] = faded
+        self.biome_icon = self._fit(self.img["ground"], 30)
+
+    def _load_boss_images(self):
+        """Bilder beider Bosse (flattern / flackern auch im Editor)"""
+        self.boss_art = {}  # "slimer"/"empress" -> (Bilder, sichtbarer Teil der Bilder)
+        for name, boss_type in BOSS_TYPES.items():
+            frames = boss_type._load_art()["frames"][False]
+            box = frames[0].get_bounding_rect()
+            for frame in frames[1:]:
+                box = box.union(frame.get_bounding_rect())
+            self.boss_art[name] = (frames, box)  # (die Empress hat Platz für ihre Flügel)
+        self.biome_icon = self._fit(self.img["ground"], 30)
 
     def _load_level(self, level_number):
         layout = level_file.load_layout(level_number)
         self.has_file = layout is not None
         self.layout = layout if layout is not None else level_file.generated_layout(level_number)
         self.level_number = level_number
-        self._apply_biome(biome_of(level_number))
+        self._sync_biome()
         self.undo_stack = []
         self.dirty = False
         self.version += 1
@@ -299,6 +348,16 @@ class LevelEditor:
         source = "eigene Datei" if self.has_file else "erzeugtes Original"
         world = BIOMES[self.biome]["editor_name"]
         self._show_message(f"Level {level_number} geladen ({world}, {source}, {self.layout.width} Blöcke lang)")
+
+    def _sync_biome(self):
+        """Bilder passend zum Biom des Levels (Standard oder in der Biom-Auswahl eingestellt)"""
+        self._apply_biome(layout_biome(self.layout, self.level_number))
+
+    def _placed_boss(self):
+        """Welcher Boss im Level steht ("slimer"/"empress") - oder None"""
+        if self.layout.boss is None:
+            return None
+        return boss_id(self.layout.boss_type, self.biome)
 
     # ------------------------------------------------------------ Hauptschleife
 
@@ -331,9 +390,12 @@ class LevelEditor:
                 self._apply_at(pygame.mouse.get_pos())  # weitermalen, auch beim Scrollen
         if self.message_timer > 0:
             self.message_timer -= delta
+        self.palette_scroll += (self.palette_target - self.palette_scroll) * min(1.0, delta * 16)
+        if abs(self.palette_target - self.palette_scroll) < 0.5:
+            self.palette_scroll = self.palette_target
 
     def _max_scroll(self):
-        return self.layout.width * CELL - WINDOW_WIDTH
+        return self.layout.width * CELL - VIEW_WIDTH
 
     def _scroll_to(self, x):
         self.scroll_x = max(0.0, min(float(self._max_scroll()), x))
@@ -366,8 +428,13 @@ class LevelEditor:
                 self._apply_at(event.pos)
             elif self.minimap_drag:
                 self._scroll_from_minimap(event.pos)
+            elif self.palette_drag is not None:
+                self._drag_palette(event.pos)
         elif event.type == pygame.MOUSEWHEEL:
-            self._scroll_to(self.scroll_x - (event.y - event.x) * WHEEL_STEP)
+            if self._palette_rect().collidepoint(pygame.mouse.get_pos()):
+                self._scroll_palette_to(self.palette_target - event.y * PALETTE_WHEEL_STEP)
+            else:
+                self._scroll_to(self.scroll_x - (event.y - event.x) * WHEEL_STEP)
 
     def _handle_key(self, event):
         ctrl = event.mod & pygame.KMOD_CTRL
@@ -398,10 +465,12 @@ class LevelEditor:
             self._resize(RESIZE_STEP)
         elif event.key in (pygame.K_MINUS, pygame.K_KP_MINUS):
             self._resize(-RESIZE_STEP)
+        elif event.key == pygame.K_b:
+            self._change_biome(-1 if event.mod & pygame.KMOD_SHIFT else 1)
         else:
             for i, (_, _, key) in enumerate(TOOLS):
                 if event.key == key:
-                    self.tool = i
+                    self._select_tool(i)
 
     def _handle_confirm(self, event):
         if event.type != pygame.KEYDOWN:
@@ -430,7 +499,10 @@ class LevelEditor:
     # -------------------------------------------------------------------- Maus
 
     def _mouse_down(self, pos, button):
-        if pos[1] < VIEW_HEIGHT:
+        if self._palette_rect().collidepoint(pos) or self._scrollbar_rect().collidepoint(pos):
+            if button == 1:
+                self._palette_click(pos)
+        elif pos[1] < VIEW_HEIGHT and pos[0] < VIEW_WIDTH:
             self.show_help = False
             self.stroke_mode = "erase" if button == 3 else "paint"
             # Mit dem Hintergrund-Werkzeug löscht man nur den Hintergrund, mit den Wasser-Werkzeugen
@@ -438,7 +510,7 @@ class LevelEditor:
             # (den ganzen Strich lang) nur vorne gelöscht - Wasser und Hintergrund bleiben.
             tool = TOOLS[self.tool][0]
             self.erase_layer = ("back" if tool in BACK_TOOLS else "water" if tool in WATER_TOOLS
-                                else "boss" if tool == "boss" else None)
+                                else "boss" if tool in BOSS_TOOLS else None)
             self.stroke_snapshot = self.layout.copy()
             self.stroke_changed = False
             self._apply_at(pos)
@@ -452,10 +524,11 @@ class LevelEditor:
         self.stroke_mode = None
         self.stroke_snapshot = None
         self.minimap_drag = False
+        self.palette_drag = None
 
     def _cell_at(self, pos):
         x, y = pos
-        if not (0 <= x < WINDOW_WIDTH and 0 <= y < VIEW_HEIGHT):
+        if not (0 <= x < VIEW_WIDTH and 0 <= y < VIEW_HEIGHT):
             return None
         col = int((x + self.scroll_x) // CELL)
         row = int(y // CELL)
@@ -511,11 +584,12 @@ class LevelEditor:
             layout.goal = goal
             layout.boss = None  # Ziel statt Boss
             return True
-        if tool == "boss":
+        if tool in BOSS_TOOLS:
             boss = layout.clamp_boss(col, row)
-            if boss == layout.boss:
+            if boss == layout.boss and self._placed_boss() == BOSS_TOOLS[tool]:
                 return False
             layout.boss = boss  # das Ziel ist damit weg (bleibt aber gespeichert, falls der Boss geht)
+            layout.boss_type = BOSS_TOOLS[tool]  # Lord Slimer oder Wild Empress (in jedem Biom)
             return True
         if tool in BACK_TOOLS:
             # Hintergrund-Stein darf überall hin: hinter Blöcke, Schleime, Start, Ziel und unter Wasser
@@ -576,47 +650,118 @@ class LevelEditor:
             return True
         return False
 
-    def _boss_rect(self, col, row):
-        """Wo der Boss (Mitte auf diesem Feld) im Level liegt, in Pixeln"""
-        rect = self.img["boss"].get_rect()
+    def _boss_image_rect(self, col, row, boss):
+        """Wo das Bild des Bosses ("slimer"/"empress", Mitte auf diesem Feld) im Level liegt, in Pixeln"""
+        rect = self.boss_art[boss][0][0].get_rect()
         rect.center = (int((col + 0.5) * CELL), int((row + 0.5) * CELL))
         return rect
+
+    def _boss_rect(self, col, row, boss):
+        """Der sichtbare Teil des Bosses (ohne den leeren Rand seines Bilds), in Pixeln"""
+        return self.boss_art[boss][1].move(self._boss_image_rect(col, row, boss).topleft)
 
     def _boss_at(self, col, row):
         """Liegt der Boss auf diesem Feld?"""
         boss = self.layout.boss
-        return boss is not None and self._boss_rect(*boss).collidepoint((col + 0.5) * CELL, (row + 0.5) * CELL)
+        return boss is not None and self._boss_rect(*boss, self._placed_boss()).collidepoint(
+            (col + 0.5) * CELL, (row + 0.5) * CELL)
 
-    # -------------------------------------------------------- Werkzeugleiste
+    # -------------------------------------------------------- Werkzeug-Liste (rechts)
+
+    def _palette_rect(self):
+        """Der Bereich der Liste, in dem die Werkzeuge stehen (darin wird gescrollt)"""
+        return pygame.Rect(VIEW_WIDTH, PALETTE_TOP, PANEL_WIDTH - 12, VIEW_HEIGHT - PALETTE_TOP)
+
+    def _scrollbar_rect(self):
+        return pygame.Rect(WINDOW_WIDTH - 11, PALETTE_TOP + 2, 8, VIEW_HEIGHT - PALETTE_TOP - 4)
+
+    def _max_palette_scroll(self):
+        return max(0, PALETTE_HEIGHT - self._palette_rect().height + 6)
+
+    def _scroll_palette_to(self, y):
+        self.palette_target = float(max(0, min(self._max_palette_scroll(), y)))
+
+    def _thumb_rect(self):
+        """Schieber der Bildlaufleiste"""
+        track = self._scrollbar_rect()
+        visible = self._palette_rect().height
+        height = max(30, int(track.height * min(1.0, visible / max(1, PALETTE_HEIGHT))))
+        top = track.y
+        if self._max_palette_scroll() > 0:
+            top += int((track.height - height) * self.palette_scroll / self._max_palette_scroll())
+        return pygame.Rect(track.x, top, track.width, height)
 
     def _tool_rect(self, index):
-        return pygame.Rect(TOOL_X[index], VIEW_HEIGHT + 5, 46, 48)
+        """Wo das Werkzeug gerade in der Liste steht (kann aus dem sichtbaren Bereich gescrollt sein)"""
+        for kind, value, y, height in PALETTE_ENTRIES:
+            if kind == "tool" and value == index:
+                return pygame.Rect(VIEW_WIDTH + 6, PALETTE_TOP + y - int(self.palette_scroll), PANEL_WIDTH - 24,
+                                   height - 6)
+        return pygame.Rect(0, 0, 0, 0)
 
-    def _prev_rect(self):
-        return pygame.Rect(576, VIEW_HEIGHT + 8, 22, 34)
+    def _select_tool(self, index):
+        """Werkzeug wählen (auch mit der Taste) - die Liste scrollt hin, wenn es nicht zu sehen ist"""
+        self.tool = index
+        rect = self._tool_rect(index)
+        area = self._palette_rect()
+        if rect.top < area.top:
+            self._scroll_palette_to(self.palette_target - (area.top - rect.top) - PALETTE_HEADING)
+        elif rect.bottom > area.bottom:
+            self._scroll_palette_to(self.palette_target + (rect.bottom - area.bottom) + 6)
 
-    def _next_rect(self):
-        return pygame.Rect(706, VIEW_HEIGHT + 8, 22, 34)
-
-    def _minimap_rect(self):
-        return pygame.Rect(734, VIEW_HEIGHT + 10, MINIMAP_WIDTH, MINIMAP_HEIGHT)
-
-    def _minimap_scale(self):
-        """px pro Spalte in der Minimap (lange Level werden schmaler gezeichnet)"""
-        return MINIMAP_WIDTH / self.layout.width
-
-    def _save_rect(self):
-        return pygame.Rect(922, VIEW_HEIGHT + 6, 96, 32)
-
-    def _test_rect(self):
-        return pygame.Rect(922, VIEW_HEIGHT + 42, 96, 32)
-
-    def _toolbar_click(self, pos):
+    def _palette_click(self, pos):
+        if self._scrollbar_rect().collidepoint(pos):
+            thumb = self._thumb_rect()
+            if not thumb.collidepoint(pos):  # neben den Schieber: dorthin springen
+                track = self._scrollbar_rect()
+                share = (pos[1] - track.y - thumb.height / 2) / max(1, track.height - thumb.height)
+                self._scroll_palette_to(share * self._max_palette_scroll())
+                self.palette_scroll = self.palette_target
+            self.palette_drag = (pos[1], self.palette_scroll)
+            return
         for i in range(len(TOOLS)):
             if self._tool_rect(i).collidepoint(pos):
                 self.tool = i
                 return
-        if self._prev_rect().collidepoint(pos):
+
+    def _drag_palette(self, pos):
+        start_y, start_scroll = self.palette_drag
+        track = self._scrollbar_rect()
+        free = max(1, track.height - self._thumb_rect().height)
+        self._scroll_palette_to(start_scroll + (pos[1] - start_y) * self._max_palette_scroll() / free)
+        self.palette_scroll = self.palette_target
+
+    # -------------------------------------------------------- Leiste unten
+
+    def _biome_rect(self):
+        """Biom-Auswahl unten links: linke Hälfte = voriges Biom, rechte Hälfte = nächstes"""
+        return pygame.Rect(10, VIEW_HEIGHT + 24, 250, 46)
+
+    def _prev_rect(self):
+        return pygame.Rect(284, VIEW_HEIGHT + 8, 22, 34)
+
+    def _next_rect(self):
+        return pygame.Rect(436, VIEW_HEIGHT + 8, 22, 34)
+
+    def _minimap_rect(self):
+        width = min(MINIMAP_MAX_WIDTH, self.layout.width * MINIMAP_COL_WIDTH)
+        return pygame.Rect(484, VIEW_HEIGHT + 10, width, MINIMAP_HEIGHT)
+
+    def _minimap_scale(self):
+        """px pro Spalte in der Minimap (lange Level werden schmaler gezeichnet)"""
+        return self._minimap_rect().width / self.layout.width
+
+    def _save_rect(self):
+        return pygame.Rect(WINDOW_WIDTH - 108, VIEW_HEIGHT + 6, 100, 32)
+
+    def _test_rect(self):
+        return pygame.Rect(WINDOW_WIDTH - 108, VIEW_HEIGHT + 42, 100, 32)
+
+    def _toolbar_click(self, pos):
+        biome_rect = self._biome_rect()
+        if biome_rect.collidepoint(pos):
+            self._change_biome(-1 if pos[0] < biome_rect.centerx else 1)
+        elif self._prev_rect().collidepoint(pos):
             self._change_level(-1)
         elif self._next_rect().collidepoint(pos):
             self._change_level(1)
@@ -630,7 +775,7 @@ class LevelEditor:
 
     def _scroll_from_minimap(self, pos):
         col = (pos[0] - self._minimap_rect().x) / self._minimap_scale()
-        self._scroll_to(col * CELL - WINDOW_WIDTH / 2)  # angeklickte Stelle in die Mitte
+        self._scroll_to(col * CELL - VIEW_WIDTH / 2)  # angeklickte Stelle in die Mitte
 
     # ------------------------------------------------------------ Aktionen
 
@@ -646,6 +791,7 @@ class LevelEditor:
         self.layout = self.undo_stack.pop()
         self.dirty = True
         self.version += 1
+        self._sync_biome()  # (vielleicht war es eine Änderung des Bioms)
         self._show_message("Rückgängig")
 
     def _save(self):
@@ -664,6 +810,7 @@ class LevelEditor:
         self.layout = level_file.generated_layout(self.level_number)
         self.dirty = True
         self.version += 1
+        self._sync_biome()
         self._show_message("Original-Level geladen (Strg+Z = rückgängig, Strg+S = speichern)")
 
     def _resize(self, step):
@@ -684,6 +831,23 @@ class LevelEditor:
         else:
             self._scroll_to(self.scroll_x)
             self._show_message(f"Level ist jetzt {width} Blöcke lang (Strg+Z holt das Abgeschnittene zurück)")
+
+    def _change_biome(self, step):
+        """Anderes Biom für dieses Level: Hintergrund, Blöcke und Musik einer anderen Welt"""
+        new = (self.biome + step) % len(BIOMES)
+        if new == self.biome:
+            return
+        self._push_undo(self.layout.copy())
+        if self.layout.boss is not None and self.layout.boss_type is None:
+            # der Boss bleibt, wer er ist (sonst käme mit dem Biom ein anderer Boss)
+            self.layout.boss_type = self._placed_boss()
+        default = biome_of(self.level_number)
+        self.layout.biome = None if new == default else BIOMES[new]["id"]
+        self.dirty = True
+        self.version += 1
+        self._sync_biome()
+        note = " (Standard)" if new == default else ""
+        self._show_message(f"Biom: {BIOMES[new]['editor_name']}{note} - Aussehen, Blöcke und Musik")
 
     def _change_level(self, step):
         target = self.level_number + step
@@ -754,13 +918,13 @@ class LevelEditor:
 
     def _render_view(self):
         surface = self.screen
-        surface.set_clip(pygame.Rect(0, 0, WINDOW_WIDTH, VIEW_HEIGHT))
+        surface.set_clip(pygame.Rect(0, 0, VIEW_WIDTH, VIEW_HEIGHT))
         surface.blit(self.background, (0, 0))
 
         layout = self.layout
         scroll = int(self.scroll_x)
         first_col = scroll // CELL
-        last_col = min(layout.width - 1, (scroll + WINDOW_WIDTH) // CELL)
+        last_col = min(layout.width - 1, (scroll + VIEW_WIDTH) // CELL)
 
         # Blöcke: erst der Hintergrund, dann die Blöcke davor
         # (mit dem Hintergrund-Werkzeug halb durchsichtig, damit man den Hintergrund sieht)
@@ -794,9 +958,11 @@ class LevelEditor:
             if first_col - 1 <= col <= last_col + 1:
                 surface.blit(guard, self._guard_screen_pos(col, row, scroll))
         if layout.boss is not None:
-            frame = self.boss_frames[pygame.time.get_ticks() // int(config.BOSS_FRAME_TIME * 1000)
-                                     % len(self.boss_frames)]
-            surface.blit(frame, self._boss_rect(*layout.boss).move(-scroll, 0))
+            boss = self._placed_boss()
+            frames = self.boss_art[boss][0]
+            frame_time = BOSS_TYPES[boss]._cfg("FRAME_TIME")
+            frame = frames[pygame.time.get_ticks() // int(frame_time * 1000) % len(frames)]
+            surface.blit(frame, self._boss_image_rect(*layout.boss, boss).move(-scroll, 0))
 
         # Wasser halb durchsichtig darüber (im verdächtigen Wasser sieht man den Lotus)
         ticks = pygame.time.get_ticks()
@@ -846,10 +1012,11 @@ class LevelEditor:
             surface.blit(self.ghost["goal"], pos)
             pygame.draw.rect(surface, config.COLOR_WHITE, pygame.Rect(pos, self.img["goal"].get_size()), 2)
             return
-        if tool == "boss":
-            rect = self._boss_rect(*self.layout.clamp_boss(col, row)).move(-scroll, 0)
-            surface.blit(self.ghost["boss"], rect)
-            pygame.draw.rect(surface, config.COLOR_WHITE, rect, 2)
+        if tool in BOSS_TOOLS:
+            cell = self.layout.clamp_boss(col, row)
+            boss = BOSS_TOOLS[tool]
+            surface.blit(self.ghost[tool], self._boss_image_rect(*cell, boss).move(-scroll, 0))
+            pygame.draw.rect(surface, config.COLOR_WHITE, self._boss_rect(*cell, boss).move(-scroll, 0), 2)
             return
         if tool == "enemy":
             surface.blit(self.ghost["enemy"], self._enemy_screen_pos(col, row, scroll))
@@ -863,22 +1030,8 @@ class LevelEditor:
         surface = self.screen
         pygame.draw.rect(surface, COLOR_TOOLBAR, (0, VIEW_HEIGHT, WINDOW_WIDTH, TOOLBAR_HEIGHT))
         pygame.draw.line(surface, config.COLOR_BLACK, (0, VIEW_HEIGHT), (WINDOW_WIDTH, VIEW_HEIGHT), 2)
-
-        # Werkzeuge
-        for i, (name, label, _) in enumerate(TOOLS):
-            rect = self._tool_rect(i)
-            selected = (i == self.tool)
-            pygame.draw.rect(surface, COLOR_SLOT, rect)
-            pygame.draw.rect(surface, COLOR_FOCUS if selected else config.COLOR_BLACK, rect, 3 if selected else 1)
-            icon = self.icons[name]
-            surface.blit(icon, icon.get_rect(center=rect.center))
-            number = self.small_font.render(KEY_LABELS[i], True, COLOR_DIM)  # Taste 1-9, 0, W
-            surface.blit(number, (rect.x + 3, rect.y + 2))
-            # lange Namen (Verdächtiges Wasser) in zwei Zeilen
-            lines = label.split(" ") if self.label_font.size(label)[0] > 60 else [label]
-            for n, line in enumerate(lines):
-                text = self.label_font.render(line, True, COLOR_FOCUS if selected else COLOR_TEXT)
-                surface.blit(text, text.get_rect(midtop=(rect.centerx, rect.bottom + 1 + n * 12)))
+        self._render_palette(surface)
+        self._render_biome_choice(surface)
 
         # Level-Auswahl mit Pfeilen
         prev_rect, next_rect = self._prev_rect(), self._next_rect()
@@ -906,7 +1059,7 @@ class LevelEditor:
         if cell is not None:
             info = f"Feld {cell[0]} / {cell[1]}"
         else:
-            info = f"{BIOMES[self.biome]['editor_name']}, {self.layout.width} Blöcke"
+            info = f"{self.layout.width} Blöcke lang"
         text = self.small_font.render(info, True, COLOR_DIM)
         surface.blit(text, text.get_rect(center=(center_x, VIEW_HEIGHT + 70)))
 
@@ -917,6 +1070,80 @@ class LevelEditor:
             pygame.draw.rect(surface, config.COLOR_BLACK, rect, 2)
             text = self.font.render(label, True, config.COLOR_WHITE)
             surface.blit(text, text.get_rect(center=rect.center))
+
+    def _render_biome_choice(self, surface):
+        """Biom-Auswahl unten links: < Bild + Name >"""
+        rect = self._biome_rect()
+        default = biome_of(self.level_number)
+        changed = self.biome != default
+        label = "Biom (Taste B):  " + ("geändert" if changed else "Standard dieser Welt")
+        text = self.small_font.render(label, True, COLOR_FOCUS if changed else COLOR_DIM)
+        surface.blit(text, (rect.x + 2, VIEW_HEIGHT + 6))
+        mouse = pygame.mouse.get_pos()
+        hover = rect.collidepoint(mouse) and self.confirm is None
+        pygame.draw.rect(surface, (90, 90, 90) if hover else COLOR_SLOT, rect)
+        pygame.draw.rect(surface, COLOR_FOCUS if changed else config.COLOR_BLACK, rect, 2)
+        for left in (True, False):  # Pfeile links und rechts
+            x = rect.x + 14 if left else rect.right - 14
+            d = -1 if left else 1
+            color = COLOR_FOCUS if hover and (mouse[0] < rect.centerx) == left else COLOR_TEXT
+            pygame.draw.polygon(surface, color, [(x + 6 * d, rect.centery), (x - 5 * d, rect.centery - 8),
+                                                 (x - 5 * d, rect.centery + 8)])
+        icon = self.biome_icon
+        surface.blit(icon, icon.get_rect(midleft=(rect.x + 32, rect.centery)))
+        name = self.font.render(BIOMES[self.biome]["editor_name"], True, COLOR_TEXT)
+        surface.blit(name, name.get_rect(midleft=(rect.x + 72, rect.centery)))
+
+    def _render_palette(self, surface):
+        """Werkzeug-Liste rechts: Gruppen mit Überschrift, Mausrad scrollt, Schieber rechts"""
+        panel = pygame.Rect(VIEW_WIDTH, 0, PANEL_WIDTH, VIEW_HEIGHT)
+        pygame.draw.rect(surface, COLOR_TOOLBAR, panel)
+        pygame.draw.line(surface, config.COLOR_BLACK, panel.topleft, panel.bottomleft, 2)
+        title = self.font.render("WERKZEUGE", True, COLOR_TEXT)
+        surface.blit(title, title.get_rect(midleft=(VIEW_WIDTH + 10, PALETTE_TOP // 2 + 1)))
+
+        area = self._palette_rect()
+        surface.set_clip(area)
+        mouse = pygame.mouse.get_pos()
+        for kind, value, y, height in PALETTE_ENTRIES:
+            top = area.y + y - int(self.palette_scroll)
+            if top + height < area.y or top > area.bottom:
+                continue
+            if kind == "heading":
+                text = self.small_font.render(value.upper(), True, COLOR_DIM)
+                surface.blit(text, (VIEW_WIDTH + 8, top + 10))
+                pygame.draw.line(surface, (70, 70, 70), (VIEW_WIDTH + 8, top + 23),
+                                 (area.right - 4, top + 23))
+                continue
+            i = value
+            tool, label, _ = TOOLS[i]
+            rect = self._tool_rect(i)
+            selected = (i == self.tool)
+            hover = rect.collidepoint(mouse) and area.collidepoint(mouse) and self.confirm is None
+            pygame.draw.rect(surface, (96, 80, 60) if selected else (84, 84, 84) if hover else COLOR_SLOT, rect)
+            pygame.draw.rect(surface, COLOR_FOCUS if selected else config.COLOR_BLACK, rect, 3 if selected else 1)
+            slot = pygame.Rect(rect.x + 4, rect.y + 3, 46, rect.height - 6)
+            pygame.draw.rect(surface, (52, 52, 52), slot)
+            icon = self.icons[tool]
+            surface.blit(icon, icon.get_rect(center=slot.center))
+            # Name (lange Namen in zwei Zeilen, sehr lange Wörter kleiner) und Taste
+            space = rect.width - 62
+            lines = label.split(" ") if self.font.size(label)[0] > space else [label]
+            font = self.font if all(self.font.size(line)[0] <= space for line in lines) else self.small_font
+            text_y = rect.centery - len(lines) * 9 - 1
+            for n, line in enumerate(lines):
+                text = font.render(line, True, COLOR_FOCUS if selected else COLOR_TEXT)
+                surface.blit(text, (slot.right + 7, text_y + n * 17))
+            key = self.label_font.render(f"Taste {KEY_LABELS[i]}", True, COLOR_DIM)
+            surface.blit(key, (slot.right + 7, text_y + len(lines) * 17 + 1))
+        surface.set_clip(None)
+
+        # Bildlaufleiste (nur, wenn die Liste nicht ganz hineinpasst)
+        if self._max_palette_scroll() > 0:
+            pygame.draw.rect(surface, (28, 28, 28), self._scrollbar_rect())
+            thumb = self._thumb_rect()
+            dragging = self.palette_drag is not None
+            pygame.draw.rect(surface, COLOR_FOCUS if dragging else (130, 130, 130), thumb)
 
     def _render_minimap(self, surface):
         rect = self._minimap_rect()
@@ -950,8 +1177,9 @@ class LevelEditor:
                     elif char == CRACKED:
                         image.fill(colors["cracked"], cell(col, row))
             if layout.boss is not None:
-                image.fill((255, 0, 85), cell(layout.boss[0] - 1, layout.boss[1] - 2, 3, 4))
-                image.fill((150, 150, 150), cell(layout.boss[0] - 1, layout.boss[1] - 1, 3, 1))
+                top, bottom = BOSS_TYPES[self._placed_boss()].MAP_COLORS  # Lord Slimer pink/grau, Empress grün
+                image.fill(top, cell(layout.boss[0] - 1, layout.boss[1] - 2, 3, 4))
+                image.fill(bottom, cell(layout.boss[0] - 1, layout.boss[1] - 1, 3, 1))
             else:
                 goal_col, goal_row = layout.goal
                 image.fill(config.COLOR_GOAL, cell(goal_col, goal_row - 2, 2, 3))
@@ -964,7 +1192,7 @@ class LevelEditor:
         surface.blit(image, rect)
         scale = self._minimap_scale()
         view = pygame.Rect(rect.x + int(self.scroll_x / CELL * scale), rect.y,
-                           max(2, int(WINDOW_WIDTH / CELL * scale)), rect.height)
+                           max(2, int(VIEW_WIDTH / CELL * scale)), rect.height)
         pygame.draw.rect(surface, (255, 230, 0), view, 1)
         pygame.draw.rect(surface, config.COLOR_BLACK, rect, 1)
 
@@ -972,7 +1200,7 @@ class LevelEditor:
         line_height = font.get_linesize() + 2
         height = len(lines) * line_height + 30
         box = pygame.Rect(0, 0, width, height)
-        box.center = (WINDOW_WIDTH // 2, VIEW_HEIGHT // 2)
+        box.center = (VIEW_WIDTH // 2, VIEW_HEIGHT // 2)
         shade = pygame.Surface(box.size, pygame.SRCALPHA)
         shade.fill((0, 0, 0, 210))
         self.screen.blit(shade, box)
@@ -997,7 +1225,7 @@ class LevelEditor:
 
     def _render_message(self):
         text = self.font.render(self.message, True, config.COLOR_WHITE)
-        box = text.get_rect(center=(WINDOW_WIDTH // 2, VIEW_HEIGHT - 24)).inflate(20, 10)
+        box = text.get_rect(center=(VIEW_WIDTH // 2, VIEW_HEIGHT - 24)).inflate(20, 10)
         shade = pygame.Surface(box.size, pygame.SRCALPHA)
         shade.fill((0, 0, 0, 180))
         self.screen.blit(shade, box)

@@ -115,6 +115,12 @@ class SpriteManager:
         if frames:
             self._sprites["guard_frames"] = frames
 
+        # Wild Empress (Boss von Welt 2, erzeugt mit make_empress.py): Flügel ausgebreitet / unten
+        frames = [load(name) for name in ("wild_empress1.png", "wild_empress2.png")
+                  if os.path.exists(os.path.join(assets_path, name))]
+        if frames:
+            self._sprites["empress_frames"] = frames
+
     def get_sprite(self, name):
         """Get a sprite by name"""
         return self._sprites.get(name)

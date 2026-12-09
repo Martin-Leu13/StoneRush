@@ -1,5 +1,6 @@
 """
-Boss: ein Schleim in einer fliegenden Maschine (assets/boss_fire1.png und boss_fire2.png).
+LORD SLIMER, der Boss von Welt 1: ein Schleim in einer fliegenden Maschine (assets/boss_fire1.png
+und boss_fire2.png).
 Martin setzt ihn im Level-Editor (Werkzeug 0). Er ersetzt das Ziel: Ist er besiegt, ist das
 Level geschafft.
 
@@ -221,8 +222,17 @@ class BossShot:
 # ---------------------------------------------------------------- Boss
 
 class Boss:
-    """Der Boss (siehe oben). position = linke obere Ecke des Bilds."""
+    """Der Boss (siehe oben). position = linke obere Ecke des Bilds.
+    Die Wild Empress (entities/wild_empress.py) ist eine Unterklasse: Sie nimmt ihre Zahlen aus
+    config.EMPRESS_... statt config.BOSS_... (siehe CONFIG und _cfg)."""
 
+    CONFIG = "BOSS_"  # Vorsilbe seiner Zahlen in config.py
+    NAME = "LORD SLIMER"  # über der Boss-Leiste und bei "... DEFEATED!"
+    BAR_COLORS = ((255, 0, 85), (255, 120, 160))  # Boss-Leiste: Farbe, Glanz oben
+    MAP_COLORS = ((255, 0, 85), (150, 150, 150))  # Minimap im Editor: oben, unten
+    DROPS_SLIMES = True  # wirft Schleime ab (das Level bereitet dafür das Schleim-Gehirn vor)
+    SPARK_COLORS = SPARK_COLORS
+    HIT_COLORS = [(255, 255, 255), (255, 220, 60), RED]  # Funken bei einem Treffer
     INSET_X = 2  # Grafik-Pixel: der Körper ist etwas schmaler als das Bild ...
     INSET_TOP = 1
     INSET_BOTTOM = 10  # ... und das Feuer unten gehört nicht dazu
@@ -255,7 +265,7 @@ class Boss:
         self.bubble = art["bubble"]
         self.charge_glows = art["charge"]
         self.width, self.height = self.frames[False][0].get_size()
-        scale = config.BOSS_SPRITE_SCALE
+        scale = self._cfg("SPRITE_SCALE")
         self.body_inset = (self.INSET_X * scale, self.INSET_TOP * scale, self.INSET_BOTTOM * scale)
         self.radius = self.bubble[0].get_width() / 2
 
@@ -264,8 +274,8 @@ class Boss:
         self.position = pygame.Vector2(self.home.x - self.width / 2, self.home.y - self.height / 2)
         self.velocity = pygame.Vector2(0, 0)
 
-        self.health = config.BOSS_HITS
-        self.max_health = config.BOSS_HITS
+        self.health = self._cfg("HITS")
+        self.max_health = self._cfg("HITS")
         self.state = "idle"
         self.state_time = 0.0
         self.active = False  # Kampf hat begonnen (Boss-Leiste sichtbar)
@@ -297,7 +307,7 @@ class Boss:
     def _load_art(cls):
         if cls._art:
             return cls._art
-        scale = config.BOSS_SPRITE_SCALE
+        scale = cls._cfg("SPRITE_SCALE")
         frames = SpriteManager().get_sprite("boss_frames") or []
         if frames:
             box = frames[0].get_bounding_rect()
@@ -325,6 +335,12 @@ class Boss:
         cls._art["charge"] = [make_glow(radius, scale, RED, 230) for radius in range(1, 6)]
         return cls._art
 
+    @classmethod
+    def _cfg(cls, name):
+        """Eine Zahl aus config.py, z.B. _cfg("SPEED") = config.BOSS_SPEED (bei der Empress
+        config.EMPRESS_SPEED) - erst beim Abfragen gelesen, damit Tests sie ändern können"""
+        return getattr(config, cls.CONFIG + name)
+
     def set_particle_system(self, particle_system, slime_particle_system=None):
         self.particle_system = particle_system
         self.slime_particle_system = slime_particle_system or particle_system
@@ -340,7 +356,7 @@ class Boss:
 
     def chest(self):
         """Der rote Punkt auf seiner Brust (Welt-Koordinaten): hier kommen die Kugeln raus"""
-        scale = config.BOSS_SPRITE_SCALE
+        scale = self._cfg("SPRITE_SCALE")
         x = self.CHEST[0] * scale
         if self.facing_right:
             x = self.width - x
@@ -392,15 +408,15 @@ class Boss:
             self.facing_right = target.x > center.x
 
         if self.state == "idle":
-            self._fly_to(self.home.x, self.home.y + math.sin(self.time * 1.5) * 6, delta, config.BOSS_SPEED / 2)
-            if (abs(target.x - center.x) < config.BOSS_ACTIVATE_RANGE
-                    and abs(target.y - center.y) < config.BOSS_ACTIVATE_RANGE):
+            self._fly_to(self.home.x, self.home.y + math.sin(self.time * 1.5) * 6, delta, self._cfg("SPEED") / 2)
+            if (abs(target.x - center.x) < self._cfg("ACTIVATE_RANGE")
+                    and abs(target.y - center.y) < self._cfg("ACTIVATE_RANGE")):
                 self.active = True
                 self._start_attack()
                 self.shot_timer = 1.0
         elif self.state in ("attack", "rise"):
             weave = math.sin(self.time * 0.8) * 140  # hoch über dem Stein hin und her
-            self._fly_to(target.x + weave, target.y - config.BOSS_HOVER_ABOVE, delta, config.BOSS_SPEED)
+            self._fly_to(target.x + weave, target.y - self._cfg("HOVER_ABOVE"), delta, self._cfg("SPEED"))
             if self.state == "rise":
                 if self.state_time >= self.RISE_TIME:
                     self._start_attack()
@@ -408,17 +424,17 @@ class Boss:
                 self._shoot_when_ready(delta, player)
                 if not self.dropped_this_attack and self.state_time >= self.SLIME_DROP_AT:
                     self.dropped_this_attack = True
-                    self.slimes_to_drop = config.BOSS_SLIMES_PER_ATTACK + (1 if self.health <= self.max_health // 2 else 0)
-                if self.state_time >= config.BOSS_SHIELD_TIME:
+                    self.slimes_to_drop = self._cfg("SLIMES_PER_ATTACK") + (1 if self.health <= self.max_health // 2 else 0)
+                if self.state_time >= self._cfg("SHIELD_TIME"):
                     self._drop_shield(player)
         elif self.state == "descend":
-            self._fly_to(*self.low_target, delta, config.BOSS_SPEED * 1.4)
+            self._fly_to(*self.low_target, delta, self._cfg("SPEED") * 1.4)
             if center.distance_to(self.low_target) < 8 or self.state_time > self.DESCEND_TIMEOUT:
                 self._set_state("open")
         elif self.state == "open":
             x, y = self.low_target
-            self._fly_to(x, y + math.sin(self.time * 4) * 2, delta, config.BOSS_SPEED)
-            if self.state_time >= config.BOSS_OPEN_TIME:
+            self._fly_to(x, y + math.sin(self.time * 4) * 2, delta, self._cfg("SPEED"))
+            if self.state_time >= self._cfg("OPEN_TIME"):
                 self._raise_shield()
         elif self.state == "defeated":
             self._update_death(delta)
@@ -461,9 +477,9 @@ class Boss:
         """Wohin zielen: dahin, wo der Stein ist, wenn die Kugel ankommt - läuft er weiter wie
         bisher, treffen sich Kugel und Stein genau dort (config.BOSS_SHOT_LEAD: wie sehr er vorhält)"""
         target = pygame.Vector2(player.position.x + player.width / 2, player.position.y + player.height / 2)
-        run = pygame.Vector2(player.velocity.x, 0) * config.BOSS_SHOT_LEAD  # Springen sagt er nicht voraus
+        run = pygame.Vector2(player.velocity.x, 0) * self._cfg("SHOT_LEAD")  # Springen sagt er nicht voraus
         to = target - origin
-        speed = config.BOSS_SHOT_SPEED
+        speed = self._cfg("SHOT_SPEED")
         # Treffpunkt: |to + run * t| = speed * t  ->  a t² + b t + c = 0
         a = run.dot(run) - speed * speed
         b = 2 * to.dot(run)
@@ -485,20 +501,20 @@ class Boss:
         if self.shot_timer > 0:
             return
         lost = self.max_health - self.health
-        self.shot_timer = max(0.45, config.BOSS_SHOT_INTERVAL - 0.04 * lost)
+        self.shot_timer = max(0.45, self._cfg("SHOT_INTERVAL") - 0.04 * lost)
         count = 1 if self.health > 6 else 3
         origin = self.chest()  # aus dem roten Punkt auf der Brust
         aim = self._aim_at(origin, player)
         for k in range(count):
             angle = aim + (k - (count - 1) / 2) * 0.26
-            self.shots.append(BossShot(origin.x, origin.y, math.cos(angle) * config.BOSS_SHOT_SPEED,
-                                       math.sin(angle) * config.BOSS_SHOT_SPEED, self.level))
+            self.shots.append(BossShot(origin.x, origin.y, math.cos(angle) * self._cfg("SHOT_SPEED"),
+                                       math.sin(angle) * self._cfg("SHOT_SPEED"), self.level))
         self._sparks(origin, 7, speed=110)
 
     def _drop_slimes(self):
         """Schleime aus der Maschine fallen lassen (höchstens config.BOSS_MAX_SLIMES gleichzeitig)"""
         self.slimes = [slime for slime in self.slimes if not slime.is_dead]
-        if self.slimes_to_drop <= 0 or len(self.slimes) >= config.BOSS_MAX_SLIMES:
+        if self.slimes_to_drop <= 0 or len(self.slimes) >= self._cfg("MAX_SLIMES"):
             return
         level = self.level
         slime = Enemy(0, 0, level)
@@ -549,14 +565,14 @@ class Boss:
         floor_row = int((feet + 2) // size)
         first = 1 if self.center().x >= player_x else -1
         for side in (first, -first):
-            x = player_x + side * config.BOSS_LOW_DISTANCE
+            x = player_x + side * self._cfg("LOW_DISTANCE")
             if not self.width / 2 <= x <= level.pixel_width - self.width / 2:
                 continue
             col = int(x // size)
             for row in (floor_row, floor_row - 1, floor_row + 1, floor_row - 2, floor_row + 2):
                 if level.is_solid_at(col, row) and not any(level.is_solid_at(col, r) for r in range(row - 3, row)):
                     return x, self._center_above(row * size)
-        return player_x + first * config.BOSS_LOW_DISTANCE, self._center_above(feet)
+        return player_x + first * self._cfg("LOW_DISTANCE"), self._center_above(feet)
 
     def _center_above(self, floor_y):
         """y der Mitte, wenn die Unterkante seines Körpers knapp über dem Boden schwebt"""
@@ -575,7 +591,7 @@ class Boss:
         self.shake = max(self.shake, 6)
         self.velocity.update(direction * 260, -180)  # wird weggeschleudert
         center = self.center()
-        self._puff(center, 18, [(255, 255, 255), (255, 220, 60), RED], speed=220)
+        self._puff(center, 18, self.HIT_COLORS, speed=220)
         if self.health <= 0:
             self._start_death()
         else:
@@ -660,7 +676,7 @@ class Boss:
         self.debris = self._make_debris()
 
     def _make_debris(self):
-        scale = config.BOSS_SPRITE_SCALE
+        scale = self._cfg("SPRITE_SCALE")
         image = self.frames[self.facing_right][0].copy()
         px, py, pw, ph = (v * scale for v in self.PILOT)
         if self.facing_right:
@@ -712,7 +728,7 @@ class Boss:
         for _ in range(count):
             angle = random.uniform(0, 2 * math.pi)
             v = random.uniform(0.4, 1.0) * speed
-            self.particle_system.spawn_particle(position.x, position.y, random.choice(SPARK_COLORS),
+            self.particle_system.spawn_particle(position.x, position.y, random.choice(self.SPARK_COLORS),
                                                 vx=math.cos(angle) * v, vy=math.sin(angle) * v,
                                                 lifetime=random.uniform(0.1, 0.25), size=random.uniform(1.5, 2.5),
                                                 gravity=0.0)
@@ -738,7 +754,7 @@ class Boss:
             a = angle + random.uniform(-0.3, 0.3)
             v = random.uniform(50, 140)
             self.particle_system.spawn_particle(c.x + math.cos(angle) * self.radius, c.y + math.sin(angle) * self.radius,
-                                                random.choice(SPARK_COLORS), vx=math.cos(a) * v, vy=math.sin(a) * v,
+                                                random.choice(self.SPARK_COLORS), vx=math.cos(a) * v, vy=math.sin(a) * v,
                                                 lifetime=random.uniform(0.12, 0.3), size=random.uniform(1.5, 2.5),
                                                 gravity=0.0)
 
@@ -752,7 +768,7 @@ class Boss:
             angle = i / count * 2 * math.pi
             x, y = c.x + math.cos(angle) * self.radius, c.y + math.sin(angle) * self.radius
             v = random.uniform(80, 180) * (-0.6 if inward else 1.0)
-            self.particle_system.spawn_particle(x, y, random.choice(SPARK_COLORS),
+            self.particle_system.spawn_particle(x, y, random.choice(self.SPARK_COLORS),
                                                 vx=math.cos(angle) * v, vy=math.sin(angle) * v,
                                                 lifetime=random.uniform(0.2, 0.35), size=random.uniform(1.5, 3),
                                                 gravity=0.0)
@@ -764,7 +780,7 @@ class Boss:
             return
         x = self.position.x - camera_offset[0]
         y = self.position.y - camera_offset[1] + self._bob()
-        frame = int(self.time / config.BOSS_FRAME_TIME) % len(self.frames[False])  # Feuer flackert
+        frame = int(self.time / self._cfg("FRAME_TIME")) % len(self.frames[False])  # Feuer flackert
         if self.state == "defeated":
             progress = self.state_time / self.BREAK_TIME
             blink = math.sin(self.state_time * (12 + 40 * progress)) > 0.35  # immer schneller weiß

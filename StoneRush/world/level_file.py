@@ -20,12 +20,19 @@ Format (Zeile 0 = oben, Spalte 0 = links, ein Feld = ein 32x32-Block):
   "boss": [spalte, zeile]         optional: Feld, auf dem die Mitte des Bosses liegt. Mit Boss gibt es
                                   kein Ziel - das Level ist geschafft, wenn der Boss besiegt ist.
                                   ("goal" bleibt trotzdem gespeichert.)
+  "boss_type": "slimer"           optional: welcher Boss ("slimer" = Lord Slimer, "empress" = Wild Empress).
+                                  Fehlt es, kommt der Boss des Bioms.
+  "biome": "forest"               optional: Aussehen, Musik und Boss einer anderen Welt ("stone" = Steinberge,
+                                  "forest" = Wald). Fehlt es, gilt die Welt des Levels (1-10 Steinberge, 11-20 Wald).
 }
 """
 import json
 import os
 from enums import BlockType
+from world.biome import BIOMES, BOSS_IDS
 import config
+
+BIOME_IDS = [entry["id"] for entry in BIOMES]
 
 LEVELS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "levels")
 
@@ -68,6 +75,8 @@ class LevelLayout:
         self.enemies = set()
         self.guards = set()  # Waldwächter: (Spalte, Zeile) des Felds, in dem er schwebt
         self.boss = None  # (Spalte, Zeile) der Mitte des Bosses - mit Boss gibt es kein Ziel
+        self.boss_type = None  # "slimer" / "empress" - None: der Boss des Bioms
+        self.biome = None  # "stone" / "forest" - None: die Welt des Levels
 
     def copy(self):
         other = LevelLayout(self.width)
@@ -79,6 +88,8 @@ class LevelLayout:
         other.enemies = set(self.enemies)
         other.guards = set(self.guards)
         other.boss = self.boss
+        other.boss_type = self.boss_type
+        other.biome = self.biome
         return other
 
     def resize(self, width):
@@ -154,6 +165,10 @@ class LevelLayout:
             data["guards"] = [list(cell) for cell in sorted(self.guards)]
         if self.boss is not None:
             data["boss"] = list(self.boss)
+            if self.boss_type is not None:
+                data["boss_type"] = self.boss_type
+        if self.biome is not None:  # (nur wenn es anders ist - ältere Level bleiben gleich)
+            data["biome"] = self.biome
         return data
 
     @classmethod
@@ -191,6 +206,10 @@ class LevelLayout:
                 layout.guards.add((col, row))
         if data.get("boss") is not None:
             layout.boss = layout.clamp_boss(*(int(v) for v in data["boss"]))
+        if data.get("boss_type") in BOSS_IDS:
+            layout.boss_type = data["boss_type"]
+        if data.get("biome") in BIOME_IDS:
+            layout.biome = data["biome"]
         return layout
 
 

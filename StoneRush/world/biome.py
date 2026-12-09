@@ -1,14 +1,22 @@
 """
 Welten (Biome): Je 10 Level teilen sich Hintergrundbild und Blöcke.
 
-Welt 1 (Level 1-10):  Steinberge - Musik W1.wav, am Ende der Boss
+Welt 1 (Level 1-10):  Steinberge - Musik W1.wav, am Ende der Boss Lord Slimer
 Welt 2 (Level 11-20): Wald      - background2.png, Gras-Blöcke, Erde als rissiger Block,
-                                   dunkle Erde als Hintergrund-Block, Musik forest.wav
+                                   dunkle Erde als Hintergrund-Block, Musik forest.wav,
+                                   Boss: die Wild Empress
+
+Im Level-Editor kann jedes Level auch das Aussehen (Biom) einer anderen Welt bekommen und jeden
+Boss haben ("biome" und "boss_type" in der Level-Datei, siehe world/level_file.py).
 """
 import config
 
+# Die Bosse (world/level.py: BOSS_TYPES) - Name in der Level-Datei -> Name im Editor
+BOSS_IDS = {"slimer": "Lord Slimer", "empress": "Wild Empress"}
+
 BIOMES = [
     {
+        "id": "stone",  # so steht es in der Level-Datei ("biome")
         "name": "STONE HILLS",  # Name in der Levelauswahl
         "editor_name": "Steinberge",  # Name im Level-Editor
         "background": "background.png",  # Hintergrundbild (100x100 Pixel-Art)
@@ -16,12 +24,14 @@ BIOMES = [
         "cracked": "crackedrock.png",  # rissiger Block (zerbricht beim Rammen)
         "back": "bgrock.png",  # Hintergrund-Block (ohne Hitbox)
         "music": "W1.wav",  # Musik im Level (im Level mit Boss: boss.wav)
+        "boss": "slimer",  # Lord Slimer (entities/boss.py) - der Boss, wenn die Level-Datei keinen anderen sagt
         "dark": False,  # helles Bild: schwarze Schrift im Spiel
         "clouds": True,  # Wolken ziehen durch den blauen Himmel
         # Farben in der Minimap des Editors
         "map": {"ground": (150, 150, 150), "cracked": (153, 102, 51), "back": (65, 65, 70)},
     },
     {
+        "id": "forest",
         "name": "FOREST",
         "editor_name": "Wald",
         "background": "background2.png",
@@ -29,6 +39,7 @@ BIOMES = [
         "cracked": "dirt.png",
         "back": "dirtbg.png",
         "music": "forest.wav",
+        "boss": "empress",  # die Wild Empress (entities/wild_empress.py)
         "dark": True,  # dunkler Wald: weiße Schrift mit Umriss
         "clouds": False,  # kein Himmel - dafür fallen Blätter
         "map": {"ground": (40, 150, 60), "cracked": (160, 90, 50), "back": (70, 38, 24)},
@@ -40,6 +51,14 @@ def biome_of(level_number):
     """Nummer des Bioms (0 = Welt 1) für ein Level"""
     index = (int(level_number) - 1) // config.LEVELS_PER_WORLD
     return max(0, min(len(BIOMES) - 1, index))
+
+
+def biome_index(biome_id, default=0):
+    """Nummer des Bioms mit dieser id ("stone", "forest") - default, wenn es keins gibt"""
+    for index, entry in enumerate(BIOMES):
+        if entry["id"] == biome_id:
+            return index
+    return default
 
 
 def biome(level_number):

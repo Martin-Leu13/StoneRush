@@ -6,7 +6,12 @@ Controls:
 - Arrow Keys: Move left/right
 - Space: Jump
 - Shift: Ram attack
-- Escape: Back (game -> level select -> title -> quit)
+- Escape: Back (level select -> title -> quit), im Spiel: Pause-Menü
+- P: Pause
+- F11: Vollbild an/aus (am PC; im Browser über das Pause-Menü)
+
+Am PC ist das Fenster größer als das Spiel (800x600) und lässt sich beliebig groß ziehen:
+pygame vergrößert das Bild scharf (SCALED), die Maus rechnet pygame selbst um.
 
 Browser-Version: build_web.py baut daraus mit pygbag eine Webseite.
 """
@@ -70,6 +75,7 @@ def _web_music_player():
 MAX_DISPLAY_WIDTH = 1800  # reicht auch fürs Handy quer mit Adressleiste (ca. 3:1)
 SIDE_BAR_COLOR = (24, 24, 30)  # Farbe der Streifen (wie der Seitenhintergrund, siehe build_web.py)
 DISPLAY_CHECK_INTERVAL = 0.5  # so oft (Sekunden) schauen, ob das Handy gedreht wurde
+WINDOW_SCREEN_SHARE = 0.85  # am PC: so viel von der Bildschirmhöhe darf das Fenster am Anfang haben
 
 
 class StoneRushGame:
@@ -89,7 +95,10 @@ class StoneRushGame:
         self.screen = None
         self.side = 0  # Breite der Streifen links und rechts neben dem Spiel
         self._display_check_timer = 0.0
+        self._fullscreen = False  # nur am PC (im Browser fragt is_fullscreen die Webseite)
         self._set_display_width(self._wanted_display_width())
+        if not config.IS_WEB:
+            self._enlarge_window()
         pygame.display.set_caption(config.GAME_TITLE)
 
         # Game clock
@@ -131,7 +140,16 @@ class StoneRushGame:
 
     def _set_display_width(self, width):
         height = config.WINDOW_HEIGHT
-        self.display = pygame.display.set_mode((width, height))
+        if config.IS_WEB:
+            self.display = pygame.display.set_mode((width, height))
+        else:
+            # Am PC: Fenster frei vergrößerbar, das Bild wird scharf mitvergrößert
+            # (geht das nicht, z.B. ohne Grafikkarten-Treiber: normales 800x600-Fenster)
+            try:
+                self.display = pygame.display.set_mode((width, height), pygame.SCALED | pygame.RESIZABLE)
+            except pygame.error as e:
+                print(f"[INFO] Fenster kann nicht mitwachsen ({e}) - bleibt 800x600")
+                self.display = pygame.display.set_mode((width, height))
         self.side = (width - config.WINDOW_WIDTH) // 2
         if self.side:
             self.screen = self.display.subsurface((self.side, 0, config.WINDOW_WIDTH, height))
@@ -145,6 +163,72 @@ class StoneRushGame:
                 platform.document.documentElement.style.setProperty("--game-aspect", f"{width / height:.5f}")
             except Exception:
                 pass
+
+    @staticmethod
+    def _enlarge_window():
+        """Am PC: Fenster am Anfang so groß wie möglich (in Viertel-Schritten, z.B. 1200x900 bei
+        einem Full-HD-Bildschirm) und in die Mitte. Klappt das nicht, bleibt es 800x600."""
+        try:
+            from pygame._sdl2.video import Window, WINDOWPOS_CENTERED
+            desktop_w, desktop_h = pygame.display.get_desktop_sizes()[0]
+            factor = min(desktop_w * 0.92 / config.WINDOW_WIDTH,
+                         desktop_h * WINDOW_SCREEN_SHARE / config.WINDOW_HEIGHT)
+            factor = max(1.0, int(factor * 4) / 4)
+            window = Window.from_display_module()
+            window.size = (int(config.WINDOW_WIDTH * factor), int(config.WINDOW_HEIGHT * factor))
+            window.position = WINDOWPOS_CENTERED
+        except Exception as e:
+            print(f"[INFO] Fenster bleibt 800x600: {e}")
+
+    # ---------------------------------------------------------------- Vollbild
+
+    def can_fullscreen(self):
+        """Geht Vollbild? (am PC immer; im Browser nicht auf dem iPhone)"""
+        if not config.IS_WEB:
+            return True
+        player = self._web_fullscreen()
+        try:
+            return player is not None and bool(player.available())
+        except Exception:
+            return False
+
+    def is_fullscreen(self):
+        if not config.IS_WEB:
+            return self._fullscreen
+        player = self._web_fullscreen()
+        try:
+            return player is not None and bool(player.active())
+        except Exception:
+            return False
+
+    def toggle_fullscreen(self):
+        """Vollbild an/aus (F11 am PC, im Pause-Menü überall)"""
+        if config.IS_WEB:
+            player = self._web_fullscreen()
+            if player is not None:
+                try:
+                    player.toggle()  # der Browser erlaubt das nur direkt nach einem Klick/Tipp
+                except Exception as e:
+                    print(f"[WARNUNG] Vollbild geht nicht: {e}")
+            return
+        try:
+            pygame.display.toggle_fullscreen()
+            self._fullscreen = not self._fullscreen
+        except pygame.error as e:
+            print(f"[WARNUNG] Vollbild geht nicht: {e}")
+            return
+        # (die Anzeige bleibt dieselbe, aber sicher ist sicher)
+        self.display = pygame.display.get_surface() or self.display
+        self.screen = self.display
+
+    @staticmethod
+    def _web_fullscreen():
+        """Vollbild-Helfer der Webseite (window.stonerushFullscreen, siehe build_web.py) oder None"""
+        try:
+            import platform
+            return platform.window.stonerushFullscreen
+        except Exception:
+            return None
 
     def _check_display_size(self, delta):
         """Wurde das Handy gedreht (oder die Touch-Steuerung eingeschaltet)? Dann Anzeige anpassen"""
@@ -287,6 +371,8 @@ class StoneRushGame:
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 self.running = False
+            elif event.type == pygame.KEYDOWN and event.key == pygame.K_F11 and not config.IS_WEB:
+                self.toggle_fullscreen()
             else:
                 self.touch.handle_event(event)
                 self.current_screen.handle_event(self._to_game_event(event))

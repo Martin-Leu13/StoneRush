@@ -29,7 +29,7 @@ ZIP_PATH = os.path.join(BUILD_DIR, "stonerush_web.zip")
 
 # Python-Dateien im Hauptordner, die NICHT ins Browser-Spiel gehören
 EXCLUDE_SCRIPTS = {"level_editor.py", "build_web.py", "extract_blocks.py", "process_sprites.py",
-                   "level_extend.py", "make_portal.py",
+                   "level_extend.py", "make_portal.py", "make_empress.py",
                    "music_fix.py"}  # braucht 'wave' (gibt es im Browser nicht) - die .ogg sind schon korrigiert
 # Ordner mit Spiel-Code
 CODE_PACKAGES = ["entities", "screens", "systems", "world"]
@@ -266,8 +266,42 @@ window.stonerushMusic = (function () {
 </script>
 """
 
-# Code zum Einbinden in eine eigene Webseite: das Spiel im Seitenverhältnis 4:3, höchstens 800 px breit
-EMBED_CODE = """<div style="max-width: {w}px; margin: 0 auto;">
+# Vollbild für das Pause-Menü (main.py: toggle_fullscreen). Browser erlauben Vollbild nur direkt
+# nach einem Klick/Tipp - das Spiel ruft toggle() deshalb gleich beim Drücken des Knopfs auf.
+# Eingebettet (iframe) braucht der iframe allow="fullscreen" (siehe EMBED_CODE).
+# Auf dem iPhone gibt es kein Vollbild für Webseiten: available() ist dann false.
+WEB_FULLSCREEN = """
+<script id="stonerush-fullscreen">
+window.stonerushFullscreen = (function () {
+    var doc = document;
+    function active() { return !!(doc.fullscreenElement || doc.webkitFullscreenElement); }
+    return {
+        available: function () { return !!(doc.fullscreenEnabled || doc.webkitFullscreenEnabled); },
+        active: active,
+        toggle: function () {
+            try {
+                var result = null;
+                if (active()) {
+                    var exit = doc.exitFullscreen || doc.webkitExitFullscreen;
+                    if (exit) { result = exit.call(doc); }
+                } else {
+                    var el = doc.documentElement;
+                    var request = el.requestFullscreen || el.webkitRequestFullscreen;
+                    if (request) { result = request.call(el); }
+                }
+                if (result && result.catch) { result.catch(function (e) { console.warn("StoneRush: Vollbild", e); }); }
+            } catch (e) {
+                console.warn("StoneRush: Vollbild geht nicht", e);
+            }
+        }
+    };
+})();
+</script>
+"""
+
+# Code zum Einbinden in eine eigene Webseite: das Spiel im Seitenverhältnis 4:3, höchstens 1200 px breit
+EMBED_MAX_WIDTH = 1200
+EMBED_CODE = """<div style="max-width: {max_w}px; margin: 0 auto;">
   <iframe src="{src}" title="StoneRush"
           style="display: block; width: 100%; aspect-ratio: {w} / {h}; border: 0;"
           allow="autoplay; fullscreen" allowfullscreen></iframe>
@@ -328,7 +362,7 @@ def patch_page():
     import main
     css = MOBILE_CSS.format(aspect=f"{config.WINDOW_WIDTH / config.WINDOW_HEIGHT:.5f}",
                             side_color="#%02x%02x%02x" % main.SIDE_BAR_COLOR)
-    html = html.replace("</head>", css + NO_SCROLL_KEYS + WEB_MUSIC + "</head>", 1)
+    html = html.replace("</head>", css + NO_SCROLL_KEYS + WEB_MUSIC + WEB_FULLSCREEN + "</head>", 1)
     html = html.replace("<body>", "<body>\n" + ROTATE_HINT, 1)
     with open(path, "w", encoding="utf-8") as f:
         f.write(html)
@@ -339,7 +373,7 @@ def make_embed_page():
     import html
     import config
 
-    size = {"w": config.WINDOW_WIDTH, "h": config.WINDOW_HEIGHT}
+    size = {"w": config.WINDOW_WIDTH, "h": config.WINDOW_HEIGHT, "max_w": EMBED_MAX_WIDTH}
     page = EMBED_PAGE.format(demo=EMBED_CODE.format(src="index.html", **size),
                              code=html.escape(EMBED_CODE.format(src="stonerush/index.html", **size)))
     with open(os.path.join(OUT_DIR, "einbinden.html"), "w", encoding="utf-8") as f:

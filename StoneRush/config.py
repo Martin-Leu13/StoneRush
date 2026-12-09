@@ -86,6 +86,23 @@ BOSS_SHOT_LEAD = 1.0  # zielt dahin, wo der Stein gleich ist (0 = wo er gerade i
 BOSS_MAX_SLIMES = 3  # so viele seiner Schleime gibt es höchstens gleichzeitig
 BOSS_SLIMES_PER_ATTACK = 1  # so viele Schleime wirft er pro Angriff ab (ab halber Kraft einen mehr)
 
+# Wild Empress (entities/wild_empress.py): Boss von Welt 2, eine große Waldwächterin mit Krone.
+# Sie kämpft im selben Takt wie Lord Slimer (oben im Blätterwirbel angreifen, dann unten rammbar).
+EMPRESS_SPRITE_SCALE = 4  # 34x33-Pixel-Grafik -> viermal so groß (Körper ca. 70 x 110 px)
+EMPRESS_HITS = 10  # so oft muss man sie rammen (nur ohne Blätterwirbel)
+EMPRESS_FRAME_TIME = 0.16  # s: Flügelschlag (zwischen den beiden Bildern wechseln)
+EMPRESS_ACTIVATE_RANGE = 520.0  # px: so nah muss der Stein kommen, damit der Kampf beginnt
+EMPRESS_SPEED = 140.0  # px/s: so schnell fliegt sie
+EMPRESS_HOVER_ABOVE = 250.0  # px: so hoch über dem Stein schwebt sie beim Angreifen
+EMPRESS_SHIELD_TIME = 6.0  # s: so lange greift sie im Blätterwirbel an ...
+EMPRESS_OPEN_TIME = 3.0  # s: ... und so lange ist sie danach erschöpft unten (jetzt rammen!)
+EMPRESS_LOW_DISTANCE = 170.0  # px: so weit neben dem Stein kommt sie dann herunter
+EMPRESS_SHOT_INTERVAL = 1.0  # s zwischen zwei Blatt-Salven (wird schneller, je weniger Leben sie hat)
+EMPRESS_SHOT_SPEED = 250.0  # px/s: so schnell fliegen ihre scharfen Blätter
+EMPRESS_SHOT_LEAD = 0.8  # zielt dahin, wo der Stein gleich ist (wie BOSS_SHOT_LEAD)
+EMPRESS_MAX_GUARDS = 3  # so viele ihrer Waldwächter gibt es höchstens gleichzeitig
+EMPRESS_GUARDS_PER_ATTACK = 1  # so viele Wächter ruft sie pro Angriff (ab halber Kraft einen mehr)
+
 # Block settings
 BLOCK_SIZE = 32.0
 

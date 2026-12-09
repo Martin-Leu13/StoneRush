@@ -4,11 +4,17 @@ Titelbildschirm mit PLAY- und EXIT-Button (im Browser nur PLAY)
 import math
 import pygame
 from screens.base_screen import BaseScreen
-from screens.ui import Button, draw_text
+from screens.ui import Button, Delayed, Sparks, draw_text, draw_icon, COLOR_HIGHLIGHT
+from screens import pixel_font
 from entities.enemy import Enemy
 from sprite_manager import SpriteManager
 from world.sky import Sky
 import config
+
+TITLE = "STONERUSH"
+TITLE_SCALE = 9  # ein Schrift-Pixel = 9 Bildschirm-Pixel
+TITLE_COLOR = (255, 194, 14)  # Feuer-Gelb wie Lord Slimers Flammen
+TITLE_GLOW = (255, 110, 0)
 
 
 class TitleScreen(BaseScreen):
@@ -18,30 +24,40 @@ class TitleScreen(BaseScreen):
         super().__init__(game)
         self.time = 0.0
         self.focus = 0  # 0 = PLAY, 1 = EXIT
+        self.sparks = Sparks()
+        self.delayed = Delayed()
         center_x = config.WINDOW_WIDTH // 2
         if config.IS_WEB:
             # Im Browser kann man das Spiel nicht beenden -> kein EXIT
-            self.buttons = [Button("PLAY", (center_x, 510))]
+            self.buttons = [Button("PLAY", (center_x, 500), size=(234, 69), scale=5)]
         else:
             self.buttons = [
-                Button("PLAY", (center_x - 130, 510)),
-                Button("EXIT", (center_x + 130, 510)),
+                Button("PLAY", (center_x - 135, 500), size=(234, 69), scale=5),
+                Button("EXIT", (center_x + 135, 500), size=(234, 69), scale=5),
             ]
 
     def show(self):
         sprite_manager = SpriteManager()
         self.sky = Sky.shared()  # Hintergrund mit ziehenden Wolken
-        self.title_font = pygame.font.Font(None, 120)
-        self.button_font = pygame.font.Font(None, 48)
-        self.hint_font = pygame.font.Font(None, 26)
 
         # Deko: Stein-Spieler und Schleim (Nearest Neighbour -> Pixel bleiben scharf)
         self.player_sprite = pygame.transform.scale(sprite_manager.get_sprite("player_idle"), (96, 96))
         self.slime_sprite = Enemy.make_sprite(5)  # schaut nach links, also zum Stein
 
+        # Buchstaben des Titels einzeln (sie schweben in einer Welle)
+        self.letters = []
+        x = (config.WINDOW_WIDTH - pixel_font.text_width(TITLE, TITLE_SCALE)) // 2
+        for char in TITLE:
+            self.letters.append((char, x))
+            x += pixel_font.text_width(char, TITLE_SCALE) + pixel_font.SPACING * TITLE_SCALE
+        self.title_glow = pixel_font.glow(TITLE, TITLE_SCALE, TITLE_GLOW, spread=30)
+        self.title_x = self.letters[0][1]
+
     # ------------------------------------------------------------------ Eingabe
 
     def handle_event(self, event):
+        if self.delayed.busy:
+            return  # ein Knopf wurde gerade gedrückt
         if event.type == pygame.MOUSEMOTION:
             for i, button in enumerate(self.buttons):
                 if button.contains(event.pos):
@@ -49,6 +65,7 @@ class TitleScreen(BaseScreen):
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             for i, button in enumerate(self.buttons):
                 if button.contains(event.pos):
+                    self.focus = i
                     self._activate(i)
         elif event.type == pygame.KEYDOWN:
             if event.key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_TAB):
@@ -59,10 +76,11 @@ class TitleScreen(BaseScreen):
                 self.game.quit()
 
     def _activate(self, index):
+        self.buttons[index].press(self.sparks)
         if index == 0:
-            self.game.show_level_select()
+            self.delayed.start(self.game.show_level_select)
         else:
-            self.game.quit()
+            self.delayed.start(self.game.quit)
 
     # ------------------------------------------------------------- Update/Render
 
@@ -71,6 +89,9 @@ class TitleScreen(BaseScreen):
         self.sky.update(delta)
         for i, button in enumerate(self.buttons):
             button.focused = (i == self.focus)
+            button.update(delta)
+        self.sparks.update(delta)
+        self.delayed.update(delta)
 
     def render(self, surface):
         self.sky.render(surface)
@@ -82,15 +103,35 @@ class TitleScreen(BaseScreen):
             hop = abs(math.sin(self.time * 3)) * 70
             surface.blit(self.slime_sprite, (520, ground_y - self.slime_sprite.get_height() - hop))
 
-
-        # Titel (leicht schwebend)
-        title_y = 130 + math.sin(self.time * 2) * 6
-        draw_text(surface, self.title_font, "STONERUSH", (225, 225, 225), (config.WINDOW_WIDTH // 2, title_y),
-                  outline=5)
+        self._render_title(surface)
 
         for button in self.buttons:
-            button.render(surface, self.button_font)
+            button.render(surface)
+        self.sparks.render(surface)
 
-        hint = "Tap PLAY to start" if self.uses_touch() else "Arrow keys + Enter or mouse"
-        draw_text(surface, self.hint_font, hint, config.COLOR_WHITE,
-                  (config.WINDOW_WIDTH // 2, 578), outline=2)
+        if self.uses_touch():
+            hint = "TAP PLAY TO START"
+        elif config.IS_WEB:
+            hint = "ARROW KEYS + ENTER OR MOUSE"
+        else:
+            hint = "ARROW KEYS + ENTER OR MOUSE   F11: FULLSCREEN"
+        draw_text(surface, hint, (config.WINDOW_WIDTH // 2, 574), 2, (255, 255, 255))
+
+    def _render_title(self, surface):
+        """STONERUSH: Buchstaben schweben in einer Welle, dahinter pulsierendes Leuchten"""
+        base_y = 112 + math.sin(self.time * 2) * 5
+        pulse = 0.75 + 0.25 * math.sin(self.time * 3.1)
+        spread = 30
+        pixel_font.add_glow(surface, self.title_glow,
+                            (self.title_x - spread - TITLE_SCALE, base_y - spread - TITLE_SCALE), pulse)
+        for i, (char, x) in enumerate(self.letters):
+            wave = math.sin(self.time * 4 - i * 0.6) * 6
+            image = pixel_font.render(char, TITLE_SCALE, TITLE_COLOR)
+            surface.blit(image, (x - TITLE_SCALE, int(base_y + wave) - TITLE_SCALE))
+        # Funkeln: ein Stern wandert über den Titel
+        sweep = (self.time * 0.45) % 1.6
+        if sweep < 1.0:
+            index = int(sweep * len(self.letters))
+            char, x = self.letters[index]
+            draw_icon(surface, "star", (x + 6, base_y - 4 + math.sin(self.time * 9) * 2), 3,
+                      colors={"w": COLOR_HIGHLIGHT})

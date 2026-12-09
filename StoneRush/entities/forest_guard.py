@@ -1,20 +1,23 @@
 """
-Waldwächter (forest_guard1.png und forest_guard2.png): ein kleiner Waldgeist mit grüner Kapuze und
-einem Blatt-Flügel. Martin setzt ihn im Level-Editor (Werkzeug W); in den neu gebauten Wald-Leveln
-wohnen schon ein paar.
+Waldwächter (assets/forest_guard1.png und forest_guard2.png): ein kleiner leuchtender Waldgeist mit
+grüner Kapuze, rosa Blüte, Wimpern und einem hellen Blatt-Flügel. (Martins erste Fassung - dunkle
+Kapuze, schwarzes Auge - liegt noch im Hauptordner: forest_guard1.png und forest_guard2.png. Zurück
+zu ihr: einfach wieder nach assets/ kopieren.) Martin setzt ihn im Level-Editor (Werkzeug W); in den
+neu gebauten Wald-Leveln wohnen schon ein paar.
 
 So jagt er den Stein:
 - Er schwebt an seinem Platz und flattert gemütlich, bis der Stein nah kommt (config.GUARD_WAKE_RANGE).
-- Dann fliegt er dem Stein hinterher - um Blöcke herum (er sucht sich einen Weg durch die Luft;
-  ins Wasser fliegt er nicht) - und stellt sich ein paar Blöcke über ihn.
+- Dann fliegt er dem Stein hinterher - um Blöcke herum (er sucht sich einen Weg) - und stellt
+  sich ein paar Blöcke über ihn. Im Wasser ist er langsamer (wie der Stein: config.WATER_SPEED_FACTOR).
 - Dort schwebt er kurz, flattert hektisch (Achtung!) und stößt dann auf den Stein herab.
   Unten bleibt er einen Moment - jetzt kann man ihn rammen - und steigt dann wieder auf.
 - Berührt er den Stein, kostet das ein Leben, und er prallt zurück.
 - Rammen erledigt ihn: Er zerfällt in einen Wirbel aus Blättern.
 - Rennt der Stein weit genug weg (config.GUARD_LOSE_RANGE), fliegt er zurück an seinen Platz.
 
-Beim Fliegen wechselt er ständig zwischen den beiden Bildern (Flügelschlag) und verliert Blätter,
-die langsam hin und her pendelnd zu Boden segeln. Beim Herabstoßen legt er den Flügel an.
+Beim Fliegen wechselt er ständig zwischen den beiden Bildern (Flügelschlag) und verliert Blätter
+(und ab und zu ein rosa Blütenblatt), die langsam hin und her pendelnd zu Boden segeln. Beim
+Herabstoßen legt er den Flügel an. Er leuchtet sanft - kurz vor dem Herabstoßen hell (Warnung!).
 """
 import math
 import random
@@ -29,15 +32,35 @@ import config
 
 _art = {}  # einmal geladen und von allen Wächtern (und dem Editor) geteilt
 
+GLOW = (60, 255, 100)  # sein Leuchten (sattes Grün - nicht weißlich, damit die Farben kräftig bleiben)
+LIGHT_RADIUS = 7  # Licht-Pixel (je 4 x 4 Bildschirm-Pixel): so weit leuchtet er
+# Stärke seines Lichts: schwach / stark beim Schweben (pulsiert), beim Herabstoßen, als Warnung
+LIGHT_STRENGTH = {"low": 0.14, "high": 0.21, "dive": 0.27, "windup": 0.5}
+
+
+def make_light(radius, scale, color, strength):
+    """Rundes Licht (Pixel-Art) zum Aufaddieren: macht alles dahinter heller - innen kräftig,
+    nach außen schwächer. Schwarz = kein Licht (wird mit BLEND_RGB_ADD gezeichnet)."""
+    size = 2 * radius + 1
+    image = pygame.Surface((size, size))
+    for x in range(size):
+        for y in range(size):
+            d = math.hypot(x - radius, y - radius)
+            if d <= radius + 0.3:
+                k = strength * (1 - d / (radius + 0.6)) ** 1.15
+                image.set_at((x, y), tuple(int(c * k) for c in color))
+    return pygame.transform.scale(image, (size * scale, size * scale))
+
 
 def load_art():
     """Die Bilder des Wächters in Blockgröße (14 x 14 Pixel -> 32 x 32, wie Blöcke und Lotus):
     {"frames": {False: [nach links schauend], True: [nach rechts]}, "body_center": (x, y),
-    "body_size": (Breite, Höhe)} - "frames" ist None, wenn die Bilder fehlen.
+    "body_size": (Breite, Höhe), "light": {Name: Licht}} - "frames" ist None, wenn die Bilder fehlen.
     Der Körper ist das schmalste Bild (Flügel angelegt): Seine Mitte bleibt beim Umdrehen an
     derselben Stelle, nur der Flügel wechselt die Seite."""
     if _art:
         return _art
+    _art["light"] = {name: make_light(LIGHT_RADIUS, 4, GLOW, strength) for name, strength in LIGHT_STRENGTH.items()}
     frames = SpriteManager().get_sprite("guard_frames") or []
     if not frames:
         size = config.BLOCK_SIZE
@@ -75,10 +98,12 @@ LLD.
 D...""",
 ]
 LEAF_COLORS = [
-    # (Gewicht, L, D): die Grüntöne seines Flügels, manchmal ein gelbgrünes Blatt
-    (4, (62, 150, 87), (25, 126, 52)),
-    (3, (25, 126, 52), (15, 74, 31)),
-    (1, (98, 135, 12), (70, 94, 14)),
+    # (Gewicht, L, D): die leuchtenden Grüntöne seines Flügels, manchmal ein gelbgrünes Blatt
+    # oder ein rosa Blütenblatt (von der Blüte auf seiner Kapuze)
+    (4, (60, 200, 40), (0, 150, 40)),
+    (3, (0, 150, 40), (0, 110, 29)),
+    (1, (170, 230, 30), (98, 135, 12)),
+    (1, (255, 0, 85), (196, 0, 65)),
 ]
 LEAF_GRAVITY = 160.0  # px/s²: Blätter sinken langsam ...
 LEAF_MAX_FALL = 48.0  # ... und höchstens so schnell (px/s), die Luft bremst sie
@@ -218,6 +243,14 @@ class ForestGuard(GameObject):
     def set_particle_system(self, particle_system):
         self.particle_system = particle_system
 
+    def fits_at(self, point):
+        """Passt sein Körper mit der Mitte an diese Stelle? (kein Block, kein Wasser, im Level)"""
+        return self._box_free(pygame.Vector2(point), water=True)
+
+    def wake(self):
+        """Sofort losjagen (z.B. wenn die Wild Empress ihn gerufen hat)"""
+        self._back_to_chase()
+
     # ------------------------------------------------------------------ Ablauf
 
     def update(self, delta):
@@ -270,7 +303,7 @@ class ForestGuard(GameObject):
             return
         if self._clear_line(self.center, target):
             self._set_state("windup")
-        elif not self._in_water(target):  # (im Teich wartet er einfach, bis der Stein herauskommt)
+        else:
             # Ein Block ist zwischen ihm und dem Stein (z.B. steht der Stein dicht an einer Wand,
             # und er schwebt etwas versetzt über ihr): genau über den Stein stellen
             self.hover_offset = 0.0
@@ -291,14 +324,13 @@ class ForestGuard(GameObject):
         self._set_state("dive")
 
     def _dive(self, delta, target):
-        """Geradeaus dorthin, wo der Stein eben noch war - bis er ankommt, gegen einen Block
-        stößt oder ans Wasser kommt"""
+        """Geradeaus dorthin, wo der Stein eben noch war - bis er ankommt oder gegen einen Block
+        stößt (ins Wasser stößt er auch hinein, dort aber nur halb so schnell)"""
         self.velocity = self.dive_direction * config.GUARD_DIVE_SPEED
         before = pygame.Vector2(self.center)
         self._move(delta)
         self.dive_left -= self.center.distance_to(before)
-        if (self.dive_left <= 0 or self.blocked or self.state_time > self.DIVE_MAX_TIME
-                or self._in_water(self.center)):
+        if self.dive_left <= 0 or self.blocked or self.state_time > self.DIVE_MAX_TIME:
             self.velocity *= 0.3
             self._set_state("rest")
 
@@ -410,7 +442,7 @@ class ForestGuard(GameObject):
         return goal
 
     def _find_path(self, goal_cell):
-        """Kürzester Weg durch die Luft (Felder ohne Block und ohne Wasser, nur waagrecht und
+        """Kürzester Weg (Felder ohne Block - auch durchs Wasser -, nur waagrecht und
         senkrecht zum Nachbarfeld) von seinem Feld bis goal_cell - ohne sein eigenes Feld.
         None, wenn es keinen gibt (in der Nähe)."""
         start = self._cell(self.center)
@@ -471,26 +503,25 @@ class ForestGuard(GameObject):
                 self.velocity += offset / distance * 220.0 * delta
 
     def _move(self, delta):
-        """Erst waagrecht, dann senkrecht bewegen - an Blöcken, am Wasser und am Levelrand anhalten.
-        Ins Wasser kommt er nur, wenn er beim Zurückprallen hineingestoßen wird - und dann darf
-        er auch wieder heraus."""
+        """Erst waagrecht, dann senkrecht bewegen - an Blöcken und am Levelrand anhalten.
+        Im Wasser kommt er nur halb so schnell voran (wie der Stein)."""
         self.blocked = False
-        avoid_water = self.state != "recoil" and self._box_free(self.center)
+        slow = config.WATER_SPEED_FACTOR if self._in_water(self.center) else 1.0
         for axis in (0, 1):
-            step = self.velocity[axis] * delta
+            step = self.velocity[axis] * delta * slow
             if step == 0:
                 continue
             moved = pygame.Vector2(self.center)
             moved[axis] += step
-            if self._box_free(moved, water=avoid_water):
+            if self._box_free(moved):
                 self.center = moved
                 continue
-            # bis an den Block (oder ans Wasser) heranrücken, pixelweise - dann stehen bleiben
+            # bis an den Block heranrücken, pixelweise - dann stehen bleiben
             sign = 1 if step > 0 else -1
             for _ in range(int(abs(step))):
                 moved = pygame.Vector2(self.center)
                 moved[axis] += sign
-                if not self._box_free(moved, water=avoid_water):
+                if not self._box_free(moved):
                     break
                 self.center = moved
             self.velocity[axis] = 0.0
@@ -505,15 +536,15 @@ class ForestGuard(GameObject):
         return int(point[0] // size), int(point[1] // size)
 
     def _passable(self, col, row):
-        """Darf er durch dieses Feld fliegen? (im Level, kein Block, kein Wasser)"""
+        """Darf er durch dieses Feld fliegen? (im Level, kein Block - Wasser geht, nur langsamer)"""
         level = self.level
         return (0 <= col < level.width_blocks and 0 <= row < level.height_blocks
-                and not level.is_solid_at(col, row) and (col, row) not in level.water_cells)
+                and not level.is_solid_at(col, row))
 
     def _in_water(self, point):
         return self._cell(point) in self.level.water_cells
 
-    def _box_free(self, center, water=True):
+    def _box_free(self, center, water=False):
         """Passt sein Körper mit der Mitte an diese Stelle? (im Level, kein Block -
         und wenn water=True auch kein Wasser)"""
         size = config.BLOCK_SIZE
@@ -530,8 +561,8 @@ class ForestGuard(GameObject):
         return True
 
     def _clear_line(self, start, end):
-        """Kann er auf gerader Linie von start nach end fliegen, ohne an einen Block (oder ins
-        Wasser) zu kommen? Geprüft wird alle 8 px mit seinem ganzen Körper."""
+        """Kann er auf gerader Linie von start nach end fliegen, ohne an einen Block zu kommen?
+        Geprüft wird alle 8 px mit seinem ganzen Körper."""
         offset = pygame.Vector2(end) - pygame.Vector2(start)
         steps = max(1, int(offset.length() // 8))
         for i in range(1, steps + 1):
@@ -590,13 +621,26 @@ class ForestGuard(GameObject):
             y += math.sin(self.time * 4.0) * 2.0  # sanftes Auf und Ab
         frames = art["frames"]
         if frames is None:  # ohne Bilder: grünes Rechteck
+            self._render_light(surface, art, x, y)
             rect = pygame.Rect(0, 0, int(self.width), int(self.height))
             rect.center = (int(x), int(y))
             pygame.draw.rect(surface, (25, 126, 52), rect)
             return
+        self._render_light(surface, art, x, y)
         images = frames[self.facing_right]
         image = images[self.frame % len(images)]
         body_x, body_y = art["body_center"]
         if self.facing_right:
             body_x = image.get_width() - body_x
         surface.blit(image, (int(x - body_x), int(y - body_y)))
+
+    def _render_light(self, surface, art, x, y):
+        """Sein Leuchten (hellt alles um ihn herum auf): sanft pulsierend - vor dem Herabstoßen hell"""
+        if self.state == "windup":
+            light = art["light"]["windup"]
+        elif self.state == "dive":
+            light = art["light"]["dive"]
+        else:
+            light = art["light"]["high" if math.sin(self.time * 3.0) > 0 else "low"]
+        surface.blit(light, (int(x - light.get_width() / 2), int(y - light.get_height() / 2)),
+                     special_flags=pygame.BLEND_RGB_ADD)

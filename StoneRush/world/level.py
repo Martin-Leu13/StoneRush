@@ -7,6 +7,7 @@ from entities.block import Block
 from entities.enemy import Enemy
 from entities.lotus import Lotus
 from entities.boss import Boss
+from entities.wild_empress import WildEmpress
 from entities.forest_guard import ForestGuard
 from entities.player import Player
 from enums import BlockType
@@ -16,8 +17,32 @@ from sprite_manager import SpriteManager
 from systems.effects import BlockShadows, PortalGlow
 from systems.slime_brain import SlimeBrain
 from world.water import water_strip, STRIP_CELLS
-from world.biome import biome_of
+from world.biome import BIOMES, biome_of, biome_index
 import config
+
+# Die Bosse (Namen wie in der Level-Datei, siehe world/biome.py: BOSS_IDS)
+BOSS_TYPES = {"slimer": Boss, "empress": WildEmpress}
+
+
+def boss_id(boss_type=None, biome=0):
+    """Welcher Boss kommt: boss_type aus der Level-Datei, sonst der Boss des Bioms
+    (Steinberge: Lord Slimer, Wald: Wild Empress)"""
+    if boss_type in BOSS_TYPES:
+        return boss_type
+    return BIOMES[max(0, min(len(BIOMES) - 1, biome))].get("boss", "slimer")
+
+
+def boss_class(boss_type=None, biome=0):
+    """Klasse des Bosses (siehe boss_id)"""
+    return BOSS_TYPES.get(boss_id(boss_type, biome), Boss)
+
+
+def layout_biome(layout, level_number):
+    """Biom eines Levels: aus der Level-Datei ("biome"), sonst die Welt des Levels"""
+    default = biome_of(level_number)
+    if layout is None or layout.biome is None:
+        return default
+    return biome_index(layout.biome, default)
 
 
 _portal_cache = {}  # Größe -> Portal-Bilder in dieser Größe
@@ -97,16 +122,17 @@ class Level:
             layout = level_file.generated_layout(level_number)
 
         if layout is not None:
-            # Selbst gebautes Level (Level-Editor)
+            # Selbst gebautes Level (Level-Editor) - vielleicht mit dem Aussehen einer anderen Welt
+            self.biome = layout_biome(layout, level_number)
             self._build_from_layout(layout)
         else:
             # Create and build level based on level number
             self.level_data = self._create_level_data(level_number)
             self._build_level()
 
-        if self.enemies or self.boss is not None:
+        if self.enemies or (self.boss is not None and self.boss.DROPS_SLIMES):
             # Gehirn der Schleime schon beim Laden vorbereiten (sonst ruckelt das erste Nachdenken).
-            # Auch mit Boss: er wirft Schleime ab.
+            # Auch mit Lord Slimer: er wirft Schleime ab.
             slime = self.enemies[0] if self.enemies else Enemy(0, 0, self)
             self.get_slime_brain(slime.width, slime.height).prepare()
 
@@ -151,9 +177,9 @@ class Level:
         for col, row in sorted(layout.guards):
             self.guards.append(ForestGuard(col, row, self))
 
-        # Boss: ersetzt das Ziel (besiegt = Level geschafft)
+        # Boss: ersetzt das Ziel (besiegt = Level geschafft) - jede Welt hat ihren eigenen
         if layout.boss is not None:
-            self.boss = Boss(*layout.boss, self)
+            self.boss = boss_class(layout.boss_type, self.biome)(*layout.boss, self)
             return
 
         # Ziel: Feld unten links, 2 Felder breit und 3 hoch
@@ -377,9 +403,8 @@ class Level:
         return self.slime_brain
 
     def render_water(self, surface, camera_offset):
-        """Wasser halb durchsichtig zeichnen - NACH Stein, Schleimen und Lotus, damit alles darin
-        untergetaucht aussieht. Hinter festen Blöcken liegt es unsichtbar (wie der Hintergrund-Stein)
-        und taucht auf, wenn der Block zerbricht."""
+        """Wasser halb durchsichtig zeichnen - NACH Stein, Schleimen, Lotus und Blöcken, damit alles
+        darin untergetaucht aussieht (auch Boden- und rissige Blöcke im Wasser)."""
         if not self.water_cells:
             return
         size = config.BLOCK_SIZE
@@ -388,11 +413,10 @@ class Level:
         strips = {False: water_strip(int(size), False, ticks), True: water_strip(int(size), True, ticks)}
         first_col, last_col, first_row, last_row = self._visible_cells(surface, camera_offset)
         water = self.water_cells
-        solid = self.is_solid_at
 
         def kind(col, row):
-            """None: kein (sichtbares) Wasser, True: oberstes Wasserfeld (mit Schaum), False: darunter"""
-            if (col, row) not in water or solid(col, row):
+            """None: kein Wasser, True: oberstes Wasserfeld (mit Schaum), False: darunter"""
+            if (col, row) not in water:
                 return None
             return (col, row - 1) not in water
 

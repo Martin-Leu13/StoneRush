@@ -1,9 +1,15 @@
 """
 Main game screen
 Ported from GameScreen.java
+
+Pause: P, ESC oder der Pixel-Knopf oben rechts (auch mit dem Finger) öffnen das Pause-Menü
+(screens/pause_menu.py). Die Anzeige (Herzen, Leisten) zeichnet screens/hud.py.
 """
 import pygame
 from screens.base_screen import BaseScreen
+from screens.hud import Hud
+from screens.pause_menu import PauseMenu
+from screens.ui import Button, Sparks, draw_text, draw_popped_text, fit_scale, COLOR_HIGHLIGHT, GLOW_GOLD
 from world.level import Level
 from world.camera import Camera
 from systems.physics_system import PhysicsSystem
@@ -12,7 +18,7 @@ from systems.input_system import InputSystem
 from sprite_manager import SpriteManager
 from particle_system import ParticleSystem
 from world.sky import Sky
-from world.biome import BIOMES, biome_of, world_of
+from world.biome import world_of
 import config
 
 
@@ -37,22 +43,20 @@ class GameScreen(BaseScreen):
         self.victory = False  # True when the last level was completed
         self.newly_unlocked = False  # True, wenn das Schaffen dieses Levels das nächste erst freigeschaltet hat
         self.current_level = level_number
-        self.font = None
-        self.small_font = None
         self.sprite_manager = SpriteManager()
         self.sky = None  # Hintergrund mit ziehenden Wolken
         self.transition_timer = 0  # Timer for level transition
-        self._text_cache = {}  # fertige Schriftbilder (siehe _blit_text)
+        self.hud = Hud()  # Herzen, Level, Ausdauer- und Boss-Leiste
+        self.pause_menu = PauseMenu(self)
+        self.pause_button = Button("", (config.WINDOW_WIDTH - 36, 36), size=(48, 48), scale=3, icon_name="pause")
+        self.ui_sparks = Sparks()  # Funken des Pause-Knopfs (laufen auch in der Pause)
 
     def show(self):
         """Initialize the game screen"""
-        self.sky = Sky.shared(biome=biome_of(self.current_level))  # im Wald: Wald mit fallenden Blättern
-
-        # Initialize font for UI
-        self.font = pygame.font.Font(None, 36)
-        self.small_font = pygame.font.Font(None, 24)
-
         self._load_level(config.PLAYER_MAX_LIVES)
+        # Hintergrund der Welt des Levels (im Wald: Wald mit fallenden Blättern) - im Editor kann
+        # ein Level auch das Aussehen einer anderen Welt haben
+        self.sky = Sky.shared(biome=self.level.biome)
 
     def _load_level(self, lives, invulnerable=False):
         """(Re)build the level. On respawn the remaining lives are carried over."""
@@ -104,14 +108,61 @@ class GameScreen(BaseScreen):
         self.camera.offset_x = self._camera_offset_x if offset is None else max(self._camera_offset_x, offset)
 
     def handle_event(self, event):
-        """ESC -> zurück zur Levelauswahl"""
-        if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
-            self.game.show_level_select(self.current_level)
+        """P / ESC / Pause-Knopf -> Pause-Menü (beim Testen im Editor: ESC = zurück in den Editor)"""
+        if self.pause_menu.is_open:
+            self.pause_menu.handle_event(event)
+            return
+        if event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_p:
+                self.pause()
+            elif event.key == pygame.K_ESCAPE:
+                if getattr(self.game, "ESC_LEAVES_LEVEL", False):
+                    self.leave_level()
+                else:
+                    self.pause()
+        elif event.type == pygame.MOUSEMOTION:
+            self.pause_button.focused = self.pause_button.contains(event.pos)
+        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            if self.pause_button.contains(event.pos):
+                self.pause()
+        elif event.type == pygame.FINGERDOWN:
+            # Finger: Position ist ein Bruchteil der ganzen Anzeige (mit den Streifen neben dem Spiel)
+            touch = self._touch()
+            if touch is not None:
+                pos = (event.x * touch.width - touch.side, event.y * touch.height)
+                if self.pause_button.contains(pos):
+                    self.pause()
+
+    def pause(self):
+        """Pause-Menü öffnen (nicht mehr, wenn das Level schon geschafft ist)"""
+        if self.level_complete or self.pause_menu.is_open:
+            return
+        self.pause_button.press(self.ui_sparks)
+        touch = self._touch()
+        if touch is not None:
+            touch.reset()  # gehaltene Touch-Knöpfe loslassen
+        self.pause_menu.open()
+
+    def restart_level(self):
+        """Aus dem Pause-Menü: Level von vorne, mit allen Leben"""
+        self._load_level(config.PLAYER_MAX_LIVES)
+        self.hud = Hud()
+
+    def leave_level(self):
+        """Zurück zur Levelauswahl (beim Testen im Editor: zurück in den Editor)"""
+        self.game.show_level_select(self.current_level)
 
     def update(self, delta):
         """Update game logic"""
+        self.pause_button.update(delta)
+        self.ui_sparks.update(delta)
+        if self.pause_menu.is_open:
+            self.pause_menu.update(delta)  # das Spiel steht still
+            return
+
         # Wolken ziehen immer weiter (auch bei "LEVEL COMPLETE")
         self.sky.update(delta)
+        self.hud.update(delta, self.player, self.level.boss)
 
         # Handle level transition
         if self.level_complete:
@@ -247,100 +298,49 @@ class GameScreen(BaseScreen):
         self._render_ui(surface)
 
     def _render_ui(self, surface):
-        """Render UI elements (lives, level, dash energy, messages)"""
-        # Render lives and level number
-        self._blit_text(surface, self.font, f"Lives: {self.player.get_lives()}", topleft=(10, 10))
-        self._blit_text(surface, self.font, f"Level: {self.current_level}/{config.LEVEL_COUNT}", topleft=(10, 40))
+        """Anzeige: Herzen, Level, Ausdauer, Boss-Leiste, Pause-Knopf und Meldungen"""
+        self.hud.render(surface, self.current_level)
 
         touch = self._touch()
-        if touch is not None and touch.active:
-            # Knöpfe fürs Smartphone (inkl. Menü-Knopf statt ESC) - auf die ganze Anzeige,
-            # auch in die Streifen neben dem Spiel
+        if touch is not None and touch.active and not self.pause_menu.is_open:
+            # Knöpfe fürs Smartphone - auf die ganze Anzeige, auch in die Streifen neben dem Spiel
             touch.render(surface.get_abs_parent())
-        else:
-            self._blit_text(surface, self.small_font, "ESC: Level select",
-                            topright=(config.WINDOW_WIDTH - 10, 10))
 
-        # Render dash energy bar
-        bar_x = 10
-        bar_y = 70
-        bar_width = 200
-        bar_height = 20
-        energy_percentage = self.player.get_dash_energy() / self.player.get_max_dash_energy()
-        filled_width = int(bar_width * energy_percentage)
+        if not self.level_complete:
+            self.pause_button.render(surface)
+            if not self.uses_touch():
+                draw_text(surface, "P", (self.pause_button.rect.centerx, self.pause_button.rect.bottom + 20), 2,
+                          (230, 230, 240))
+        self.ui_sparks.render(surface)
 
-        # Draw background (dark gray)
-        pygame.draw.rect(surface, config.COLOR_DARK_GRAY, (bar_x, bar_y, bar_width, bar_height))
+        self._render_messages(surface)
+        if self.pause_menu.is_open:
+            self.pause_menu.render(surface)
 
-        # Draw energy fill (orange/yellow)
-        energy_color = (255, 165, 0)  # Orange
-        pygame.draw.rect(surface, energy_color, (bar_x, bar_y, filled_width, bar_height))
-
-        # Draw border (black)
-        pygame.draw.rect(surface, config.COLOR_BLACK, (bar_x, bar_y, bar_width, bar_height), 2)
-
-        self._render_boss_bar(surface)
-
-        center = (config.WINDOW_WIDTH // 2, config.WINDOW_HEIGHT // 2)
-        if self.level_complete and self.level.boss is not None:
-            self._blit_text(surface, self.font, "BOSS DEFEATED!", center=(center[0], center[1] - 40))
-
-        # Render victory screen after the last level
+    def _render_messages(self, surface):
+        """Meldungen in der Mitte (ploppen auf): Boss besiegt, Level geschafft, Sieg"""
+        if not self.level_complete:
+            return
+        t = self.transition_timer
+        cx, cy = config.WINDOW_WIDTH // 2, config.WINDOW_HEIGHT // 2
+        lines = []
+        if self.level.boss is not None:
+            lines.append((f"{self.level.boss.NAME} DEFEATED!", -56, 4, self.level.boss.BAR_COLORS[1],
+                          self.level.boss.BAR_COLORS[0]))
         if self.victory:
-            self._blit_text(surface, self.font, "VICTORY! ALL LEVELS COMPLETED!", center=center)
-
-        # Render level complete message
-        elif self.level_complete:
-            self._blit_text(surface, self.font, f"LEVEL {self.current_level} COMPLETE!", center=center)
+            lines.append(("VICTORY!", 0, 7, COLOR_HIGHLIGHT, GLOW_GOLD))
+            lines.append(("ALL LEVELS COMPLETED!", 62, 3, (255, 255, 255), GLOW_GOLD))
+        else:
+            lines.append((f"LEVEL {self.current_level} COMPLETE!", 0, 5, COLOR_HIGHLIGHT, GLOW_GOLD))
             if self.newly_unlocked:
                 next_level = self.current_level + 1
                 if world_of(next_level) != world_of(self.current_level):
-                    unlock = f"WORLD {world_of(next_level)} unlocked!"  # z.B. nach dem Boss: der Wald
+                    unlock = f"WORLD {world_of(next_level)} UNLOCKED!"  # z.B. nach dem Boss: der Wald
                 else:
-                    unlock = f"Level {next_level} unlocked!"
-                self._blit_text(surface, self.font, unlock, center=(center[0], center[1] + 36))
-
-    def _blit_text(self, surface, font, text, **position):
-        """Schrift im Spiel: schwarz auf hellem Hintergrund (Welt 1), im dunklen Wald weiß mit
-        schwarzem Umriss. Fertige Schriftbilder werden aufgehoben (Text ändert sich selten)."""
-        dark = BIOMES[self.level.biome]["dark"]
-        key = (id(font), text, dark)
-        image = self._text_cache.get(key)
-        if image is None:
-            if len(self._text_cache) > 64:
-                self._text_cache.clear()
-            if dark:
-                inner = font.render(text, True, config.COLOR_WHITE)
-                outline = font.render(text, True, config.COLOR_BLACK)
-                image = pygame.Surface((inner.get_width() + 4, inner.get_height() + 4), pygame.SRCALPHA)
-                for ox in (0, 2, 4):
-                    for oy in (0, 2, 4):
-                        image.blit(outline, (ox, oy))
-                image.blit(inner, (2, 2))
-            else:
-                image = font.render(text, True, config.COLOR_BLACK)
-            self._text_cache[key] = image
-        pad = 2 if dark else 0  # so breit ist der Umriss: die Schrift selbst steht dort, wo sie soll
-        rect = pygame.Rect(0, 0, image.get_width() - 2 * pad, image.get_height() - 2 * pad)
-        for name, value in position.items():
-            setattr(rect, name, value)
-        surface.blit(image, (rect.x - pad, rect.y - pad))
-
-    BOSS_BAR_WIDTH = 320
-
-    def _render_boss_bar(self, surface):
-        """Boss-Leiste oben in der Mitte: ein Stück pro Treffer, der noch fehlt"""
-        boss = self.level.boss
-        if boss is None or not boss.active or boss.finished:
-            return
-        width, height = self.BOSS_BAR_WIDTH, 18
-        x, y = (config.WINDOW_WIDTH - width) // 2, 30
-        self._blit_text(surface, self.small_font, "BOSS", midbottom=(config.WINDOW_WIDTH // 2, y - 2))
-        pygame.draw.rect(surface, config.COLOR_DARK_GRAY, (x, y, width, height))
-        filled = int(width * max(0, boss.health) / boss.max_health)
-        pygame.draw.rect(surface, (255, 0, 85), (x, y, filled, height))
-        pygame.draw.rect(surface, (255, 120, 160), (x, y, filled, 4))  # Glanz oben
-        for i in range(1, boss.max_health):  # Striche zwischen den Treffern
-            sx = x + width * i // boss.max_health
-            pygame.draw.line(surface, config.COLOR_BLACK, (sx, y), (sx, y + height - 1))
-        pygame.draw.rect(surface, config.COLOR_BLACK, (x, y, width, height), 2)
+                    unlock = f"LEVEL {next_level} UNLOCKED!"
+                lines.append((unlock, 54, 3, (255, 255, 255), (0, 230, 70)))
+        for i, (text, dy, scale, color, glow) in enumerate(lines):
+            scale = fit_scale(text, config.WINDOW_WIDTH - 40, scale)
+            appear = t - i * 0.18  # nacheinander
+            if appear > 0:
+                draw_popped_text(surface, text, (cx, cy + dy), scale, color, glow, appear)
