@@ -23,7 +23,8 @@ Format (Zeile 0 = oben, Spalte 0 = links, ein Feld = ein 32x32-Block):
   "boss_type": "slimer"           optional: welcher Boss ("slimer" = Lord Slimer, "empress" = Wild Empress).
                                   Fehlt es, kommt der Boss des Bioms.
   "biome": "forest"               optional: Aussehen, Musik und Boss einer anderen Welt ("stone" = Steinberge,
-                                  "forest" = Wald). Fehlt es, gilt die Welt des Levels (1-10 Steinberge, 11-20 Wald).
+                                  "forest" = Wald, "ruins" = Ruinen). Fehlt es, gilt die Welt des Levels
+                                  (1-10 Steinberge, 11-20 Wald, 21-30 Ruinen).
 }
 """
 import json

@@ -188,8 +188,9 @@ class Sky:
 
         full = pygame.transform.scale(small, size)
         if config.EFFECTS:
-            rays, pos = make_light_rays(size)
-            full.blit(rays, pos)
+            if BIOMES[self.biome].get("light_rays", True):  # (in den Ruinen von Welt 3 keine)
+                rays, pos = make_light_rays(size)
+                full.blit(rays, pos)
             full.blit(make_vignette(size), (0, 0))
         self.background = full.convert()
 
@@ -219,8 +220,9 @@ class Sky:
     def _make_leaves(self):
         """Blätter in allen Farben und Formen, am Anfang schon über das ganze Bild verteilt"""
         images = []
+        colors = BIOMES[self.biome].get("leaves", LEAF_COLORS)  # Welt 3: Moos-Flocken
         for shape in LEAF_SHAPES:
-            for weight, light, dark in LEAF_COLORS:
+            for weight, light, dark in colors:
                 image = self._make_cloud_image(shape, {"L": light, "D": dark}, LEAF_PIXEL)
                 images += [(image, pygame.transform.flip(image, True, False))] * weight
         self._leaf_images = images

@@ -29,7 +29,7 @@ ZIP_PATH = os.path.join(BUILD_DIR, "stonerush_web.zip")
 
 # Python-Dateien im Hauptordner, die NICHT ins Browser-Spiel gehören
 EXCLUDE_SCRIPTS = {"level_editor.py", "build_web.py", "extract_blocks.py", "process_sprites.py",
-                   "level_extend.py", "make_portal.py", "make_empress.py",
+                   "level_extend.py", "make_portal.py", "make_empress.py", "make_background3.py",
                    "music_fix.py"}  # braucht 'wave' (gibt es im Browser nicht) - die .ogg sind schon korrigiert
 # Ordner mit Spiel-Code
 CODE_PACKAGES = ["entities", "screens", "systems", "world"]
@@ -67,6 +67,25 @@ def copy_game_files():
         for f in os.listdir(source):
             if f.endswith(ext):
                 shutil.copy2(os.path.join(source, f), os.path.join(STAGE_DIR, folder))
+    add_generated_levels()
+
+
+def add_generated_levels():
+    """Level ab Welt 2 ohne eigene Datei: am PC baut das Spiel sie mit level_extend.py, das im
+    Browser fehlt. Deshalb kommen sie hier als Datei dazu - NUR in den Bau-Ordner, levels/ bleibt,
+    wie es ist."""
+    import json
+    import config
+    import level_extend
+    target = os.path.join(STAGE_DIR, "levels")
+    os.makedirs(target, exist_ok=True)
+    for n in range(config.LEVELS_PER_WORLD + 1, config.LEVEL_COUNT + 1):
+        path = os.path.join(target, f"level_{n:02d}.json")
+        if os.path.exists(path):
+            continue
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(level_extend.new_level(n).to_dict(), f, indent=1)
+        print(f"  Level {n}: keine eigene Datei - erzeugtes Level für die Browser-Version")
 
 
 def convert_music():

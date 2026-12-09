@@ -411,10 +411,10 @@ class WildEmpress(Boss):
         if self.shot_timer > 0:
             return
         lost = self.max_health - self.health
-        self.shot_timer = max(0.6, self._cfg("SHOT_INTERVAL") - 0.04 * lost)
+        self.shot_timer = max(0.8, self._cfg("SHOT_INTERVAL") - 0.04 * lost)
         self.spread = self.SPREAD_TIME
         speed = self._cfg("SHOT_SPEED")
-        if self.health > 6:
+        if self._two_wings():
             volleys = [(0, 1), (1, 1)]
         else:
             volleys = [(self.next_wing, 3)]
@@ -432,7 +432,11 @@ class WildEmpress(Boss):
         """Welche Flügelspitzen gerade aufleuchten (gleich kommt ein Schuss)"""
         if self.state != "attack" or self.shot_timer >= self.CHARGE_TIME:
             return ()
-        return (0, 1) if self.health > 6 else (self.next_wing,)
+        return (0, 1) if self._two_wings() else (self.next_wing,)
+
+    def _two_wings(self):
+        """Erste Hälfte des Kampfs: aus jedem Flügel ein Blatt - danach Fächer aus drei Blättern"""
+        return self.health > self.max_health // 2
 
     def _summon_guards(self, delta):
         """Waldwächter rufen: Sie erscheinen in einem Wirbel aus Blättern neben ihr und jagen

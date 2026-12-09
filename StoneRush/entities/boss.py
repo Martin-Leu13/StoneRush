@@ -502,7 +502,7 @@ class Boss:
             return
         lost = self.max_health - self.health
         self.shot_timer = max(0.45, self._cfg("SHOT_INTERVAL") - 0.04 * lost)
-        count = 1 if self.health > 6 else 3
+        count = 1 if self.health > self.max_health * 2 // 3 else 3  # Fächer schon ab einem Drittel Schaden
         origin = self.chest()  # aus dem roten Punkt auf der Brust
         aim = self._aim_at(origin, player)
         for k in range(count):

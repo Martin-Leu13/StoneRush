@@ -8,7 +8,8 @@ Optional mit Level und/oder Werkzeug, z.B.:
 
 Gespeicherte Level landen in levels/level_01.json ... level_20.json.
 Das Spiel lädt sie automatisch statt der erzeugten Level.
-Level 1-10 sind Welt 1 (Steinberge), Level 11-20 Welt 2 (Wald) - mit deren Bildern und Musik.
+Level 1-10 sind Welt 1 (Steinberge), 11-20 Welt 2 (Wald), 21-30 Welt 3 (Ruinen) - mit deren Bildern
+und Musik.
 Mit der Biom-Auswahl unten links (Taste B) bekommt ein Level das Aussehen einer anderen Welt.
 Taste W setzt Waldwächter (fliegen dem Stein hinterher) - die gibt es in jeder Welt.
 Bosse: 0 = Lord Slimer, E = Wild Empress - jeder Boss geht in jedem Biom.
@@ -121,7 +122,7 @@ HELP_LINES = [
     "+ / -: Level 10 Blöcke länger / kürzer (rechts)",
     "Bild auf / Bild ab: anderes Level          Strg+S: speichern",
     "B: Biom (Aussehen, Blöcke, Musik) - unten links, auch zum Anklicken",
-    "   (Standard: Level 1-10 Steinberge, Level 11-20 Wald)",
+    "   (Standard: Level 1-10 Steinberge, 11-20 Wald, 21-30 Ruinen)",
     "Strg+Z: rückgängig                         Strg+R: Original-Level laden",
     "F5: Level testen (im Test: ESC = zurück, P = Pause)   H: Hilfe   ESC: beenden",
     "",

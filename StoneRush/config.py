@@ -72,35 +72,35 @@ GUARD_DIVE_SPEED = 270.0  # px/s beim Herabstoßen
 
 # Boss (entities/boss.py): ein Schleim in einer fliegenden Maschine, ersetzt im Level das Ziel
 BOSS_SPRITE_SCALE = 3  # 64x64-Pixel-Grafik -> dreimal so groß (sichtbar ca. 90 x 120 px)
-BOSS_HITS = 10  # so oft muss man ihn rammen (nur ohne Schutzblase)
+BOSS_HITS = 12  # so oft muss man ihn rammen (nur ohne Schutzblase)
 BOSS_FRAME_TIME = 0.07  # s: so schnell wechseln die beiden Bilder (das Feuer flackert)
 BOSS_ACTIVATE_RANGE = 520.0  # px: so nah muss der Stein kommen, damit der Kampf beginnt
 BOSS_SPEED = 150.0  # px/s: so schnell fliegt er
 BOSS_HOVER_ABOVE = 270.0  # px: so hoch über dem Stein fliegt er beim Schießen
-BOSS_SHIELD_TIME = 5.0  # s: so lange greift er mit Schutzblase an ...
-BOSS_OPEN_TIME = 3.0  # s: ... und so lange ist er danach ohne Blase unten (jetzt rammen!)
+BOSS_SHIELD_TIME = 5.5  # s: so lange greift er mit Schutzblase an ...
+BOSS_OPEN_TIME = 2.5  # s: ... und so lange ist er danach ohne Blase unten (jetzt rammen!)
 BOSS_LOW_DISTANCE = 170.0  # px: so weit neben dem Stein kommt er dann herunter
-BOSS_SHOT_INTERVAL = 0.8  # s zwischen zwei Schüssen (wird schneller, je weniger Leben er hat)
-BOSS_SHOT_SPEED = 280.0  # px/s: so schnell fliegen seine Kugeln (schneller als der Stein läuft: 200)
+BOSS_SHOT_INTERVAL = 0.65  # s zwischen zwei Schüssen (wird schneller, je weniger Leben er hat)
+BOSS_SHOT_SPEED = 310.0  # px/s: so schnell fliegen seine Kugeln (schneller als der Stein läuft: 200)
 BOSS_SHOT_LEAD = 1.0  # zielt dahin, wo der Stein gleich ist (0 = wo er gerade ist, 1 = genau dorthin, wo er beim Weiterlaufen ist)
-BOSS_MAX_SLIMES = 3  # so viele seiner Schleime gibt es höchstens gleichzeitig
+BOSS_MAX_SLIMES = 4  # so viele seiner Schleime gibt es höchstens gleichzeitig
 BOSS_SLIMES_PER_ATTACK = 1  # so viele Schleime wirft er pro Angriff ab (ab halber Kraft einen mehr)
 
 # Wild Empress (entities/wild_empress.py): Boss von Welt 2, eine große Waldwächterin mit Krone.
 # Sie kämpft im selben Takt wie Lord Slimer (oben im Blätterwirbel angreifen, dann unten rammbar).
 EMPRESS_SPRITE_SCALE = 4  # 34x33-Pixel-Grafik -> viermal so groß (Körper ca. 70 x 110 px)
-EMPRESS_HITS = 10  # so oft muss man sie rammen (nur ohne Blätterwirbel)
+EMPRESS_HITS = 8  # so oft muss man sie rammen (nur ohne Blätterwirbel)
 EMPRESS_FRAME_TIME = 0.16  # s: Flügelschlag (zwischen den beiden Bildern wechseln)
 EMPRESS_ACTIVATE_RANGE = 520.0  # px: so nah muss der Stein kommen, damit der Kampf beginnt
 EMPRESS_SPEED = 140.0  # px/s: so schnell fliegt sie
 EMPRESS_HOVER_ABOVE = 250.0  # px: so hoch über dem Stein schwebt sie beim Angreifen
-EMPRESS_SHIELD_TIME = 6.0  # s: so lange greift sie im Blätterwirbel an ...
-EMPRESS_OPEN_TIME = 3.0  # s: ... und so lange ist sie danach erschöpft unten (jetzt rammen!)
+EMPRESS_SHIELD_TIME = 5.0  # s: so lange greift sie im Blätterwirbel an ...
+EMPRESS_OPEN_TIME = 3.8  # s: ... und so lange ist sie danach erschöpft unten (jetzt rammen!)
 EMPRESS_LOW_DISTANCE = 170.0  # px: so weit neben dem Stein kommt sie dann herunter
-EMPRESS_SHOT_INTERVAL = 1.0  # s zwischen zwei Blatt-Salven (wird schneller, je weniger Leben sie hat)
-EMPRESS_SHOT_SPEED = 250.0  # px/s: so schnell fliegen ihre scharfen Blätter
-EMPRESS_SHOT_LEAD = 0.8  # zielt dahin, wo der Stein gleich ist (wie BOSS_SHOT_LEAD)
-EMPRESS_MAX_GUARDS = 3  # so viele ihrer Waldwächter gibt es höchstens gleichzeitig
+EMPRESS_SHOT_INTERVAL = 1.3  # s zwischen zwei Blatt-Salven (wird schneller, je weniger Leben sie hat)
+EMPRESS_SHOT_SPEED = 220.0  # px/s: so schnell fliegen ihre scharfen Blätter
+EMPRESS_SHOT_LEAD = 0.6  # zielt dahin, wo der Stein gleich ist (wie BOSS_SHOT_LEAD)
+EMPRESS_MAX_GUARDS = 2  # so viele ihrer Waldwächter gibt es höchstens gleichzeitig
 EMPRESS_GUARDS_PER_ATTACK = 1  # so viele Wächter ruft sie pro Angriff (ab halber Kraft einen mehr)
 
 # Block settings
@@ -112,7 +112,7 @@ LEVEL_HEIGHT_BLOCKS = 20
 # Welten (Biome) mit eigenem Hintergrund und eigenen Blöcken, je 10 Level (siehe world/biome.py):
 # Welt 1 = Level 1-10 (Steinberge, am Ende der Boss), Welt 2 = Level 11-20 (Wald)
 LEVELS_PER_WORLD = 10
-WORLD_COUNT = 2
+WORLD_COUNT = 3
 LEVEL_COUNT = LEVELS_PER_WORLD * WORLD_COUNT
 
 # Colors (RGB format, 0-255)

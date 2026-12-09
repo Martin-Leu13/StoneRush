@@ -472,7 +472,7 @@ NEW_STYLES = ["normal", "cracked", "platforms", "normal", "caves"]  # reihum, da
 
 
 def new_level(level_number, seed=None):
-    """Ganz neues Level aus Bausteinen (für den Wald, Level 11-20): ebener Start, dazwischen
+    """Ganz neues Level aus Bausteinen (ab Welt 2: Wald 11-20, Ruinen 21-30): ebener Start, dazwischen
     Bausteine mit Teichen, ebenes Ende mit dem Ziel. Immer gleich für dieselbe Levelnummer."""
     rng = random.Random(seed if seed is not None else 2000 + level_number)
     width = min(level_file.MAX_WIDTH, target_width(level_number))

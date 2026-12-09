@@ -5,6 +5,9 @@ Welt 1 (Level 1-10):  Steinberge - Musik W1.wav, am Ende der Boss Lord Slimer
 Welt 2 (Level 11-20): Wald      - background2.png, Gras-Blöcke, Erde als rissiger Block,
                                    dunkle Erde als Hintergrund-Block, Musik forest.wav,
                                    Boss: die Wild Empress
+Welt 3 (Level 21-30): Ruinen    - background3.png (make_background3.py), Ziegel mit Moos als Boden,
+                                   Moos als zerbrechlicher Block, dunkle Ziegel als Hintergrund-Block,
+                                   ohne Sonnenstrahlen, statt Blättern fallen Moos-Flocken
 
 Im Level-Editor kann jedes Level auch das Aussehen (Biom) einer anderen Welt bekommen und jeden
 Boss haben ("biome" und "boss_type" in der Level-Datei, siehe world/level_file.py).
@@ -27,6 +30,7 @@ BIOMES = [
         "boss": "slimer",  # Lord Slimer (entities/boss.py) - der Boss, wenn die Level-Datei keinen anderen sagt
         "dark": False,  # helles Bild: schwarze Schrift im Spiel
         "clouds": True,  # Wolken ziehen durch den blauen Himmel
+        "light_rays": True,  # Sonnenstrahlen von oben
         # Farben in der Minimap des Editors
         "map": {"ground": (150, 150, 150), "cracked": (153, 102, 51), "back": (65, 65, 70)},
     },
@@ -42,7 +46,26 @@ BIOMES = [
         "boss": "empress",  # die Wild Empress (entities/wild_empress.py)
         "dark": True,  # dunkler Wald: weiße Schrift mit Umriss
         "clouds": False,  # kein Himmel - dafür fallen Blätter
+        "light_rays": True,
         "map": {"ground": (40, 150, 60), "cracked": (160, 90, 50), "back": (70, 38, 24)},
+    },
+    {
+        "id": "ruins",
+        "name": "MOSSY RUINS",
+        "editor_name": "Ruinen",
+        "background": "background3.png",  # erzeugt mit make_background3.py
+        "ground": "bricks.png",  # Ziegel mit Moos
+        "cracked": "moss.png",  # Moos-Block (zerbricht beim Rammen)
+        "back": "brickbg.png",  # dunkle Ziegel (ohne Hitbox)
+        "music": "forest.wav",  # (noch keine eigene Musik - eine neue .wav hier eintragen)
+        "boss": "slimer",
+        "dark": True,
+        "clouds": False,
+        "light_rays": False,  # in den Ruinen keine Sonnenstrahlen
+        # statt Blättern fallen Moos-Flocken (Gewicht, hell, dunkel) in den Farben von moss.png
+        "leaves": [(3, (70, 94, 14), (47, 61, 12)), (2, (47, 61, 12), (36, 48, 7)),
+                   (1, (115, 115, 115), (70, 70, 70))],
+        "map": {"ground": (115, 115, 115), "cracked": (70, 94, 14), "back": (36, 36, 36)},
     },
 ]
 
