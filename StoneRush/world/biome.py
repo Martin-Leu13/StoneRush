@@ -3,7 +3,7 @@ Welten (Biome): Je 10 Level teilen sich Hintergrundbild und Blöcke.
 
 Welt 1 (Level 1-10):  Steinberge - Musik W1.wav, am Ende der Boss Lord Slimer
 Welt 2 (Level 11-20): Wald      - background2.png, Gras-Blöcke, Erde als rissiger Block,
-                                   dunkle Erde als Hintergrund-Block, Musik forest.wav,
+                                   dunkle Erde als Hintergrund-Block, Musik W2.wav,
                                    Boss: die Wild Empress
 Welt 3 (Level 21-30): Ruinen    - background3.png (make_background3.py), Ziegel mit Moos als Boden,
                                    Moos als zerbrechlicher Block, dunkle Ziegel als Hintergrund-Block,
@@ -42,7 +42,7 @@ BIOMES = [
         "ground": "grass.png",
         "cracked": "dirt.png",
         "back": "dirtbg.png",
-        "music": "forest.wav",
+        "music": "W2.wav",
         "boss": "empress",  # die Wild Empress (entities/wild_empress.py)
         "dark": True,  # dunkler Wald: weiße Schrift mit Umriss
         "clouds": False,  # kein Himmel - dafür fallen Blätter
@@ -57,7 +57,7 @@ BIOMES = [
         "ground": "bricks.png",  # Ziegel mit Moos
         "cracked": "moss.png",  # Moos-Block (zerbricht beim Rammen)
         "back": "brickbg.png",  # dunkle Ziegel (ohne Hitbox)
-        "music": "forest.wav",  # (noch keine eigene Musik - eine neue .wav hier eintragen)
+        "music": "W2.wav",  # (noch keine eigene Musik - eine neue .wav hier eintragen)
         "boss": "slimer",
         "dark": True,
         "clouds": False,

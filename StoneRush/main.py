@@ -40,7 +40,7 @@ def _music_file(*parts):
 
 
 TITLE_MUSIC = _music_file("title.wav")  # Titelbildschirm + Levelauswahl
-LEVEL_MUSIC = [_music_file(biome["music"]) for biome in BIOMES]  # im Level, je Welt eine (W1, forest)
+LEVEL_MUSIC = [_music_file(biome["music"]) for biome in BIOMES]  # im Level, je Welt eine (W1, W2)
 GAME_MUSIC = LEVEL_MUSIC[0]  # Welt 1
 BOSS_MUSIC = _music_file("boss.wav")  # im Level mit Boss
 MUSIC_CHECK_INTERVAL = 0.5  # so oft (Sekunden) schauen, ob der Browser die Musik abspielen kann
@@ -76,6 +76,11 @@ MAX_DISPLAY_WIDTH = 1800  # reicht auch fürs Handy quer mit Adressleiste (ca. 3
 SIDE_BAR_COLOR = (24, 24, 30)  # Farbe der Streifen (wie der Seitenhintergrund, siehe build_web.py)
 DISPLAY_CHECK_INTERVAL = 0.5  # so oft (Sekunden) schauen, ob das Handy gedreht wurde
 WINDOW_SCREEN_SHARE = 0.85  # am PC: so viel von der Bildschirmhöhe darf das Fenster am Anfang haben
+
+# Das Fenster-Objekt aus pygame._sdl2 muss bis zum Programmende leben: SDL merkt sich einen Zeiger
+# darauf, und jedes Fenster-, Maus- und Tasten-Event liest ihn (event.window). Wird das Objekt
+# weggeräumt, zeigt der Zeiger ins Leere und das Spiel stürzt zufällig ab (oft gleich beim Start).
+_window_keepalive = None
 
 
 class StoneRushGame:
@@ -168,6 +173,7 @@ class StoneRushGame:
     def _enlarge_window():
         """Am PC: Fenster am Anfang so groß wie möglich (in Viertel-Schritten, z.B. 1200x900 bei
         einem Full-HD-Bildschirm) und in die Mitte. Klappt das nicht, bleibt es 800x600."""
+        global _window_keepalive
         try:
             from pygame._sdl2.video import Window, WINDOWPOS_CENTERED
             desktop_w, desktop_h = pygame.display.get_desktop_sizes()[0]
@@ -175,6 +181,7 @@ class StoneRushGame:
                          desktop_h * WINDOW_SCREEN_SHARE / config.WINDOW_HEIGHT)
             factor = max(1.0, int(factor * 4) / 4)
             window = Window.from_display_module()
+            _window_keepalive = window  # nie wegräumen lassen, siehe oben
             window.size = (int(config.WINDOW_WIDTH * factor), int(config.WINDOW_HEIGHT * factor))
             window.position = WINDOWPOS_CENTERED
         except Exception as e:
@@ -263,7 +270,7 @@ class StoneRushGame:
 
     def _play_with_pygame(self, path):
         try:
-            # WAV, die nicht leise anfängt (forest.wav), würde bei jedem Wiederholen knacken
+            # WAV, die nicht leise anfängt (W2.wav), würde bei jedem Wiederholen knacken
             self._music_source = loop_safe(path)  # aufheben: pygame liest beim Spielen daraus
             if isinstance(self._music_source, str):
                 pygame.mixer.music.load(self._music_source)

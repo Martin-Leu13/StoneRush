@@ -34,7 +34,7 @@ EXCLUDE_SCRIPTS = {"level_editor.py", "build_web.py", "extract_blocks.py", "proc
 # Ordner mit Spiel-Code
 CODE_PACKAGES = ["entities", "screens", "systems", "world"]
 # Musik: wird für den Browser in das viel kleinere OGG-Format umgewandelt
-MUSIC_FILES = ["title.wav", "W1.wav", "boss.wav", "forest.wav"]
+MUSIC_FILES = ["title.wav", "W1.wav", "boss.wav", "W2.wav"]
 # Die Stücke sind bis an die Grenze laut (Spitzen bei 100 %). Nach dem Umwandeln in OGG ragen
 # einzelne Spitzen sogar darüber (bis 105 %) - das Handy schneidet sie ab, das kratzt. Etwas
 # leiser (-1 dB, hört man kaum) bleibt alles darunter.

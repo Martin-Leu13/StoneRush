@@ -1,7 +1,7 @@
 """
 Musik ohne Knacken wiederholen.
 
-Fängt ein Stück nicht leise an (z.B. forest.wav: das erste Sample ist schon bei -57 %), springt
+Fängt ein Stück nicht leise an (z.B. W2.wav: das erste Sample ist schon bei -57 %), springt
 der Lautsprecher beim Start und bei JEDEM Wiederholen der Schleife schlagartig von 0 dorthin -
 das hört man als Knacken. Hier werden dann die ersten (bzw. letzten) 3 Millisekunden ganz weich
 ein- (bzw. aus-)geblendet. Das hört man nicht, das Knacken ist aber weg.
