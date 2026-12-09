@@ -5,7 +5,8 @@ Welt 1 (Level 1-10):  Steinberge - Musik W1.wav, am Ende der Boss Lord Slimer
 Welt 2 (Level 11-20): Wald      - background2.png, Gras-Blöcke, Erde als rissiger Block,
                                    dunkle Erde als Hintergrund-Block, Musik W2.wav,
                                    Boss: die Wild Empress
-Welt 3 (Level 21-30): Ruinen    - background3.png (make_background3.py), Ziegel mit Moos als Boden,
+Welt 3 (Level 21-30): Ruinen    - background3.png (make_background3.py: eine Kanalisation mit
+                                   Abwasser-Tunnel, Rohren und Kanal), Ziegel mit Moos als Boden,
                                    Moos als zerbrechlicher Block, dunkle Ziegel als Hintergrund-Block,
                                    ohne Sonnenstrahlen, statt Blättern fallen Moos-Flocken
 
