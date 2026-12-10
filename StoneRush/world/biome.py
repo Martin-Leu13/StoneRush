@@ -8,7 +8,7 @@ Welt 2 (Level 11-20): Wald      - background2.png, Gras-Blöcke, Erde als rissig
 Welt 3 (Level 21-30): Ruinen    - background3.png (make_background3.py: eine Kanalisation mit
                                    Abwasser-Tunnel, Rohren und Kanal), Ziegel mit Moos als Boden,
                                    Moos als zerbrechlicher Block, dunkle Ziegel als Hintergrund-Block,
-                                   ohne Sonnenstrahlen, statt Blättern fallen Moos-Flocken
+                                   ohne Sonnenstrahlen, statt Blättern fallen Moos-Flocken, Musik W3.wav
 
 Im Level-Editor kann jedes Level auch das Aussehen (Biom) einer anderen Welt bekommen und jeden
 Boss haben ("biome" und "boss_type" in der Level-Datei, siehe world/level_file.py).
@@ -58,7 +58,7 @@ BIOMES = [
         "ground": "bricks.png",  # Ziegel mit Moos
         "cracked": "moss.png",  # Moos-Block (zerbricht beim Rammen)
         "back": "brickbg.png",  # dunkle Ziegel (ohne Hitbox)
-        "music": "W2.wav",  # (noch keine eigene Musik - eine neue .wav hier eintragen)
+        "music": "W3.wav",
         "boss": "slimer",
         "dark": True,
         "clouds": False,

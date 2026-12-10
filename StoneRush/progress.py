@@ -2,6 +2,10 @@
 Spielfortschritt: welche Level freigeschaltet und abgeschlossen sind.
 Wird in save.json gespeichert und bleibt auch nach Game Over und Neustart erhalten.
 In der Browser-Version steht er stattdessen im localStorage des Browsers.
+
+Freigeschaltet wird nur der Reihe nach: Level 1 ist immer offen, jedes geschaffte Level schaltet
+das nächste frei. Überspringen geht nicht - auch nicht mit einem Spielstand, in dem mehr Level als
+freigeschaltet eingetragen sind (es zählen nur die wirklich geschafften Level).
 """
 import json
 import os
@@ -53,18 +57,23 @@ class Progress:
         """Fortschritt laden (fehlt die Datei oder ist sie kaputt -> von vorne)"""
         try:
             data = json.loads(self._read_text())
-            unlocked = int(data.get("unlocked_level", 1))
-            self.unlocked_level = max(1, min(config.LEVEL_COUNT, unlocked))
+            # "unlocked_level" aus der Datei zählt nicht (siehe oben) - nur die geschafften Level
             self.completed = {int(n) for n in data.get("completed", [])
                               if 1 <= int(n) <= config.LEVEL_COUNT}
-            # Ein geschafftes Level schaltet das nächste frei - auch wenn es das nächste damals
-            # noch nicht gab (z.B. Welt 2, wenn der Boss in Level 10 schon besiegt ist)
-            for n in self.completed:
-                if n < config.LEVEL_COUNT:
-                    self.unlocked_level = max(self.unlocked_level, n + 1)
+            self._unlock_in_order()
         except Exception:
             self.unlocked_level = 1
             self.completed = set()
+
+    def _unlock_in_order(self):
+        """Ab Level 1 der Reihe nach: jedes geschaffte Level schaltet das nächste frei - auch wenn
+        es das nächste damals noch nicht gab (z.B. Welt 2, wenn der Boss in Level 10 schon besiegt
+        ist). Ein "geschafftes" Level hinter einer Lücke war übersprungen und zählt nicht."""
+        level = 1
+        while level in self.completed and level < config.LEVEL_COUNT:
+            level += 1
+        self.unlocked_level = level
+        self.completed = {n for n in self.completed if n <= level}
 
     def save(self):
         data = {"unlocked_level": self.unlocked_level, "completed": sorted(self.completed)}
@@ -82,6 +91,5 @@ class Progress:
     def complete_level(self, level_number):
         """Level als geschafft markieren und das nächste freischalten"""
         self.completed.add(level_number)
-        if level_number < config.LEVEL_COUNT:
-            self.unlocked_level = max(self.unlocked_level, level_number + 1)
+        self._unlock_in_order()
         self.save()

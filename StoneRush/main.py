@@ -40,7 +40,7 @@ def _music_file(*parts):
 
 
 TITLE_MUSIC = _music_file("title.wav")  # Titelbildschirm + Levelauswahl
-LEVEL_MUSIC = [_music_file(biome["music"]) for biome in BIOMES]  # im Level, je Welt eine (W1, W2)
+LEVEL_MUSIC = [_music_file(biome["music"]) for biome in BIOMES]  # im Level, je Welt eine (W1, W2, W3)
 GAME_MUSIC = LEVEL_MUSIC[0]  # Welt 1
 BOSS_MUSIC = _music_file("boss.wav")  # im Level mit Boss
 MUSIC_CHECK_INTERVAL = 0.5  # so oft (Sekunden) schauen, ob der Browser die Musik abspielen kann
