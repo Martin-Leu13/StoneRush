@@ -74,6 +74,8 @@ class Enemy(GameObject):
         self.stuck_anchor = pygame.Vector2(x, y)  # hier stand er, seit er nicht mehr vorankommt
         self.stuck_time = 0.0
         self.in_water = False  # vom GameScreen gesetzt (Mitte im Wasser) - dann wirkt auch die Schwerkraft schwächer
+        # Von einem Gleitstein plattgedrückt: (x, y, Breite, Höhe) - dahinein wird er gequetscht gezeichnet
+        self.squeeze_rect = None
         self.swim_cooldown = 0.0
 
     def set_particle_system(self, particle_system):
@@ -761,6 +763,19 @@ class Enemy(GameObject):
         self.velocity.x = 0
         self.velocity.y = 0
 
+    def _render_squeezed(self, surface, camera_offset, sprite):
+        """Von einem Gleitstein plattgedrückt: in den Platz gequetscht, der ihm noch bleibt - und
+        dafür quer dazu etwas breiter (er quillt nach oben bzw. zu den Seiten heraus)"""
+        x, y, w, h = self.squeeze_rect
+        if w < self.width - 0.5:  # waagrecht gedrückt: wird schmal und höher (unten bleibt er am Boden)
+            grow = (self.width - w) * 0.45
+            y, h = y - grow, h + grow
+        else:  # senkrecht gedrückt: wird flach und breiter
+            grow = (self.height - h) * 0.9
+            x, w = x - grow / 2, w + grow
+        image = pygame.transform.scale(sprite, (max(1, int(round(w))), max(1, int(round(h)))))
+        surface.blit(image, (int(x - camera_offset[0]), int(y - camera_offset[1])))
+
     def render(self, surface, camera_offset):
         """Render the enemy (schaut immer zum Spieler)"""
         if self.is_dead:
@@ -773,6 +788,9 @@ class Enemy(GameObject):
 
         if Enemy._sprite_left is not None:
             sprite = Enemy._sprite_right if self.facing_direction == Direction.RIGHT else Enemy._sprite_left
+            if self.squeeze_rect is not None:
+                self._render_squeezed(surface, camera_offset, sprite)
+                return
             surface.blit(sprite, (screen_x, screen_y))
             return
 

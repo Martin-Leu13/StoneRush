@@ -29,6 +29,7 @@ import random
 import pygame
 from entities.enemy import Enemy
 from sprite_manager import SpriteManager
+from systems import enemy_bodies
 import config
 
 PINK = (255, 0, 85)  # Farbe der Schleime (enemy.png)
@@ -44,8 +45,12 @@ SMOKE_COLORS = [(70, 70, 70), (95, 95, 95), (120, 120, 120)]
 
 # ---------------------------------------------------------------- Pixel-Art
 
-def make_ball_frames(count=12, pixels=13, scale=2):
-    """Bilder der sich drehenden Kugel: drei rote Spiral-Arme um eine helle Mitte.
+RED_BALL = {"rim": (95, 0, 0), "core": WHITE_HOT, "light": LIGHT_RED, "mid": RED, "dark": DARK_RED}
+
+
+def make_ball_frames(count=12, pixels=13, scale=2, colors=RED_BALL):
+    """Bilder der sich drehenden Kugel: drei rote Spiral-Arme um eine helle Mitte (colors: andere
+    Farben, z.B. die blauen Kugeln des Wall Demon).
     Nach einer Drittel-Umdrehung sieht sie wieder gleich aus - die Bilder decken genau die ab."""
     frames = []
     c = (pixels - 1) / 2
@@ -58,13 +63,13 @@ def make_ball_frames(count=12, pixels=13, scale=2):
                 if d > c + 0.3:
                     continue
                 if d > c - 0.8:
-                    color = (95, 0, 0)  # dunkler Rand
+                    color = colors["rim"]  # dunkler Rand
                 elif d < 1.6:
-                    color = WHITE_HOT  # helle Mitte
+                    color = colors["core"]  # helle Mitte
                 else:
                     angle = math.atan2(y - c, x - c) + turn - d * 0.45  # gedreht = Spirale
                     arm = (angle / (2 * math.pi / 3)) % 1.0
-                    color = LIGHT_RED if arm < 0.14 else RED if arm < 0.5 else DARK_RED
+                    color = colors["light"] if arm < 0.14 else colors["mid"] if arm < 0.5 else colors["dark"]
                 image.set_at((x, y), color)
         frames.append(pygame.transform.scale(image, (pixels * scale, pixels * scale)))
     return frames
@@ -90,7 +95,12 @@ def _plot_line(points, a, b):
         points.add((round(a[0] + (b[0] - a[0]) * t), round(a[1] + (b[1] - a[1]) * t)))
 
 
-def _draw_bolt(image, c, r, rng):
+# Farben der Schutzblase: Lord Slimer rot (Wall Demon: blau, entities/wall_demon.py)
+RED_BUBBLE = {"hot": WHITE_HOT, "mid": (255, 130, 110), "rim": (255, 45, 35), "ring": (255, 0, 0),
+              "fill": (255, 10, 10), "halo": (255, 40, 25), "branch": (255, 95, 75)}
+
+
+def _draw_bolt(image, c, r, rng, palette=RED_BUBBLE):
     """Ein zackiger Blitz quer durch einen Teil der Blase, mit einem kleinen Ast"""
     start = rng.uniform(0, 2 * math.pi)
     end = start + rng.choice((-1, 1)) * rng.uniform(0.7, 1.9)
@@ -119,18 +129,19 @@ def _draw_bolt(image, c, r, rng):
     inside = lambda p: math.hypot(p[0] - c, p[1] - c) <= r - 0.6
     for p in halo - core:
         if inside(p) and image.get_at(p).a < 170:
-            image.set_at(p, (255, 40, 25, 175))  # roter Schein um den Blitz
+            image.set_at(p, (*palette["halo"], 175))  # roter Schein um den Blitz
     for p in branch - core:
         if inside(p):
-            image.set_at(p, (255, 95, 75, 235))
+            image.set_at(p, (*palette["branch"], 235))
     for p in core:
         if inside(p):
-            image.set_at(p, (*WHITE_HOT, 255))
+            image.set_at(p, (*palette["hot"], 255))
 
 
-def make_bubble_frames(diameter, scale, count=16):
+def make_bubble_frames(diameter, scale, count=16, palette=RED_BUBBLE):
     """Elektrische rote Laser-Schutzblase: ein leuchtender Rand, um den drei helle Laser-Lichter
-    kreisen, innen durchlaufende Laser-Linien und in jedem Bild andere zuckende Blitze"""
+    kreisen, innen durchlaufende Laser-Linien und in jedem Bild andere zuckende Blitze
+    (palette: andere Farben, siehe RED_BUBBLE)"""
     pixels = max(8, diameter // scale)
     frames = []
     c = (pixels - 1) / 2
@@ -148,17 +159,18 @@ def make_bubble_frames(diameter, scale, count=16):
                     angle = math.atan2(y - c, x - c)
                     near = min(abs((angle - phase - k * 2 * math.pi / 3 + math.pi) % (2 * math.pi) - math.pi)
                                for k in range(3))
-                    color = (*WHITE_HOT, 255) if near < 0.22 else (255, 130, 110, 250) if near < 0.5 else (255, 45, 35, 235)
+                    color = ((*palette["hot"], 255) if near < 0.22 else (*palette["mid"], 250) if near < 0.5
+                             else (*palette["rim"], 235))
                 elif d > r - 2.5:
-                    color = (255, 0, 0, 125)
+                    color = (*palette["ring"], 125)
                 else:
                     alpha = 24 + int(60 * (d / r) ** 3)
                     if (y - i) % 4 == 0:
                         alpha += 24  # Laser-Linien laufen langsam nach unten
-                    color = (255, 10, 10, alpha)
+                    color = (*palette["fill"], alpha)
                 image.set_at((x, y), color)
         for _ in range(rng.choice((2, 3, 3))):
-            _draw_bolt(image, c, r, rng)
+            _draw_bolt(image, c, r, rng, palette)
         frames.append(pygame.transform.scale(image, (pixels * scale, pixels * scale)))
     return frames
 
@@ -233,10 +245,14 @@ class Boss:
     DROPS_SLIMES = True  # wirft Schleime ab (das Level bereitet dafür das Schleim-Gehirn vor)
     SPARK_COLORS = SPARK_COLORS
     HIT_COLORS = [(255, 255, 255), (255, 220, 60), RED]  # Funken bei einem Treffer
+    EXPLOSION_COLORS = EXPLOSION_COLORS  # besiegt: kleine Explosionen und der große Knall
+    BOOM_RING = (255, 200, 80)  # Druckwelle der kleinen Explosionen
+    BLAST_RINGS = (WHITE_HOT, RED)  # die beiden Druckwellen beim großen Knall
     INSET_X = 2  # Grafik-Pixel: der Körper ist etwas schmaler als das Bild ...
     INSET_TOP = 1
     INSET_BOTTOM = 10  # ... und das Feuer unten gehört nicht dazu
     CHEST = (15, 11)  # Grafik-Pixel: der rote Punkt auf seiner Brust (hier kommen die Kugeln raus)
+    SHOT_CLASS = BossShot  # seine Kugeln (der Wall Demon schießt blaue)
     PILOT = (8, 0, 14, 9)  # Grafik-Pixel: der Schleim oben in der Maschine (fliegt am Ende davon)
     BUBBLE_MARGIN = 14  # px: so weit steht die Blase über das Bild hinaus
     BUBBLE_FPS = 14
@@ -378,6 +394,10 @@ class Boss:
     def is_defeated(self):
         return self.state == "defeated"
 
+    def has_body(self):
+        """Ist er für die anderen Gegner fest? (siehe systems/enemy_bodies.py - besiegt nicht mehr)"""
+        return not self.is_defeated()
+
     def is_vulnerable(self):
         return not self.shielded and self.state in ("descend", "open") and self.grace <= 0
 
@@ -507,8 +527,8 @@ class Boss:
         aim = self._aim_at(origin, player)
         for k in range(count):
             angle = aim + (k - (count - 1) / 2) * 0.26
-            self.shots.append(BossShot(origin.x, origin.y, math.cos(angle) * self._cfg("SHOT_SPEED"),
-                                       math.sin(angle) * self._cfg("SHOT_SPEED"), self.level))
+            self.shots.append(self.SHOT_CLASS(origin.x, origin.y, math.cos(angle) * self._cfg("SHOT_SPEED"),
+                                              math.sin(angle) * self._cfg("SHOT_SPEED"), self.level))
         self._sparks(origin, 7, speed=110)
 
     def _drop_slimes(self):
@@ -519,7 +539,7 @@ class Boss:
         level = self.level
         slime = Enemy(0, 0, level)
         x = self.position.x + self.width / 2 - slime.width / 2 + random.uniform(-12, 12)
-        y = self.position.y + self.height - self.body_inset[2] - slime.height / 2
+        y = self.get_hitbox().bottom + 1  # unter der Maschine (nicht in ihr drin)
         size = config.BLOCK_SIZE
         if not (0 <= x and x + slime.width <= level.pixel_width and 0 <= y):
             return
@@ -527,6 +547,8 @@ class Boss:
         rows = range(int(y // size), int((y + slime.height - 1) // size) + 1)
         if any(level.is_solid_at(c, r) for c in cols for r in rows):
             return  # gerade über einem Block - gleich nochmal versuchen
+        if enemy_bodies.hits(level, (x, y, x + slime.width, y + slime.height)):
+            return  # da ist gerade ein anderer Gegner - gleich nochmal versuchen
         slime.position.update(x, y)
         slime.prev_position.update(slime.position)
         slime.velocity.update(random.uniform(-70, 70), 80)
@@ -643,9 +665,9 @@ class Boss:
                 self.explosion_timer = random.uniform(0.08, 0.16)
                 box = self.get_hitbox()
                 point = pygame.Vector2(random.uniform(box.left, box.right), random.uniform(box.top, box.bottom))
-                self._puff(point, 12, EXPLOSION_COLORS, speed=170)
+                self._puff(point, 12, self.EXPLOSION_COLORS, speed=170)
                 self._smoke(point, 3)
-                self.rings.append([point.x, point.y, 0.0, 0.3, random.uniform(18, 32), (255, 200, 80)])
+                self.rings.append([point.x, point.y, 0.0, 0.3, random.uniform(18, 32), self.BOOM_RING])
                 if random.random() < 0.5:
                     self._sparks(point, 6, speed=150)
             if t >= self.BREAK_TIME:
@@ -668,9 +690,9 @@ class Boss:
         c = self.center()
         self.screen_flash = self.FLASH_TIME
         self.shake = 14
-        self.rings.append([c.x, c.y, 0.0, 0.7, 320.0, WHITE_HOT])
-        self.rings.append([c.x, c.y, 0.0, 0.5, 170.0, RED])
-        self._puff(c, 70, EXPLOSION_COLORS, speed=380)
+        self.rings.append([c.x, c.y, 0.0, 0.7, 320.0, self.BLAST_RINGS[0]])
+        self.rings.append([c.x, c.y, 0.0, 0.5, 170.0, self.BLAST_RINGS[1]])
+        self._puff(c, 70, self.EXPLOSION_COLORS, speed=380)
         self._sparks(c, 30, speed=420)
         self._smoke(c, 14)
         self.debris = self._make_debris()

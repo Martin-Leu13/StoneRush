@@ -14,6 +14,10 @@ So jagt er den Stein:
 - Berührt er den Stein, kostet das ein Leben, und er prallt zurück.
 - Rammen erledigt ihn: Er zerfällt in einen Wirbel aus Blättern.
 - Rennt der Stein weit genug weg (config.GUARD_LOSE_RANGE), fliegt er zurück an seinen Platz.
+- Durch Gleitsteine kann er nicht hindurchfliegen (er fliegt um sie herum wie um Blöcke). Gleitet
+  einer auf ihn zu, schiebt er ihn weg - siehe entities/sliding_block.py.
+- Auch in keinen anderen Gegner fliegt er hinein (Schleime, andere Wächter, Lotusse, Boss - siehe
+  systems/enemy_bodies.py): Er stößt an ihnen an wie an einem Block.
 
 Beim Fliegen wechselt er ständig zwischen den beiden Bildern (Flügelschlag) und verliert Blätter
 (und ab und zu ein rosa Blütenblatt), die langsam hin und her pendelnd zu Boden segeln. Beim
@@ -25,6 +29,7 @@ from collections import deque
 import pygame
 from entities.game_object import GameObject
 from sprite_manager import SpriteManager
+from systems import enemy_bodies
 import config
 
 
@@ -244,12 +249,25 @@ class ForestGuard(GameObject):
         self.particle_system = particle_system
 
     def fits_at(self, point):
-        """Passt sein Körper mit der Mitte an diese Stelle? (kein Block, kein Wasser, im Level)"""
-        return self._box_free(pygame.Vector2(point), water=True)
+        """Passt sein Körper mit der Mitte an diese Stelle? (kein Block, kein Wasser, kein anderer
+        Gegner, im Level)"""
+        point = pygame.Vector2(point)
+        return self._box_free(point, water=True) and not self._bodies_at(point)
 
     def wake(self):
         """Sofort losjagen (z.B. wenn die Wild Empress ihn gerufen hat)"""
         self._back_to_chase()
+
+    def shove(self, dx, dy):
+        """Von einem Gleitstein weggeschoben: um (dx, dy) versetzen, wenn dort Platz ist
+        (kein Block, kein Gleitstein, im Level) - True, wenn es geklappt hat"""
+        center = self.center + pygame.Vector2(dx, dy)
+        if not self._box_free(center) or self._bodies_at(center):
+            return False
+        self.center = center
+        self.position.update(center.x - self.width / 2, center.y - self.height / 2)
+        self.update_bounds()
+        return True
 
     # ------------------------------------------------------------------ Ablauf
 
@@ -452,6 +470,7 @@ class ForestGuard(GameObject):
             return None
         low = min(start[0], goal_cell[0]) - self.PATH_MARGIN
         high = max(start[0], goal_cell[0]) + self.PATH_MARGIN
+        sliders = self._slider_cells()
         came_from = {start: None}
         queue = deque([start])
         while queue:
@@ -465,7 +484,7 @@ class ForestGuard(GameObject):
                 return path
             col, row = cell
             for step in ((col + 1, row), (col - 1, row), (col, row - 1), (col, row + 1)):
-                if step not in came_from and low <= step[0] <= high and self._passable(*step):
+                if step not in came_from and low <= step[0] <= high and self._passable(*step, sliders):
                     came_from[step] = cell
                     queue.append(step)
         return None
@@ -478,8 +497,9 @@ class ForestGuard(GameObject):
         best = None
         climbed = 0
         r = row - 1
+        sliders = self._slider_cells()
         while r >= 0 and climbed < config.GUARD_HOVER_ABOVE:
-            if self.level.is_solid_at(col, r):
+            if self.level.is_solid_at(col, r) or (col, r) in sliders:
                 break
             if (col, r) not in self.level.water_cells:
                 best = r
@@ -507,21 +527,28 @@ class ForestGuard(GameObject):
         Im Wasser kommt er nur halb so schnell voran (wie der Stein)."""
         self.blocked = False
         slow = config.WATER_SPEED_FACTOR if self._in_water(self.center) else 1.0
+        # In andere Gegner fliegt er nicht hinein (in denen er schon steckt, zählen nicht -
+        # aus denen schiebt ihn das Kollisionssystem heraus)
+        w, h = self.width / 2, self.height / 2
+        reach = (abs(self.velocity.x) + abs(self.velocity.y)) * delta + 2
+        nearby = enemy_bodies.near(self.level, (self.center.x - w, self.center.y - h, self.center.x + w,
+                                                self.center.y + h), reach, skip=(self,))
+        inside = [owner for owner, _, _ in self._bodies_at(self.center, bodies=nearby)]
         for axis in (0, 1):
             step = self.velocity[axis] * delta * slow
             if step == 0:
                 continue
             moved = pygame.Vector2(self.center)
             moved[axis] += step
-            if self._box_free(moved):
+            if self._box_free(moved) and not self._bodies_at(moved, inside, nearby):
                 self.center = moved
                 continue
-            # bis an den Block heranrücken, pixelweise - dann stehen bleiben
+            # bis an den Block (den Gegner) heranrücken, pixelweise - dann stehen bleiben
             sign = 1 if step > 0 else -1
             for _ in range(int(abs(step))):
                 moved = pygame.Vector2(self.center)
                 moved[axis] += sign
-                if not self._box_free(moved):
+                if not self._box_free(moved) or self._bodies_at(moved, inside, nearby):
                     break
                 self.center = moved
             self.velocity[axis] = 0.0
@@ -535,11 +562,23 @@ class ForestGuard(GameObject):
         size = config.BLOCK_SIZE
         return int(point[0] // size), int(point[1] // size)
 
-    def _passable(self, col, row):
-        """Darf er durch dieses Feld fliegen? (im Level, kein Block - Wasser geht, nur langsamer)"""
+    def _passable(self, col, row, sliders=()):
+        """Darf er durch dieses Feld fliegen? (im Level, kein Block, kein Gleitstein - Wasser geht,
+        nur langsamer). sliders: die Felder, in denen gerade Gleitsteine stecken."""
         level = self.level
         return (0 <= col < level.width_blocks and 0 <= row < level.height_blocks
-                and not level.is_solid_at(col, row))
+                and not level.is_solid_at(col, row) and (col, row) not in sliders)
+
+    def _slider_cells(self):
+        """Alle Felder, in denen gerade ein Gleitstein steckt (beim Gleiten bis zu zwei)"""
+        size = config.BLOCK_SIZE
+        cells = set()
+        for slider in self.level.get_sliders():
+            left, top, right, bottom = slider.bounds_float()
+            for col in range(int(left // size), int((right - 0.01) // size) + 1):
+                for row in range(int(top // size), int((bottom - 0.01) // size) + 1):
+                    cells.add((col, row))
+        return cells
 
     def _in_water(self, point):
         return self._cell(point) in self.level.water_cells
@@ -552,6 +591,10 @@ class ForestGuard(GameObject):
         top, bottom = center[1] - self.height / 2, center[1] + self.height / 2
         if left < 0 or top < 0 or right > self.level.pixel_width or bottom > self.level.pixel_height:
             return False
+        for slider in self.level.get_sliders():  # durch Gleitsteine kommt er nicht hindurch
+            s_left, s_top, s_right, s_bottom = slider.bounds_float()
+            if left < s_right - 0.01 and right > s_left + 0.01 and top < s_bottom - 0.01 and bottom > s_top + 0.01:
+                return False
         for col in range(int(left // size), int((right - 0.01) // size) + 1):
             for row in range(int(top // size), int((bottom - 0.01) // size) + 1):
                 if self.level.is_solid_at(col, row):
@@ -559,6 +602,13 @@ class ForestGuard(GameObject):
                 if water and (col, row) in self.level.water_cells:
                     return False
         return True
+
+    def _bodies_at(self, center, skip=(), bodies=None):
+        """Andere Gegner, in denen sein Körper mit der Mitte an dieser Stelle stecken würde
+        (bodies: nur unter diesen suchen, siehe enemy_bodies.near)"""
+        w, h = self.width / 2, self.height / 2
+        return enemy_bodies.hits(self.level, (center[0] - w, center[1] - h, center[0] + w, center[1] + h),
+                                 skip=(self,) + tuple(skip), bodies=bodies)
 
     def _clear_line(self, start, end):
         """Kann er auf gerader Linie von start nach end fliegen, ohne an einen Block zu kommen?

@@ -100,6 +100,14 @@ class SpriteManager:
         if os.path.exists(lotus_path):
             self._sprites["lotus"] = load("suspicious_lotus.png")
 
+        # Gleitstein (gleitet hin und her, zerbricht rissige Blöcke) - optional wie der Schleim
+        if os.path.exists(os.path.join(assets_path, "slidingblock.png")):
+            self._sprites["sliding_block"] = load("slidingblock.png")
+
+        # Wall Demon (Boss von Welt 3: eine Wand aus Gleitsteinen mit einem großen Auge)
+        if os.path.exists(os.path.join(assets_path, "wall_demon.png")):
+            self._sprites["wall_demon"] = load("wall_demon.png")
+
         # Boss (Schleim in fliegender Maschine): zwei Bilder, zwischen denen er ständig wechselt
         # (das Feuer flackert). Ein hellgrüner Hintergrund (wie in Martins Originalen) wird durchsichtig.
         frames = []

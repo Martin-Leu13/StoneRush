@@ -8,7 +8,9 @@ from entities.enemy import Enemy
 from entities.lotus import Lotus
 from entities.boss import Boss
 from entities.wild_empress import WildEmpress
+from entities.wall_demon import WallDemon
 from entities.forest_guard import ForestGuard
+from entities.sliding_block import SlidingBlock
 from entities.player import Player
 from enums import BlockType
 from world.level_data import LevelData
@@ -21,12 +23,12 @@ from world.biome import BIOMES, biome_of, biome_index
 import config
 
 # Die Bosse (Namen wie in der Level-Datei, siehe world/biome.py: BOSS_IDS)
-BOSS_TYPES = {"slimer": Boss, "empress": WildEmpress}
+BOSS_TYPES = {"slimer": Boss, "empress": WildEmpress, "demon": WallDemon}
 
 
 def boss_id(boss_type=None, biome=0):
     """Welcher Boss kommt: boss_type aus der Level-Datei, sonst der Boss des Bioms
-    (Steinberge: Lord Slimer, Wald: Wild Empress)"""
+    (Steinberge: Lord Slimer, Wald: Wild Empress, Ruinen: Wall Demon)"""
     if boss_type in BOSS_TYPES:
         return boss_type
     return BIOMES[max(0, min(len(BIOMES) - 1, biome))].get("boss", "slimer")
@@ -108,6 +110,8 @@ class Level:
         self.pixel_height = self.height_blocks * config.BLOCK_SIZE
         self.enemies = []
         self.guards = []  # Waldwächter (fliegen, gehören nicht zu den Schleimen)
+        self.sliders = []  # Gleitsteine (gleiten hin und zurück, schieben Schleime, zerbrechen rissige Blöcke)
+        self.frame = 0  # zählt der GameScreen hoch (für systems/enemy_bodies.py)
         self.player = None
         self.goal_bounds = None  # Ziel (None, wenn es einen Boss gibt)
         self.boss = None  # Boss (entities/boss.py), ersetzt das Ziel
@@ -176,6 +180,10 @@ class Level:
         # Waldwächter schweben in der Mitte ihres Felds
         for col, row in sorted(layout.guards):
             self.guards.append(ForestGuard(col, row, self))
+
+        # Gleitsteine liegen genau in ihrem Feld
+        for (col, row), direction in sorted(layout.sliders.items()):
+            self.sliders.append(SlidingBlock(col, row, direction, self))
 
         # Boss: ersetzt das Ziel (besiegt = Level geschafft) - jede Welt hat ihren eigenen
         if layout.boss is not None:
@@ -514,6 +522,9 @@ class Level:
 
     def get_guards(self):
         return self.guards
+
+    def get_sliders(self):
+        return self.sliders
 
     def remove_dead_guards(self):
         self.guards = [guard for guard in self.guards if not guard.is_dead]

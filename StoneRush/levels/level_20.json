@@ -75,7 +75,8 @@
  ],
  "enemies": [],
  "boss": [
-  58,
+  49,
   8
- ]
+ ],
+ "boss_type": "empress"
 }

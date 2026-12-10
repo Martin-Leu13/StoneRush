@@ -4,6 +4,7 @@ Ported from CollisionSystem.java
 """
 import pygame
 from enums import BlockType
+from systems import enemy_bodies
 import config
 
 
@@ -32,6 +33,9 @@ class CollisionSystem:
         # Enemies vs Blocks
         for enemy in self.level.get_enemies():
             self._handle_enemy_block_collisions(enemy)
+
+        # Kein Gegner steckt in einem anderen (systems/enemy_bodies.py)
+        self._resolve_overlaps()
 
     def _handle_player_boundary_collisions(self, player):
         """Handle collisions between player and level boundaries (invisible walls)"""
@@ -204,6 +208,16 @@ class CollisionSystem:
                 guard.bounce_off(player)
         self.level.remove_dead_guards()
 
+        # Gleitsteine: Berühren kostet ein Leben, Rammen prallt ab (ohne Leben zu kosten) -
+        # beides schubst den Stein weg. Kaputt geht ein Gleitstein nie.
+        for slider in self.level.get_sliders():
+            if player.get_bounds().colliderect(slider.get_hitbox()):
+                if player.is_ramming():
+                    player.stop_ram()
+                else:
+                    player.take_damage()
+                slider.push_away(player)
+
         self._handle_boss(player)
 
     def _handle_boss(self, player):
@@ -288,10 +302,11 @@ class CollisionSystem:
                 hits.append(b)
         return hits
 
-    def _enemy_obstacles(self, enemy, x, y, slime_margin=0.0):
+    def _enemy_obstacles(self, enemy, x, y, slime_margin=0.0, others=None):
         """Alles Feste, das die Box des Gegners an dieser Stelle überlappt: Blöcke UND die
         anderen Schleime (so können Schleime nicht ineinander laufen oder fallen).
         slime_margin: so viele px dürfen sich Schleime überlappen, ohne dass es zählt.
+        others: die anderen Gegner (keine Schleime) in der Nähe, schon vorsortiert - sonst alle.
         Ergebnis: Liste von (Schlüssel, links, oben, rechts, unten)"""
         width, height = enemy.width, enemy.height
         hits = [((b.x, b.y), b.left, b.top, b.right, b.bottom)
@@ -304,6 +319,15 @@ class CollisionSystem:
             if (x + eps < ox + other.width and x + width - eps > ox and
                     y + eps < oy + other.height and y + height - eps > oy):
                 hits.append((id(other), ox, oy, ox + other.width, oy + other.height))
+        # Gleitsteine sind für Schleime wie Blöcke (Schlüssel ist kein int: zählt nicht als Schleim),
+        # Feen, Lotusse und der Boss auch - in keinen Gegner kann ein Schleim hinein
+        eps = self.EPSILON
+        for owner, kind in (enemy_bodies.all_bodies(self.level) if others is None else others):
+            if kind == "slime":
+                continue  # (die stehen oben schon)
+            left, top, right, bottom = enemy_bodies.box(owner, kind)
+            if x + eps < right and x + width - eps > left and y + eps < bottom and y + height - eps > top:
+                hits.append(((kind, id(owner)), left, top, right, bottom))
         return hits
 
     def _handle_enemy_block_collisions(self, enemy):
@@ -334,8 +358,13 @@ class CollisionSystem:
         # Bei Schleimen zählt erst echtes Ineinanderstecken (über 1 px): Ein Schleim, auf dem
         # einer gelandet ist, sinkt pro Bild ein paar Zehntel-Pixel in den Boden ein und wird
         # wieder herausgeschoben - ohne Toleranz würde der obere dann durch ihn durchfallen
+        # Die anderen Gegner (keine Schleime), die ihm in diesem Bild nahe kommen können
+        others = enemy_bodies.near(self.level, (min(pos.x, prev.x), min(pos.y, prev.y),
+                                                max(pos.x, prev.x) + width, max(pos.y, prev.y) + height),
+                                   4.0, skip=(enemy,), kinds=("fee", "lotus", "slider", "boss"))
         stuck_before = {hit[0] for hit in self._enemy_obstacles(enemy, prev.x, prev.y,
-                                                                 slime_margin=self.ENEMY_OVERLAP_TOLERANCE)}
+                                                                 slime_margin=self.ENEMY_OVERLAP_TOLERANCE,
+                                                                 others=others)}
 
         # Gezählt wird bei jedem Schritt nur, was in Bewegungsrichtung VOR dem Schleim lag
         # (z.B. nicht der Schleim, auf dem er mit ein paar Zehntel-Pixel Überlappung steht)
@@ -343,7 +372,7 @@ class CollisionSystem:
 
         # 1) Waagrecht (auf der alten Höhe): Wände und andere Schleime
         if pos.x != prev.x:
-            hits = [h for h in self._enemy_obstacles(enemy, pos.x, prev.y)
+            hits = [h for h in self._enemy_obstacles(enemy, pos.x, prev.y, others=others)
                     if h[0] not in stuck_before
                     and (h[1] >= prev.x + width - tol if pos.x > prev.x else h[3] <= prev.x + tol)]
             self._note_air_bump(enemy, hits)
@@ -359,7 +388,7 @@ class CollisionSystem:
 
         # 2) Senkrecht (an der neuen x-Position): landen / Kopf stoßen - auch auf/unter einem Schleim
         if pos.y != prev.y:
-            hits = [h for h in self._enemy_obstacles(enemy, pos.x, pos.y)
+            hits = [h for h in self._enemy_obstacles(enemy, pos.x, pos.y, others=others)
                     if h[0] not in stuck_before
                     and (h[2] >= prev.y + height - tol if pos.y > prev.y else h[4] <= prev.y + tol)]
             self._note_air_bump(enemy, hits)
@@ -392,17 +421,83 @@ class CollisionSystem:
                 pos.x = b.right
 
         enemy.update_bounds()
-        support = self._enemy_support(enemy)
+        support = self._enemy_support(enemy, others)
         enemy.standing_on = None if support in (None, "block") else support  # steht auf einem Schleim?
         enemy.set_grounded(support is not None)
 
+    # ------------------------------------------------- kein Gegner in einem anderen
+
+    OVERLAP_ROUNDS = 4  # so oft wird nachgeschaut (ein herausgeschobener kann in den nächsten rutschen)
+
+    def _resolve_overlaps(self):
+        """Steckt ein Gegner in einem anderen, wird er auf dem kürzesten freien Weg herausgeschoben
+        (Schleime und Feen - Gleitsteine, Lotusse und der Boss bewegen sich nicht weg)"""
+        level = self.level
+        for _ in range(self.OVERLAP_ROUNDS):
+            bodies = [(owner, kind, enemy_bodies.box(owner, kind)) for owner, kind in enemy_bodies.all_bodies(level)]
+            bodies.sort(key=lambda body: body[2][0])
+            moved = False
+            for i, (a, kind_a, box_a) in enumerate(bodies):
+                for b, kind_b, box_b in bodies[i + 1:]:
+                    if box_b[0] >= box_a[2]:
+                        break  # (nach links sortiert: alle weiteren liegen weiter rechts)
+                    if not enemy_bodies.overlaps(enemy_bodies.box(a, kind_a), enemy_bodies.box(b, kind_b)):
+                        continue
+                    if self._push_apart((a, kind_a), (b, kind_b)):
+                        moved = True
+            if not moved:
+                return
+
+    def _push_apart(self, first, second):
+        """Zwei ineinandersteckende Gegner trennen: der bewegliche (oder einer von beiden) rückt auf
+        dem kürzesten Weg heraus, dorthin, wo Platz ist. True, wenn es geklappt hat."""
+        moves = []
+        for (owner, kind), (other, other_kind) in ((first, second), (second, first)):
+            if kind not in enemy_bodies.MOVABLE or (kind == "slime" and owner.squeeze_rect is not None):
+                continue
+            l, t, r, b = enemy_bodies.box(owner, kind)
+            ol, ot, o_r, ob = enemy_bodies.box(other, other_kind)
+            down_cost = 3.0 if kind == "slime" else 1.0  # Schleime lieber nicht in den Boden drücken
+            for dx, dy, cost in ((ol - r, 0.0, 1.0), (o_r - l, 0.0, 1.0), (0.0, ot - b, 1.0), (0.0, ob - t, down_cost)):
+                moves.append((abs(dx + dy) * cost, owner, kind, dx, dy))
+        moves.sort(key=lambda move: move[0])
+        for strict in (True, False):  # erst nur dorthin, wo ganz frei ist - sonst darf er einen
+            for _, owner, kind, dx, dy in moves:  # anderen beweglichen anschubsen (der rückt dann weiter)
+                if self._free_for(owner, kind, dx, dy, strict):
+                    enemy_bodies.nudge(owner, kind, dx, dy)
+                    return True
+        return False
+
+    def _free_for(self, owner, kind, dx, dy, strict):
+        """Passt der Gegner um (dx, dy) verschoben hin? (im Level, kein Block, kein Körper -
+        wenn nicht strict, zählen nur die festen Körper)"""
+        level = self.level
+        l, t, r, b = enemy_bodies.box(owner, kind)
+        l, t, r, b = l + dx, t + dy, r + dx, b + dy
+        if l < 0 or r > level.pixel_width or b > level.pixel_height or (kind == "fee" and t < 0):
+            return False
+        size = config.BLOCK_SIZE
+        eps = self.EPSILON
+        for col in range(int((l + eps) // size), int((r - eps) // size) + 1):
+            for row in range(int((t + eps) // size), int((b - eps) // size) + 1):
+                if level.is_solid_at(col, row):
+                    return False
+        if kind == "slime" and dx and owner.is_grounded:
+            # (nie über eine Kante in den Abgrund schieben - wie _push_enemy)
+            feet_row = int((b + 2) // size)
+            if not level.column_has_floor(int(((l + r) / 2) // size), feet_row):
+                return False
+        kinds = None if strict else ("lotus", "slider", "boss")
+        return not enemy_bodies.hits(level, (l, t, r, b), skip=(owner,), kinds=kinds)
+
     @staticmethod
     def _note_air_bump(enemy, hits):
-        """Im Sprung gegen einen anderen Schleim gestoßen? Dann zielt die KI neu (siehe Enemy)"""
-        if not enemy.is_grounded and any(isinstance(hit[0], int) for hit in hits):
+        """Im Sprung gegen einen anderen Gegner gestoßen? Dann zielt die KI neu (siehe Enemy)"""
+        if not enemy.is_grounded and any(isinstance(hit[0], int) or hit[0][0] in ("fee", "lotus", "boss")
+                                         for hit in hits):
             enemy.bumped_in_air = True
 
-    def _enemy_support(self, enemy):
+    def _enemy_support(self, enemy, others=None):
         """Worauf steht der Gegner (0-2 px Toleranz)? "block", ein anderer Schleim oder None.
         Ein Schleim zählt nur als Boden, wenn er selbst steht - wer auf einem fliegenden
         Schleim landet, fliegt weiter (und rutscht mit seinem Schwung von ihm herunter)"""
@@ -414,6 +509,13 @@ class CollisionSystem:
         for block in self.level.get_blocks_in_range(probe):
             b = block.get_bounds()
             if pos.x < b.right and pos.x + enemy.width > b.left and -0.5 <= b.top - feet <= 2:
+                return "block"
+        # Auf einem Gleitstein, einer Fee, einem Lotus oder dem Boss steht man wie auf einem Block
+        for owner, kind in (enemy_bodies.all_bodies(self.level) if others is None else others):
+            if kind == "slime":
+                continue
+            left, top, right, _ = enemy_bodies.box(owner, kind)
+            if pos.x < right and pos.x + enemy.width > left and -0.5 <= top - feet <= 2:
                 return "block"
         for other in self.level.get_enemies():
             if other is enemy or other.is_dead or not other.is_grounded:

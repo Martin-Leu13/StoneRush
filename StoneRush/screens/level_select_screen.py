@@ -97,6 +97,10 @@ class LevelSelectScreen(BaseScreen):
         self.last_tile = level
         if self.selected > 0:
             self.selected = level  # Auswahl mit den Tasten: bleibt auf einer Kachel
+        elif self.selected < 0 and not self._has_world(self.selected):
+            # Mit dem Pfeil zur ersten/letzten Welt geblättert: dahinter gibt es keine Welt mehr und
+            # der Pfeil ist weg - dann ist die Kachel ausgewählt (sonst stürzte das Spiel hier ab)
+            self.selected = level
         if self.sky is not None:
             self.sky = Sky.shared(biome=world - 1)
 
@@ -236,11 +240,13 @@ class LevelSelectScreen(BaseScreen):
         # Infozeile zur Auswahl
         if self.selected == self.BACK:
             info = "BACK TO THE TITLE SCREEN"
-        elif self.selected in (self.PREV_WORLD, self.NEXT_WORLD):
+        elif self.selected in (self.PREV_WORLD, self.NEXT_WORLD) and self._has_world(self.selected):
             world = self.world - 1 if self.selected == self.PREV_WORLD else self.world + 1
             info = f"WORLD {world}: {BIOMES[world - 1]['name']}"
             if not progress.is_unlocked(first_level(world)):
                 info += " (LOCKED)"
+        elif self.selected < 0:
+            info = ""
         elif not progress.is_unlocked(self.selected):
             if self.selected == first_level(self.world) and self.world > 1:
                 info = f"LOCKED - COMPLETE WORLD {self.world - 1} FIRST"

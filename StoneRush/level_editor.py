@@ -12,7 +12,7 @@ Level 1-10 sind Welt 1 (Steinberge), 11-20 Welt 2 (Wald), 21-30 Welt 3 (Ruinen) 
 und Musik.
 Mit der Biom-Auswahl unten links (Taste B) bekommt ein Level das Aussehen einer anderen Welt.
 Taste W setzt Waldwächter (fliegen dem Stein hinterher) - die gibt es in jeder Welt.
-Bosse: 0 = Lord Slimer, E = Wild Empress - jeder Boss geht in jedem Biom.
+Bosse: 0 = Lord Slimer, E = Wild Empress, M = Wall Demon - jeder Boss geht in jedem Biom.
 Die Werkzeuge stehen rechts in einer Liste, die man mit dem Mausrad scrollen kann.
 """
 import sys
@@ -22,6 +22,8 @@ from sprite_manager import SpriteManager
 from entities.enemy import Enemy
 from entities.lotus import Lotus
 from entities.forest_guard import load_art as load_guard_art
+from entities.sliding_block import make_images as make_slider_images, next_direction, FALLBACK_COLOR as SLIDER_COLOR
+from entities.sliding_block import DIRECTIONS as SLIDER_DIRECTIONS
 from screens.game_screen import GameScreen
 from world.level import portal_frame, BOSS_TYPES, boss_id, layout_biome
 from world import level_file
@@ -60,11 +62,13 @@ TOOLS = [
     ("water", "Wasser", pygame.K_8),  # halb durchsichtig, macht den Stein langsamer
     ("suspicious", "Verdächtiges Wasser", pygame.K_9),  # wie Wasser - darin wohnt ein Lotus
     ("boss", "Lord Slimer", pygame.K_0),  # Boss: ersetzt das Ziel, besiegt = Level geschafft
-    ("empress", "Wild Empress", pygame.K_e),  # der andere Boss (jeder Boss geht in jeder Welt)
+    ("empress", "Wild Empress", pygame.K_e),  # die anderen Bosse (jeder Boss geht in jeder Welt)
+    ("demon", "Wall Demon", pygame.K_m),
     ("guard", "Wächter", pygame.K_w),  # Waldwächter: fliegt dem Stein hinterher
+    ("slider", "Gleitstein", pygame.K_g),  # gleitet in eine Richtung und zurück (nochmal anklicken = drehen)
 ]
 # Boss-Werkzeuge und welchen Boss sie setzen (Name wie in der Level-Datei, siehe world/biome.py)
-BOSS_TOOLS = {"boss": "slimer", "empress": "empress"}
+BOSS_TOOLS = {"boss": "slimer", "empress": "empress", "demon": "demon"}
 # Werkzeuge für die Hintergrund- und die Wasser-Ebene und was sie dort hinsetzen.
 # Beide Ebenen sind getrennt: ein Hintergrund-Stein kann unter Wasser liegen.
 BACK_TOOLS = {"background": BACK_ROCK}
@@ -76,9 +80,9 @@ TOOL_INDEX = {tool: i for i, (tool, _, _) in enumerate(TOOLS)}
 # Die Werkzeug-Liste rechts: Überschriften und Werkzeuge untereinander (scrollbar)
 PALETTE_GROUPS = [
     ("Blöcke", ["ground", "cracked", "eraser"]),
-    ("Figuren", ["player", "goal", "enemy", "guard"]),
+    ("Figuren", ["player", "goal", "enemy", "guard", "slider"]),
     ("Ebenen ohne Hitbox", ["background", "water", "suspicious"]),
-    ("Bosse", ["boss", "empress"]),
+    ("Bosse", ["boss", "empress", "demon"]),
 ]
 PALETTE_TOP = 30  # darüber steht "WERKZEUGE"
 PALETTE_HEADING = 26  # Höhe einer Überschrift
@@ -115,9 +119,11 @@ HELP_LINES = [
     "8: Wasser - ohne Hitbox, halb durchsichtig, macht den Stein langsamer",
     "9: Verdächtiges Wasser - daraus springt ein Lotus, wenn der Stein nah ist",
     "   (Wasser auf einen Hintergrund-Stein setzen: der Stein liegt dann unter Wasser)",
-    "0: Lord Slimer, E: Wild Empress - ein Boss ersetzt das Ziel: besiegt = geschafft",
+    "0: Lord Slimer, E: Wild Empress, M: Wall Demon - ein Boss ersetzt das Ziel: besiegt = geschafft",
     "   (jeder Boss geht in jeder Welt - Ziel wieder setzen = Boss weg)",
     "W: Waldwächter - fliegt dem Stein hinterher und stößt herab (Rammen erledigt ihn)",
+    "G: Gleitstein - gleitet in Pfeilrichtung bis zum nächsten Boden-Block und zurück,",
+    "   zerbricht rissige Blöcke, schiebt Schleime und zerquetscht sie (nochmal anklicken = drehen)",
     "Mausrad / Pfeiltasten: scrollen            Pos1 / Ende: Anfang / Ende",
     "+ / -: Level 10 Blöcke länger / kürzer (rechts)",
     "Bild auf / Bild ab: anderes Level          Strg+S: speichern",
@@ -198,6 +204,8 @@ class LevelEditor:
         self.message_timer = 0.0
         self.confirm = None  # (Aktion, Beschreibung) während eine Rückfrage offen ist
         self.stroke_mode = None  # "paint" / "erase" solange eine Maustaste gedrückt ist
+        self.stroke_start = False  # gerade erst geklickt (nicht gezogen): ein Gleitstein dreht sich dann
+        self.slider_direction = "right"  # in diese Richtung gleitet der nächste gesetzte Gleitstein
         self.erase_layer = None  # was ein Lösch-Strich wegnimmt: "front" (Block/Schleim) oder "back"
         self.stroke_snapshot = None
         self.stroke_changed = False
@@ -251,6 +259,23 @@ class LevelEditor:
             self.guard_frames = [image]
         self.guard_body = guard["body_center"]  # die Mitte seines Körpers liegt in der Mitte des Felds
         self.img["guard"] = self.guard_frames[0]
+        # Gleitstein: ein Bild pro Richtung (Auge schaut dorthin, dazu ein Pfeil)
+        slider_images = make_slider_images(CELL)
+        self.slider_imgs = {}
+        for direction in SLIDER_DIRECTIONS:
+            if slider_images is not None:
+                image = slider_images[direction].copy()
+            else:
+                image = pygame.Surface((CELL, CELL), pygame.SRCALPHA)
+                image.fill(SLIDER_COLOR)
+            self._draw_slider_arrow(image, direction)
+            self.slider_imgs[direction] = image
+        self.slider_ghosts = {}
+        for direction, image in self.slider_imgs.items():
+            ghost = image.copy()
+            ghost.set_alpha(130)
+            self.slider_ghosts[direction] = ghost
+        self.img["slider"] = self.slider_imgs["right"]
 
         # Halbdurchsichtige Vorschau unter dem Mauszeiger
         self.ghost = {}
@@ -275,6 +300,35 @@ class LevelEditor:
             pygame.draw.line(self.grid_overlay, (255, 255, 255, 35), (x, 0), (x, VIEW_HEIGHT))
         for y in range(0, VIEW_HEIGHT, CELL):
             pygame.draw.line(self.grid_overlay, (255, 255, 255, 35), (0, y), (VIEW_WIDTH + CELL, y))
+
+    @staticmethod
+    def _draw_slider_arrow(image, direction):
+        """Kleiner weißer Pfeil am Rand des Gleitsteins: in diese Richtung gleitet er"""
+        dx, dy = SLIDER_DIRECTIONS[direction]
+        c = pygame.Vector2(image.get_width() / 2, image.get_height() / 2)
+        d, across = pygame.Vector2(dx, dy), pygame.Vector2(-dy, dx)
+        tip, base = c + d * (CELL / 2 - 2), c + d * (CELL / 2 - 9)
+        points = [tip, base + across * 6, base - across * 6]
+        pygame.draw.polygon(image, (255, 255, 255), points)
+        pygame.draw.polygon(image, (0, 0, 0), points, 1)
+
+    def _slider_path(self, col, row, direction):
+        """Die Felder, über die ein Gleitstein gleitet (bis vor den nächsten Boden-Block, den Rand
+        oder einen anderen Gleitstein - rissige Blöcke zerbricht er unterwegs)"""
+        dx, dy = SLIDER_DIRECTIONS[direction]
+        layout, cells = self.layout, []
+        c, r = col + dx, row + dy
+        while layout.in_bounds(c, r) and layout.get(c, r) != GROUND and (c, r) not in layout.sliders:
+            cells.append((c, r))
+            c, r = c + dx, r + dy
+        return cells
+
+    def _render_slider_path(self, surface, col, row, direction, scroll, alpha=90):
+        """Gepunktete Linie: so weit gleitet der Gleitstein"""
+        dot = pygame.Surface((6, 6), pygame.SRCALPHA)
+        dot.fill((190, 210, 255, alpha))
+        for c, r in self._slider_path(col, row, direction):
+            surface.blit(dot, (c * CELL - scroll + CELL // 2 - 3, r * CELL + CELL // 2 - 3))
 
     @staticmethod
     def _make_goal_image():
@@ -327,7 +381,7 @@ class LevelEditor:
 
     def _load_boss_images(self):
         """Bilder beider Bosse (flattern / flackern auch im Editor)"""
-        self.boss_art = {}  # "slimer"/"empress" -> (Bilder, sichtbarer Teil der Bilder)
+        self.boss_art = {}  # "slimer"/"empress"/"demon" -> (Bilder, sichtbarer Teil der Bilder)
         for name, boss_type in BOSS_TYPES.items():
             frames = boss_type._load_art()["frames"][False]
             box = frames[0].get_bounding_rect()
@@ -355,7 +409,7 @@ class LevelEditor:
         self._apply_biome(layout_biome(self.layout, self.level_number))
 
     def _placed_boss(self):
-        """Welcher Boss im Level steht ("slimer"/"empress") - oder None"""
+        """Welcher Boss im Level steht ("slimer"/"empress"/"demon") - oder None"""
         if self.layout.boss is None:
             return None
         return boss_id(self.layout.boss_type, self.biome)
@@ -514,6 +568,7 @@ class LevelEditor:
                                 else "boss" if tool in BOSS_TOOLS else None)
             self.stroke_snapshot = self.layout.copy()
             self.stroke_changed = False
+            self.stroke_start = True
             self._apply_at(pos)
         elif button == 1:
             self._toolbar_click(pos)
@@ -543,6 +598,7 @@ class LevelEditor:
             changed = self._erase(*cell)
         else:
             changed = self._apply_tool(TOOLS[self.tool][0], *cell)
+        self.stroke_start = False
         if changed:
             self.stroke_changed = True
             self.version += 1
@@ -557,25 +613,39 @@ class LevelEditor:
             layout.set(col, row, char)
             layout.enemies.discard(cell)
             layout.guards.discard(cell)
+            layout.sliders.pop(cell, None)
             return True
         if tool == "enemy":
             if (layout.get(col, row) != EMPTY or cell == layout.player or cell in layout.enemies
-                    or cell in layout.guards):
+                    or cell in layout.guards or cell in layout.sliders):
                 return False
             layout.enemies.add(cell)
             return True
         if tool == "guard":
             # schwebt in der Mitte des Felds: nicht in einem Block, nicht auf Start oder Schleim
             if (layout.get(col, row) != EMPTY or cell == layout.player or cell in layout.enemies
-                    or cell in layout.guards):
+                    or cell in layout.guards or cell in layout.sliders):
                 return False
             layout.guards.add(cell)
+            return True
+        if tool == "slider":
+            if cell in layout.sliders:
+                # Anklicken (nicht beim Ziehen) dreht ihn im Uhrzeigersinn - die nächsten gleiten auch so
+                if not self.stroke_start:
+                    return False
+                layout.sliders[cell] = self.slider_direction = next_direction(layout.sliders[cell])
+                return True
+            if (layout.get(col, row) != EMPTY or cell == layout.player or cell in layout.enemies
+                    or cell in layout.guards):
+                return False
+            layout.sliders[cell] = self.slider_direction
             return True
         if tool == "player":
             if layout.get(col, row) != EMPTY or cell == layout.player:
                 return False
             layout.enemies.discard(cell)
             layout.guards.discard(cell)
+            layout.sliders.pop(cell, None)
             layout.player = cell
             return True
         if tool == "goal":
@@ -590,7 +660,7 @@ class LevelEditor:
             if boss == layout.boss and self._placed_boss() == BOSS_TOOLS[tool]:
                 return False
             layout.boss = boss  # das Ziel ist damit weg (bleibt aber gespeichert, falls der Boss geht)
-            layout.boss_type = BOSS_TOOLS[tool]  # Lord Slimer oder Wild Empress (in jedem Biom)
+            layout.boss_type = BOSS_TOOLS[tool]  # Lord Slimer, Wild Empress oder Wall Demon (in jedem Biom)
             return True
         if tool in BACK_TOOLS:
             # Hintergrund-Stein darf überall hin: hinter Blöcke, Schleime, Start, Ziel und unter Wasser
@@ -617,7 +687,7 @@ class LevelEditor:
         if self.erase_layer == "boss":
             return False
         has_front = (layout.get(col, row) != EMPTY or (col, row) in layout.enemies
-                     or (col, row) in layout.guards)
+                     or (col, row) in layout.guards or (col, row) in layout.sliders)
         has_water = layout.get_water(col, row) != EMPTY
         has_back = layout.get_back(col, row) != EMPTY
         if self.erase_layer is None:  # noch nicht entschieden: das vorderste Ding zählt
@@ -648,6 +718,9 @@ class LevelEditor:
             return True
         if (col, row) in layout.guards:
             layout.guards.discard((col, row))
+            return True
+        if (col, row) in layout.sliders:
+            del layout.sliders[(col, row)]
             return True
         return False
 
@@ -958,6 +1031,11 @@ class LevelEditor:
         for col, row in layout.guards:
             if first_col - 1 <= col <= last_col + 1:
                 surface.blit(guard, self._guard_screen_pos(col, row, scroll))
+        for (col, row), direction in layout.sliders.items():  # erst die Wege, dann die Gleitsteine
+            self._render_slider_path(surface, col, row, direction, scroll)
+        for (col, row), direction in layout.sliders.items():
+            if first_col - 1 <= col <= last_col + 1:
+                surface.blit(self.slider_imgs[direction], (col * CELL - scroll, row * CELL))
         if layout.boss is not None:
             boss = self._placed_boss()
             frames = self.boss_art[boss][0]
@@ -1023,6 +1101,12 @@ class LevelEditor:
             surface.blit(self.ghost["enemy"], self._enemy_screen_pos(col, row, scroll))
         elif tool == "guard":
             surface.blit(self.ghost["guard"], self._guard_screen_pos(col, row, scroll))
+        elif tool == "slider":
+            # Vorschau: so gleitet er (auf einem Gleitstein: so gleitet er nach dem Drehen)
+            existing = self.layout.sliders.get((col, row))
+            direction = next_direction(existing) if existing else self.slider_direction
+            self._render_slider_path(surface, col, row, direction, scroll, alpha=170)
+            surface.blit(self.slider_ghosts[direction], (col * CELL - scroll, row * CELL))
         else:
             surface.blit(self.ghost[tool], (col * CELL - scroll, row * CELL))
         pygame.draw.rect(surface, config.COLOR_WHITE, (col * CELL - scroll, row * CELL, CELL, CELL), 2)
@@ -1188,6 +1272,8 @@ class LevelEditor:
                 image.fill((255, 0, 85), cell(col, row))
             for col, row in layout.guards:
                 image.fill((255, 170, 60), cell(col, row))  # Waldwächter: orange
+            for col, row in layout.sliders:
+                image.fill(SLIDER_COLOR, cell(col, row))  # Gleitsteine: blaugrau
             image.fill(config.COLOR_WHITE, cell(layout.player[0], layout.player[1]))
             self._minimap_cache = (self.version, image)
         surface.blit(image, rect)

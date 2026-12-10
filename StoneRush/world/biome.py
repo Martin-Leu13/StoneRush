@@ -5,10 +5,11 @@ Welt 1 (Level 1-10):  Steinberge - Musik W1.wav, am Ende der Boss Lord Slimer
 Welt 2 (Level 11-20): Wald      - background2.png, Gras-Blöcke, Erde als rissiger Block,
                                    dunkle Erde als Hintergrund-Block, Musik W2.wav,
                                    Boss: die Wild Empress
-Welt 3 (Level 21-30): Ruinen    - background3.png (make_background3.py: eine Kanalisation mit
-                                   Abwasser-Tunnel, Rohren und Kanal), Ziegel mit Moos als Boden,
+Welt 3 (Level 21-30): Ruinen    - pipes.png (Martins Kanalisation mit Rohren, aus denen Abwasser
+                                   läuft), Ziegel mit Moos als Boden,
                                    Moos als zerbrechlicher Block, dunkle Ziegel als Hintergrund-Block,
-                                   ohne Sonnenstrahlen, statt Blättern fallen Moos-Flocken, Musik W3.wav
+                                   ohne Sonnenstrahlen, statt Blättern fallen Moos-Flocken, Musik W3.wav,
+                                   Boss: der Wall Demon
 
 Im Level-Editor kann jedes Level auch das Aussehen (Biom) einer anderen Welt bekommen und jeden
 Boss haben ("biome" und "boss_type" in der Level-Datei, siehe world/level_file.py).
@@ -16,7 +17,7 @@ Boss haben ("biome" und "boss_type" in der Level-Datei, siehe world/level_file.p
 import config
 
 # Die Bosse (world/level.py: BOSS_TYPES) - Name in der Level-Datei -> Name im Editor
-BOSS_IDS = {"slimer": "Lord Slimer", "empress": "Wild Empress"}
+BOSS_IDS = {"slimer": "Lord Slimer", "empress": "Wild Empress", "demon": "Wall Demon"}
 
 BIOMES = [
     {
@@ -54,12 +55,12 @@ BIOMES = [
         "id": "ruins",
         "name": "MOSSY RUINS",
         "editor_name": "Ruinen",
-        "background": "background3.png",  # erzeugt mit make_background3.py
+        "background": "pipes.png",  # Martins Kanalisation
         "ground": "bricks.png",  # Ziegel mit Moos
         "cracked": "moss.png",  # Moos-Block (zerbricht beim Rammen)
         "back": "brickbg.png",  # dunkle Ziegel (ohne Hitbox)
         "music": "W3.wav",
-        "boss": "slimer",
+        "boss": "demon",  # der Wall Demon (entities/wall_demon.py)
         "dark": True,
         "clouds": False,
         "light_rays": False,  # in den Ruinen keine Sonnenstrahlen

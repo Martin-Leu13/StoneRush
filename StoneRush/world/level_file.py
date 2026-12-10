@@ -17,10 +17,14 @@ Format (Zeile 0 = oben, Spalte 0 = links, ein Feld = ein 32x32-Block):
   "enemies": [[spalte, zeile]]    ein Schleim pro Feld
   "guards": [[spalte, zeile]]     optional: ein Waldwächter pro Feld (schwebt in der Mitte des Felds
                                   und fliegt dem Stein hinterher, siehe entities/forest_guard.py)
+  "sliders": [[spalte, zeile, "right"]]
+                                  optional: ein Gleitstein pro Feld mit seiner Richtung ("right", "down",
+                                  "left", "up") - gleitet bis zum nächsten festen Block und zurück
+                                  (siehe entities/sliding_block.py)
   "boss": [spalte, zeile]         optional: Feld, auf dem die Mitte des Bosses liegt. Mit Boss gibt es
                                   kein Ziel - das Level ist geschafft, wenn der Boss besiegt ist.
                                   ("goal" bleibt trotzdem gespeichert.)
-  "boss_type": "slimer"           optional: welcher Boss ("slimer" = Lord Slimer, "empress" = Wild Empress).
+  "boss_type": "slimer"           optional: welcher Boss ("slimer" = Lord Slimer, "empress" = Wild Empress, "demon" = Wall Demon).
                                   Fehlt es, kommt der Boss des Bioms.
   "biome": "forest"               optional: Aussehen, Musik und Boss einer anderen Welt ("stone" = Steinberge,
                                   "forest" = Wald, "ruins" = Ruinen). Fehlt es, gilt die Welt des Levels
@@ -31,6 +35,7 @@ import json
 import os
 from enums import BlockType
 from world.biome import BIOMES, BOSS_IDS
+from entities.sliding_block import DIRECTIONS as SLIDER_DIRECTIONS
 import config
 
 BIOME_IDS = [entry["id"] for entry in BIOMES]
@@ -63,7 +68,7 @@ MAX_WIDTH = 400
 
 
 class LevelLayout:
-    """Ein Level als Raster: Blöcke, Startfeld, Ziel, Schleime und Waldwächter"""
+    """Ein Level als Raster: Blöcke, Startfeld, Ziel, Schleime, Waldwächter und Gleitsteine"""
 
     def __init__(self, width=config.LEVEL_WIDTH_BLOCKS):
         self.width = max(MIN_WIDTH, min(MAX_WIDTH, int(width)))
@@ -75,8 +80,9 @@ class LevelLayout:
         self.goal = (self.width - 4, self.height - 4)
         self.enemies = set()
         self.guards = set()  # Waldwächter: (Spalte, Zeile) des Felds, in dem er schwebt
+        self.sliders = {}  # Gleitsteine: (Spalte, Zeile) -> Richtung ("right", "down", "left", "up")
         self.boss = None  # (Spalte, Zeile) der Mitte des Bosses - mit Boss gibt es kein Ziel
-        self.boss_type = None  # "slimer" / "empress" - None: der Boss des Bioms
+        self.boss_type = None  # "slimer" / "empress" / "demon" - None: der Boss des Bioms
         self.biome = None  # "stone" / "forest" - None: die Welt des Levels
 
     def copy(self):
@@ -88,6 +94,7 @@ class LevelLayout:
         other.goal = self.goal
         other.enemies = set(self.enemies)
         other.guards = set(self.guards)
+        other.sliders = dict(self.sliders)
         other.boss = self.boss
         other.boss_type = self.boss_type
         other.biome = self.biome
@@ -103,6 +110,7 @@ class LevelLayout:
         self.width = width
         self.enemies = {(c, r) for c, r in self.enemies if c < width}
         self.guards = {(c, r) for c, r in self.guards if c < width}
+        self.sliders = {(c, r): d for (c, r), d in self.sliders.items() if c < width}
         self.player = (min(self.player[0], width - 1), self.player[1])
         self.goal = self.clamp_goal(*self.goal)
         if self.boss is not None:
@@ -164,6 +172,8 @@ class LevelLayout:
         }
         if self.guards:  # (nur wenn es welche gibt - ältere Level bleiben beim Speichern gleich)
             data["guards"] = [list(cell) for cell in sorted(self.guards)]
+        if self.sliders:  # (genauso)
+            data["sliders"] = [[col, row, direction] for (col, row), direction in sorted(self.sliders.items())]
         if self.boss is not None:
             data["boss"] = list(self.boss)
             if self.boss_type is not None:
@@ -205,6 +215,11 @@ class LevelLayout:
             col, row = int(cell[0]), int(cell[1])
             if layout.in_bounds(col, row):
                 layout.guards.add((col, row))
+        for entry in data.get("sliders", []):  # (ältere Level-Dateien haben keine Gleitsteine)
+            col, row = int(entry[0]), int(entry[1])
+            direction = entry[2] if len(entry) > 2 and entry[2] in SLIDER_DIRECTIONS else "right"
+            if layout.in_bounds(col, row):
+                layout.sliders[(col, row)] = direction
         if data.get("boss") is not None:
             layout.boss = layout.clamp_boss(*(int(v) for v in data["boss"]))
         if data.get("boss_type") in BOSS_IDS:

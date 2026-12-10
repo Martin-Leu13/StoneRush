@@ -83,6 +83,8 @@ class GameScreen(BaseScreen):
             lotus.set_particle_system(self.particle_system)
         for guard in self.level.get_guards():
             guard.set_particle_system(self.enemy_particle_system)  # Blätter hinter den Gegnern
+        for slider in self.level.get_sliders():
+            slider.set_particle_system(self.particle_system)  # Brocken und Spritzer vor allem
         if self.level.boss is not None:
             self.level.boss.set_particle_system(self.particle_system, self.enemy_particle_system)
 
@@ -184,6 +186,8 @@ class GameScreen(BaseScreen):
         # Update player
         self.player.update(delta)
 
+        self.level.frame += 1  # (neues Bild: systems/enemy_bodies.py merkt sich die Gegner neu)
+
         # Update enemies (das Gehirn der Schleime bekommt jedes Bild neue Denkzeit)
         if self.level.slime_brain is not None:
             self.level.slime_brain.new_frame()
@@ -196,6 +200,9 @@ class GameScreen(BaseScreen):
             lotus.update(delta)
         for guard in self.level.get_guards():
             guard.update(delta)  # Waldwächter fliegen selbst (ohne Schwerkraft)
+        for slider in self.level.get_sliders():
+            slider.update(delta)  # Gleitsteine schieben die Schleime vor der Physik
+        self.level.remove_dead_enemies()  # (zerquetschte Schleime)
         if self.level.boss is not None:
             self.level.boss.update(delta)
 
@@ -267,6 +274,10 @@ class GameScreen(BaseScreen):
         # Render enemies
         for enemy in self.level.get_enemies():
             enemy.render(surface, camera_offset)
+
+        # Gleitsteine vor den Schleimen (sie schieben sie ja vor sich her)
+        for slider in self.level.get_sliders():
+            slider.render(surface, camera_offset)
 
         # Waldwächter fliegen vor den Schleimen
         for guard in self.level.get_guards():

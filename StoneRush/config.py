@@ -70,6 +70,15 @@ GUARD_HOVER_ABOVE = 3  # Blöcke: so hoch über dem Stein schwebt er, bevor er h
 GUARD_DIVE_WAIT = (1.0, 2.0)  # s: so lange (zufällig) schwebt er über dem Stein, dann stößt er herab
 GUARD_DIVE_SPEED = 270.0  # px/s beim Herabstoßen
 
+# Gleitstein (entities/sliding_block.py): gleitet in eine Richtung, bis er auf etwas Festes stößt,
+# dann langsam zurück an seinen Platz - zerbricht rissige Blöcke, schiebt und zerquetscht Schleime
+SLIDER_WAKE_RANGE = 700.0  # px: so nah (waagrecht) muss der Stein einmal kommen, dann gleitet er immer
+SLIDER_SPEED = 260.0  # px/s beim Hingleiten (Stein: 200 px/s)
+SLIDER_ACCELERATION = 1000.0  # px/s²: so schnell kommt er in Fahrt
+SLIDER_RETURN_SPEED = 90.0  # px/s zurück an seinen Platz
+SLIDER_BUMP_TIME = 0.45  # s: so lange wackelt er nach dem Aufprall, bevor er zurückgleitet
+SLIDER_WAIT_TIME = 0.9  # s: so lange wartet er an seinem Platz, bevor er wieder losgleitet
+
 # Boss (entities/boss.py): ein Schleim in einer fliegenden Maschine, ersetzt im Level das Ziel
 BOSS_SPRITE_SCALE = 3  # 64x64-Pixel-Grafik -> dreimal so groß (sichtbar ca. 90 x 120 px)
 BOSS_HITS = 12  # so oft muss man ihn rammen (nur ohne Schutzblase)
@@ -102,6 +111,33 @@ EMPRESS_SHOT_SPEED = 220.0  # px/s: so schnell fliegen ihre scharfen Blätter
 EMPRESS_SHOT_LEAD = 0.6  # zielt dahin, wo der Stein gleich ist (wie BOSS_SHOT_LEAD)
 EMPRESS_MAX_GUARDS = 2  # so viele ihrer Waldwächter gibt es höchstens gleichzeitig
 EMPRESS_GUARDS_PER_ATTACK = 1  # so viele Wächter ruft sie pro Angriff (ab halber Kraft einen mehr)
+
+# Wall Demon (Boss von Welt 3, entities/wall_demon.py) - wie bei Lord Slimer
+DEMON_SPRITE_SCALE = 32 / 14  # 56x56-Pixel-Grafik -> 4 x 4 Blöcke (so groß wie 16 Gleitsteine)
+DEMON_HITS = 10  # so oft muss man ihn rammen (nur ohne Schutzfeld)
+DEMON_FRAME_TIME = 0.2  # (er hat nur ein Bild - die Pupille bewegt sich von selbst)
+DEMON_ACTIVATE_RANGE = 520.0  # px: so nah muss der Stein kommen, damit der Kampf beginnt
+DEMON_SPEED = 120.0  # px/s: so schnell schwebt er
+DEMON_HOVER_ABOVE = 290.0  # px: so hoch über dem Stein schwebt er beim Angreifen
+DEMON_SHIELD_TIME = 6.5  # s: so lange greift er mit Schutzfeld an ...
+DEMON_OPEN_TIME = 3.0  # s: ... und so lange ist er danach ohne Schutzfeld unten (jetzt rammen!)
+DEMON_LOW_DISTANCE = 190.0  # px: so weit neben dem Stein kommt er dann herunter
+DEMON_LASER_INTERVAL = 1.8  # s zwischen zwei Laserstrahlen (wird schneller, je weniger Leben er hat)
+DEMON_LASER_CHARGE = 0.8  # s zielt er (dünner Strahl, folgt dem Stein) ...
+DEMON_LASER_LOCK = 0.3  # ... die letzten so vielen s davon zielt er nicht mehr nach (jetzt ausweichen!)
+DEMON_LASER_TIME = 0.35  # s: so lange brennt der Laserstrahl
+DEMON_LASER_RANGE = 1100.0  # px: so weit reicht er (an Blöcken und Gleitsteinen hört er auf)
+DEMON_SHOT_INTERVAL = 1.2  # s zwischen zwei blauen Laserkugeln (wird schneller, je weniger Leben er hat)
+DEMON_SHOT_SPEED = 270.0  # px/s: so schnell fliegen seine Laserkugeln
+DEMON_SHOT_LEAD = 0.8  # zielt dahin, wo der Stein gleich ist (wie BOSS_SHOT_LEAD)
+DEMON_RAIN_AT = (1.6, 4.2)  # s nach Beginn des Angriffs: Gleitsteinregen (zweimal - erst nach einem Laserstrahl)
+DEMON_RAIN_BLOCKS = 5  # so viele Gleitsteine fallen pro Regen (ab halber Kraft zwei mehr)
+DEMON_RAIN_SPREAD = 7  # Spalten: so weit links und rechts vom Stein können sie fallen
+DEMON_RAIN_WARN = 0.9  # s vorher leuchtet unten auf, wo sie landen
+DEMON_RAIN_GAP = 0.15  # s zwischen zwei Gleitsteinen
+DEMON_RAIN_GRAVITY = 1500.0  # px/s²: so schnell werden sie beim Fallen schneller ...
+DEMON_RAIN_SPEED = 720.0  # px/s: ... höchstens so schnell
+DEMON_RAIN_RISE_SPEED = 650.0  # px/s: so schnell fliegen sie danach zum Himmel
 
 # Block settings
 BLOCK_SIZE = 32.0

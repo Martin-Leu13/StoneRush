@@ -7,12 +7,16 @@ Verdächtiger Lotus (assets/suspicious_lotus.png): wohnt in einem Feld "verdäch
 - Danach fällt er kopfüber zurück, taucht wieder unter und wartet kurz (config.LOTUS_COOLDOWN).
 - Berührt er den Stein, während er draußen ist, verliert der Stein ein Leben.
   Rammt der Stein ihn, ist er erledigt (wie die Schleime).
+- Durch andere Gegner springt er nicht hindurch (systems/enemy_bodies.py): Ist beim Hochspringen
+  einer über ihm, stößt er sich den Kopf und fällt zurück. Ist beim Herunterfallen einer unter
+  ihm, bleibt er auf ihm liegen, bis der Weg frei ist.
 """
 import math
 import random
 import pygame
 from entities.game_object import GameObject
 from sprite_manager import SpriteManager
+from systems import enemy_bodies
 import config
 
 
@@ -73,7 +77,7 @@ class Lotus(GameObject):
                 self._jump()
         else:
             was_above = self.position.y + self.height / 2 < self.surface_y
-            self.position.y += self.velocity.y * delta
+            self._fly(self.velocity.y * delta)
             self.velocity.y += config.GRAVITY * delta
             now_above = self.position.y + self.height / 2 < self.surface_y
             if was_above != now_above:
@@ -85,6 +89,24 @@ class Lotus(GameObject):
                 self.is_out = False
                 self.cooldown = config.LOTUS_COOLDOWN
         self.update_bounds()
+
+    def _fly(self, step):
+        """Senkrecht um step weiter - aber nicht in einen anderen Gegner hinein (dann bündig davor
+        anhalten; nach oben: Kopf gestoßen, er fällt zurück)"""
+        inset = self.HITBOX_INSET
+        left, right = self.position.x + inset, self.position.x + self.width - inset
+        top, bottom = self.position.y + inset, self.position.y + self.height - inset
+        inside = [owner for owner, _, _ in enemy_bodies.hits(self.level, (left, top, right, bottom), skip=(self,))]
+        hits = enemy_bodies.hits(self.level, (left, top + step, right, bottom + step), skip=(self,) + tuple(inside))
+        if not hits:
+            self.position.y += step
+            return
+        if step < 0:
+            self.position.y = max(body[3] for _, _, body in hits) - inset
+            self.velocity.y = max(self.velocity.y, 0.0)
+        else:
+            self.position.y = min(body[1] for _, _, body in hits) - self.height + inset
+            self.velocity.y = 0.0
 
     def _center(self):
         return self.position.x + self.width / 2, self.rest_y + self.height / 2
