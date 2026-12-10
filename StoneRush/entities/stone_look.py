@@ -6,7 +6,8 @@ Spuren:
 - STANDARD   die weißen Speed-Linien aus dash.png und grau-brauner Steinstaub
 - LIGHTNING  ein roter Laserstrahl mit zuckenden Blitzen drumherum (animiert, in Lord Slimers Farben)
              und rote Funken
-- LEAVES     keine Linien - der Stein schießt die scharfen Blätter der Wild Empress nach hinten heraus
+- LEAVES     keine Linien - der Stein schießt Blätter nach hinten heraus (ganz normale Blätter, wie sie
+             auch die Waldwächter und die Wild Empress verlieren), die dann zu Boden segeln
 Der Blitz wird hier im Programm als Pixel-Art gezeichnet, in den Grafik-Pixeln des Steins.
 """
 import math
@@ -14,7 +15,7 @@ import random
 import pygame
 import skins
 from sprite_manager import SpriteManager
-from entities.wild_empress import RazorLeaf, blade_image  # die scharfen Blätter der Wild Empress
+from entities.forest_guard import _make_leaf_images, LEAF_GRAVITY, LEAF_MAX_FALL  # die Blätter des Waldwächters
 import config
 
 RED = (255, 32, 32)  # wie die Kugeln und Blitze von Lord Slimer
@@ -68,7 +69,7 @@ class StoneLook:
                                          vy=random.uniform(-110, 110), lifetime=random.uniform(0.12, 0.3),
                                          size=random.uniform(1.2, 2.6), gravity=0.0)
         elif self.trail == "leaves":
-            for _ in range(2):
+            for _ in range(random.randint(2, 3)):
                 particles.add(ShotLeaf(x - direction * 12, y + random.uniform(-8, 4), direction))
         else:
             particles.spawn_ram_particles(x, y, direction)
@@ -78,28 +79,31 @@ class StoneLook:
 
 
 class ShotLeaf:
-    """Ein scharfes Blatt (wie die der Wild Empress), das der Stein beim Dash nach hinten
-    herausschießt: fliegt mit der Spitze voran davon, wird langsamer, sinkt etwas und verblasst.
-    Es tut niemandem etwas. Passt in jedes ParticleSystem."""
+    """Ein ganz normales Blatt (wie die der Waldwächter und der Wild Empress), das der Stein beim Dash
+    nach hinten herausschießt: fliegt erst schnell davon, die Luft bremst es - dann segelt es
+    pendelnd (und kippend) zu Boden und verblasst. Es tut niemandem etwas. Passt in jedes ParticleSystem."""
 
-    FADE = 0.4  # die letzten 40 % seiner Zeit verblasst es
+    FADE = 0.35  # die letzten 35 % seiner Zeit verblasst es
 
     def __init__(self, x, y, direction):
+        self.images = random.choice(_make_leaf_images())
         self.x, self.y = x, y
-        angle = random.uniform(-0.55, 0.4)  # nach hinten, etwas nach oben oder unten gestreut
-        speed = random.uniform(260, 420)
+        angle = random.uniform(-0.6, 0.35)  # nach hinten, etwas nach oben oder unten gestreut
+        speed = random.uniform(200, 340)
         self.vx = -direction * speed * math.cos(angle)
         self.vy = speed * math.sin(angle)
-        self.lifetime = self.max_lifetime = random.uniform(0.35, 0.6)
+        self.lifetime = self.max_lifetime = random.uniform(0.7, 1.1)
+        self.swing = random.uniform(3, 7)  # so weit pendelt es (px)
+        self.swing_speed = random.uniform(3.5, 5.5)
+        self.phase = random.uniform(0, 2 * math.pi)
         self.time = 0.0
 
     def update(self, delta):
         self.time += delta
         self.lifetime -= delta
-        drag = min(1.0, 3.2 * delta)  # die Luft bremst
-        self.vx -= self.vx * drag
-        self.vy -= self.vy * drag * 0.6
-        self.vy += 240.0 * delta
+        self.vx -= self.vx * min(1.0, 4.0 * delta)  # die Luft bremst
+        self.vy -= self.vy * min(1.0, 3.0 * delta)
+        self.vy = min(self.vy + LEAF_GRAVITY * delta, LEAF_MAX_FALL)  # ... und es sinkt langsam
         self.x += self.vx * delta
         self.y += self.vy * delta
 
@@ -107,12 +111,12 @@ class ShotLeaf:
         return self.lifetime <= 0
 
     def render(self, surface, camera_offset):
-        image = blade_image(RazorLeaf.images(), math.atan2(self.vy, self.vx))  # Spitze voran
+        angle = self.time * self.swing_speed + self.phase
+        image = self.images[0 if math.cos(angle) > 0 else 1]  # beim Umkehren kippt das Blatt
+        swing = math.sin(angle) * self.swing * min(1.0, self.time * 3)  # erst geradeaus, dann pendeln
         fade = self.lifetime / self.max_lifetime
-        if fade < self.FADE:
-            image = image.copy()  # (die Bilder teilt es mit den Blättern der Empress)
-            image.set_alpha(max(0, int(255 * fade / self.FADE)))
-        surface.blit(image, (int(self.x - camera_offset[0]) - image.get_width() // 2,
+        image.set_alpha(255 if fade > self.FADE else max(0, int(255 * fade / self.FADE)))
+        surface.blit(image, (int(self.x + swing - camera_offset[0]) - image.get_width() // 2,
                              int(self.y - camera_offset[1]) - image.get_height() // 2))
 
 
