@@ -146,9 +146,10 @@ BLOCK_SIZE = 32.0
 LEVEL_WIDTH_BLOCKS = 100
 LEVEL_HEIGHT_BLOCKS = 20
 # Welten (Biome) mit eigenem Hintergrund und eigenen Blöcken, je 10 Level (siehe world/biome.py):
-# Welt 1 = Level 1-10 (Steinberge, am Ende der Boss), Welt 2 = Level 11-20 (Wald)
+# Welt 1 = Level 1-10 (Steinberge, am Ende der Boss), Welt 2 = Level 11-20 (Wald),
+# Welt 3 = Level 21-30 (Ruinen), Welt 4 = Level 31-40 (Wüste)
 LEVELS_PER_WORLD = 10
-WORLD_COUNT = 3
+WORLD_COUNT = 4
 LEVEL_COUNT = LEVELS_PER_WORLD * WORLD_COUNT
 
 # Colors (RGB format, 0-255)

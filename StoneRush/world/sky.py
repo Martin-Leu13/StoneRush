@@ -7,13 +7,17 @@ Titel, Levelauswahl und Spiel benutzen denselben Himmel - die Wolken ziehen beim
 Bildschirmwechsel einfach weiter.
 
 Im Wald (Welt 2) gibt es keinen Himmel: dort fallen stattdessen Blätter aus den Baumkronen.
+
+In der Wüste (Welt 4) wird Martins gepunkteter Himmel ein weicher Farbverlauf über alle
+Bildschirm-Zeilen. Aus der Sonne kommen Strahlen, um sie herum leuchtet es (langsam pulsierend),
+und die heiße Luft flimmert (systems/effects.py: HeatHaze).
 """
 import math
 import random
 import pygame
 import config
 from sprite_manager import SpriteManager
-from systems.effects import make_light_rays, make_vignette
+from systems.effects import make_light_rays, make_vignette, make_sun_rays, make_halo, SunGlow, HeatHaze
 from world.biome import BIOMES
 
 SKY_COLOR = (0, 51, 255)  # die Himmelsfarbe im Hintergrundbild (assets/background.png)
@@ -149,6 +153,9 @@ class Sky:
         self.width, self.height = size
         self.rng = random.Random(seed)
         self.biome = biome
+        self.time = 0.0
+        self.heat = None  # Hitzeflimmern (Wüste)
+        self.sun_glow = None  # pulsierendes Leuchten um die Sonne (Wüste)
         source = SpriteManager().get_biome_sprite(biome, "background")
         self._build_images(source)
         self.layers = []
@@ -156,8 +163,10 @@ class Sky:
         if not BIOMES[biome]["clouds"] or self.front is None:
             self._make_leaves()
             return
-        self._cloud_images = {(id(layer), shape): self._make_cloud_image(shape, layer["colors"])
-                              for layer in LAYERS for shape in layer["shapes"]}
+        # (in der Wüste eigene Wolkenfarben, siehe world/biome.py)
+        colors = BIOMES[biome].get("sky", {}).get("cloud_colors", [layer["colors"] for layer in LAYERS])
+        self._cloud_images = {(id(layer), shape): self._make_cloud_image(shape, layer_colors)
+                              for layer, layer_colors in zip(LAYERS, colors) for shape in layer["shapes"]}
         for layer in LAYERS:
             clouds = []
             for i in range(layer["count"]):
@@ -171,6 +180,9 @@ class Sky:
     def _build_images(self, source):
         """Hintergrund mit Farbverlauf, Lichtstrahlen und Vignette (hinten) und derselbe ohne Himmel
         (vorne: wird nur dort, wo gerade Wolken sind, über die Wolken gezeichnet)"""
+        if "sky" in BIOMES[self.biome]:
+            self._build_smooth_sky(source, BIOMES[self.biome]["sky"])  # Wüste
+            return
         src_w, src_h = source.get_size()
         size = (self.width, self.height)
         small = source.copy()
@@ -205,6 +217,69 @@ class Sky:
         front = full.convert_alpha()
         front.blit(pygame.transform.scale(mask, size), (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
         self.front = front.subsurface((0, 0, self.width, self.cloud_band)).copy()
+
+    def _build_smooth_sky(self, source, sky):
+        """Wüste: Statt Martins gepunktetem Himmel ein weicher Farbverlauf (jede Bildschirm-Zeile
+        eigene Farbe), Leuchten um die Sonne, Strahlen aus der Sonne, warme Vignette. Die Sonne
+        gehört zum Himmel (die Wolken ziehen vor ihr vorbei), nur die Dünen sind vorne."""
+        src_w, src_h = source.get_size()
+        size = (self.width, self.height)
+        sky_colors = {tuple(c) for c in sky["colors"]}
+        sun_colors = [tuple(c) for c in sky.get("sun", ())]
+        picture = source.convert_alpha()  # Sonne und Dünen (der Himmel wird durchsichtig)
+        mask = pygame.Surface((src_w, src_h), pygame.SRCALPHA)  # weiß nur bei den Dünen
+        mask.fill((255, 255, 255, 255))
+        lowest, sun = -1, []
+        for y in range(src_h):
+            for x in range(src_w):
+                color = tuple(source.get_at((x, y))[:3])
+                if color in sky_colors:
+                    picture.set_at((x, y), (0, 0, 0, 0))
+                    mask.set_at((x, y), (255, 255, 255, 0))
+                    lowest = y
+                elif color in sun_colors:
+                    mask.set_at((x, y), (255, 255, 255, 0))
+                    if color == sun_colors[0]:
+                        sun.append((x, y))  # das Gelbe der Sonne (für ihre Mitte)
+        if lowest < 0:
+            lowest = src_h - 1
+        horizon = (lowest + 1) * self.height // src_h  # unter dieser Bildschirm-Zeile gibt es keinen Himmel
+
+        # weicher Farbverlauf: jede Zeile bis zum Horizont ihre eigene Farbe
+        full = pygame.Surface(size)
+        stops = sky["gradient"]
+        for y in range(self.height):
+            t = min(1.0, y / max(1, horizon - 1))
+            for (t0, c0), (t1, c1) in zip(stops, stops[1:]):
+                if t <= t1:
+                    f = (t - t0) / max(1e-6, t1 - t0)
+                    break
+            full.fill(tuple(round(a + (b - a) * f) for a, b in zip(c0, c1)), (0, y, self.width, 1))
+
+        scale_x, scale_y = self.width / src_w, self.height / src_h
+        if sun:
+            center = (sum(x for x, _ in sun) / len(sun) * scale_x + scale_x / 2,
+                      sum(y for _, y in sun) / len(sun) * scale_y + scale_y / 2)
+            radius = int((max(x for x, _ in sun) - min(x for x, _ in sun) + 1) * scale_x / 2)
+            glow = make_halo((radius * 9, radius * 9), (255, 250, 222), 255)  # warm-weißer Schein
+            full.blit(glow, glow.get_rect(center=(int(center[0]), int(center[1]))))
+            if config.EFFECTS and BIOMES[self.biome].get("light_rays", True):
+                rays, pos = make_sun_rays(size, center, reach=self.width * 0.75)
+                full.blit(rays, pos)
+            if config.EFFECTS:
+                self.sun_glow = SunGlow(center, radius * 3)
+        full.blit(pygame.transform.scale(picture, size), (0, 0))  # Sonne und Dünen
+        if config.EFFECTS:
+            full.blit(make_vignette(size, sky.get("vignette", (0, 0, 24))), (0, 0))
+        self.background = full.convert()
+
+        self.cloud_band = horizon
+        front = full.convert_alpha()
+        front.blit(pygame.transform.scale(mask, size), (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+        self.front = front.subsurface((0, 0, self.width, self.cloud_band)).copy()
+        if config.EFFECTS and BIOMES[self.biome].get("heat"):
+            # flimmert ab einem Viertel der Höhe, am Horizont und darunter am stärksten
+            self.heat = HeatHaze(self.background, self.height // 4, horizon, strength=4.0)
 
     @staticmethod
     def _make_cloud_image(shape, colors, pixel=CLOUD_PIXEL):
@@ -245,6 +320,7 @@ class Sky:
     # ---------------------------------------------------------------- Ablauf
 
     def update(self, delta):
+        self.time += delta
         for layer, clouds in self.layers:
             for i, cloud in enumerate(clouds):
                 cloud.x -= cloud.speed * delta  # von rechts nach links
@@ -259,7 +335,10 @@ class Sky:
                 self.leaves[i] = self._new_leaf()  # unten oder links raus -> neues Blatt oben
 
     def render(self, surface):
-        surface.blit(self.background, (0, 0))
+        if self.heat is not None:
+            self.heat.render(surface, self.time)  # Wüste: die heiße Luft flimmert
+        else:
+            surface.blit(self.background, (0, 0))
         for leaf in self.leaves:
             surface.blit(leaf.image(), leaf.screen_pos())
         band = self.cloud_band
@@ -271,3 +350,5 @@ class Sky:
                 surface.blit(cloud.image, rect, (rect.x - int(cloud.x), rect.y - cloud.y, rect.width, rect.height))
                 # Berge/Büsche an dieser Stelle wieder davor: die Wolke bleibt nur im Blauen sichtbar
                 surface.blit(self.front, rect, rect)
+        if self.sun_glow is not None:
+            self.sun_glow.render(surface, self.time)

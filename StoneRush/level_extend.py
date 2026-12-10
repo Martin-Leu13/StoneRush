@@ -28,6 +28,11 @@ MIN_TOP = 11  # höchste Bodenhöhe im neuen Abschnitt (Zeile, 0 = oben)
 MAX_TOP = 17  # tiefste Bodenhöhe (darunter mindestens 3 Zeilen Boden)
 
 
+# Schwierigkeit 0 (Level 1) ... 1 (Level 30). Fest, damit die gebauten Level gleich bleiben, wenn eine
+# Welt dazukommt. Die Wüste (Level 31-40) geht noch etwas darüber hinaus: dort ist es am schwersten.
+FULL_DIFFICULTY_LEVEL = 30
+
+
 def target_width(level_number):
     """So lang soll ein Level werden: Level 1 155 Blöcke, jedes Level 5 mehr (Level 10: 200)"""
     return 150 + 5 * level_number
@@ -141,7 +146,7 @@ class Generator:
         else:
             self.min_top, self.max_top, self.depth = MIN_TOP, max(MAX_TOP, seam_top), None
         self.rng = rng
-        self.difficulty = (level_number - 1) / max(1, config.LEVEL_COUNT - 1)  # 0 ... 1
+        self.difficulty = (level_number - 1) / (FULL_DIFFICULTY_LEVEL - 1)  # 0 ... 1 (Wüste: bis 1.34)
         self.style = style
         self.ponds = ponds
 
@@ -472,7 +477,7 @@ NEW_STYLES = ["normal", "cracked", "platforms", "normal", "caves"]  # reihum, da
 
 
 def new_level(level_number, seed=None):
-    """Ganz neues Level aus Bausteinen (ab Welt 2: Wald 11-20, Ruinen 21-30): ebener Start, dazwischen
+    """Ganz neues Level aus Bausteinen (ab Welt 2: Wald 11-20, Ruinen 21-30, Wüste 31-40): ebener Start, dazwischen
     Bausteine mit Teichen, ebenes Ende mit dem Ziel. Immer gleich für dieselbe Levelnummer."""
     rng = random.Random(seed if seed is not None else 2000 + level_number)
     width = min(level_file.MAX_WIDTH, target_width(level_number))
@@ -504,9 +509,13 @@ GUARD_HEIGHT = 4  # Felder: so hoch über dem Boden schwebt ein Waldwächter
 GUARD_APART = 10  # Spalten: so weit liegen zwei Waldwächter mindestens auseinander
 
 
+MAX_GUARDS = 7  # mehr Waldwächter bekommt kein gebautes Level (so viele hat Level 29)
+
+
 def guard_count(level_number):
-    """So viele Waldwächter bekommt ein neu gebautes Wald-Level: 1 (Level 11-13) bis 4 (Level 20)"""
-    return 1 + (level_number - config.LEVELS_PER_WORLD - 1) // 3
+    """So viele Waldwächter bekommt ein neu gebautes Level: 1 (Level 11-13) bis 4 (Level 20),
+    ab Level 29 höchstens MAX_GUARDS"""
+    return min(MAX_GUARDS, 1 + (level_number - config.LEVELS_PER_WORLD - 1) // 3)
 
 
 def place_guards(layout, level_number):

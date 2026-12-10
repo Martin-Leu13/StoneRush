@@ -10,6 +10,10 @@ Welt 3 (Level 21-30): Ruinen    - pipes.png (Martins Kanalisation mit Rohren, au
                                    Moos als zerbrechlicher Block, dunkle Ziegel als Hintergrund-Block,
                                    ohne Sonnenstrahlen, statt Blättern fallen Moos-Flocken, Musik W3.wav,
                                    Boss: der Wall Demon
+Welt 4 (Level 31-40): Wüste     - desert.png (Martins Dünen mit Sonne): der gepunktete Himmel wird ein
+                                   weicher Farbverlauf, Wolken, Strahlen aus der Sonne, Hitzeflimmern,
+                                   Sandstein als Boden, Sand als zerbrechlicher Block, dunkler
+                                   Sandstein als Hintergrund-Block, Musik W4.wav
 
 Im Level-Editor kann jedes Level auch das Aussehen (Biom) einer anderen Welt bekommen und jeden
 Boss haben ("biome" und "boss_type" in der Level-Datei, siehe world/level_file.py).
@@ -68,6 +72,34 @@ BIOMES = [
         "leaves": [(3, (70, 94, 14), (47, 61, 12)), (2, (47, 61, 12), (36, 48, 7)),
                    (1, (115, 115, 115), (70, 70, 70))],
         "map": {"ground": (115, 115, 115), "cracked": (70, 94, 14), "back": (36, 36, 36)},
+    },
+    {
+        "id": "desert",
+        "name": "HOT DESERT",
+        "editor_name": "Wüste",
+        "background": "desert.png",  # Martins Wüste: Dünen und Sonne
+        "ground": "sandstone.png",  # Sandstein
+        "cracked": "sand.png",  # Sand (zerbricht beim Rammen)
+        "back": "sandbg.png",  # dunkler Sandstein (ohne Hitbox)
+        "music": "W4.wav",
+        "boss": "demon",  # noch kein eigener Boss: setzt man im Editor einen Boss, kommt der Wall Demon
+        "dark": False,  # helles Bild: schwarze Schrift
+        "clouds": True,
+        "light_rays": True,  # die Strahlen kommen hier aus der Sonne (world/sky.py)
+        "heat": True,  # Hitzeflimmern: die Luft über dem heißen Sand flimmert (systems/effects.py)
+        # Himmel (world/sky.py): Martins gepunkteter Himmel (die zwei Blautöne) wird ein weicher
+        # Farbverlauf - oben tiefblau, am Horizont hell und dunstig vor Hitze. Die Sonne (gelb,
+        # hellgelb, weiß) bleibt, wie sie ist; die Wolken ziehen vor ihr vorbei.
+        "sky": {"colors": [(0, 183, 239), (153, 217, 234)],
+                "sun": [(255, 242, 61), (245, 228, 156), (255, 255, 255)],
+                # Farbverlauf: (Höhe: 0 = ganz oben, 1 = Horizont, Farbe)
+                "gradient": [(0.0, (0, 104, 210)), (0.38, (0, 170, 236)), (0.78, (128, 210, 238)),
+                             (1.0, (240, 234, 196))],
+                # Wolken: hinten blass (fast weiß statt lila), vorne weiß
+                "cloud_colors": [{"L": (236, 250, 255), "B": (208, 238, 252), "S": (172, 216, 238)},
+                                 {"L": (255, 255, 255), "B": (244, 250, 255), "S": (200, 226, 242)}],
+                "vignette": (64, 28, 0)},  # Ecken warm statt dunkelblau
+        "map": {"ground": (249, 210, 29), "cracked": (238, 224, 29), "back": (124, 105, 14)},
     },
 ]
 

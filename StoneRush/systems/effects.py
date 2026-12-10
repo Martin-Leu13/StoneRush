@@ -5,12 +5,14 @@ drübergelegt - so läuft es auch im Browser auf dem Handy flüssig.
 
 - Lichtstrahlen von oben links und Vignette (zu den Ecken hin dunkler) -
   beide fest im Hintergrundbild, siehe world/sky.py
+- in der Wüste (Welt 4): Strahlen aus der Sonne, Leuchten um die Sonne und Hitzeflimmern
 - grünes Leuchten ums Portal
 - weiche Schatten der Blöcke nach rechts unten
 
 Ausschalten: config.EFFECTS = False
 """
 import math
+import random
 import pygame
 import config
 
@@ -50,10 +52,10 @@ def make_light_rays(size):
     return rays.subsurface(area).copy(), area.topleft
 
 
-def make_vignette(size):
+def make_vignette(size, color=(0, 0, 24)):
     """Zu den Ecken hin leicht dunkler. Wird wie die Lichtstrahlen fest in den Hintergrund
     eingerechnet - ein halbdurchsichtiges Bild über dem ganzen Bildschirm wäre pro Bild
-    im Browser zu langsam (Handy!)"""
+    im Browser zu langsam (Handy!). color: Farbe der Ecken (Wüste: warm, wie in Filmen bei Hitze)"""
     width, height = size
     k = 8
     w, h = width // k, height // k
@@ -64,8 +66,146 @@ def make_vignette(size):
             dy = (y + 0.5) / h * 2 - 1
             d = math.hypot(dx * 0.9, dy)
             strength = max(0.0, (d - 0.5) / 0.8)
-            small.set_at((x, y), (0, 0, 24, min(255, int(160 * strength * strength))))
+            small.set_at((x, y), (*color, min(255, int(160 * strength * strength))))
     return _smooth(small, size)
+
+
+def make_sun_rays(size, center, reach, seed=4):
+    """Strahlen, die aus der Sonne herausstrahlen (Wüste): verschieden breite und helle Strahlen
+    rundherum, nach außen auslaufend. Wie die Lichtstrahlen fest im Hintergrund.
+    center: Mitte der Sonne, reach: so weit reichen die Strahlen (px)"""
+    width, height = size
+    k = 8  # klein rechnen, dann weich vergrößern
+    w, h = width // k, height // k
+    # Helligkeit für jede Richtung (360 Stufen) - die Strahlen sind nach außen gleich breite Keile
+    rng = random.Random(seed)
+    steps = 360
+    beams = []
+    count = 16
+    for i in range(count):
+        angle = (i + rng.uniform(-0.3, 0.3)) / count * 2 * math.pi
+        beams.append((angle, rng.uniform(0.05, 0.13), rng.uniform(26, 58)))  # Richtung, Breite, Stärke
+    profile = []
+    for step in range(steps):
+        angle = step / steps * 2 * math.pi
+        alpha = 0.0
+        for beam_angle, beam_width, strength in beams:
+            d = abs((angle - beam_angle + math.pi) % (2 * math.pi) - math.pi) / beam_width
+            if d < 1:
+                alpha += strength * (1 - d * d)
+        profile.append(alpha)
+    cx, cy = center[0] / k, center[1] / k
+    small = pygame.Surface((w, h), pygame.SRCALPHA)
+    for y in range(h):
+        for x in range(w):
+            dx, dy = x + 0.5 - cx, y + 0.5 - cy
+            fade = 1 - math.hypot(dx, dy) * k / reach
+            if fade <= 0:
+                continue
+            step = int((math.atan2(dy, dx) % (2 * math.pi)) / (2 * math.pi) * steps) % steps
+            alpha = profile[step] * fade ** 1.4
+            if alpha > 0.5:
+                small.set_at((x, y), (255, 248, 214, min(255, int(alpha))))
+    rays = _smooth(small, size)
+    area = rays.get_bounding_rect()
+    return rays.subsurface(area).copy(), area.topleft
+
+
+def make_glow(size, color):
+    """Weicher, runder Lichtfleck (in der Mitte color, nach außen schwarz) - zum Aufaddieren"""
+    k = 4
+    w, h = max(2, size[0] // k), max(2, size[1] // k)
+    small = pygame.Surface((w, h))
+    for y in range(h):
+        for x in range(w):
+            dx = (x + 0.5) / w * 2 - 1
+            dy = (y + 0.5) / h * 2 - 1
+            s = max(0.0, 1 - math.hypot(dx, dy)) ** 2
+            small.set_at((x, y), tuple(int(c * s) for c in color))
+    return _smooth(small, size)
+
+
+def make_halo(size, color, alpha):
+    """Weicher, runder Lichtschein in einer Farbe: in der Mitte alpha, nach außen durchsichtig
+    (macht den Himmel um die Sonne hell, statt nur die Farben aufzuaddieren)"""
+    k = 8
+    w, h = max(2, size[0] // k), max(2, size[1] // k)
+    small = pygame.Surface((w, h), pygame.SRCALPHA)
+    for y in range(h):
+        for x in range(w):
+            dx = (x + 0.5) / w * 2 - 1
+            dy = (y + 0.5) / h * 2 - 1
+            s = max(0.0, 1 - math.hypot(dx, dy)) ** 2
+            small.set_at((x, y), (*color, int(alpha * s)))
+    return _smooth(small, size)
+
+
+class SunGlow:
+    """Leuchten um die Sonne, das langsam stärker und schwächer wird (wird aufaddiert:
+    hellt auch Wolken auf, die vor der Sonne vorbeiziehen)"""
+
+    LEVELS = 8  # so viele Helligkeitsstufen fürs Pulsieren
+
+    def __init__(self, center, radius, color=(52, 44, 18)):
+        base = make_glow((radius * 2, radius * 2), color)
+        self.rect = base.get_rect(center=(int(center[0]), int(center[1])))
+        self.frames = []
+        for i in range(self.LEVELS):
+            frame = base.copy()
+            frame.fill((int(255 * (0.45 + 0.55 * i / (self.LEVELS - 1))),) * 3, special_flags=pygame.BLEND_RGB_MULT)
+            self.frames.append(frame)
+
+    def render(self, surface, time):
+        level = (math.sin(time * 1.6) + 1) / 2
+        surface.blit(self.frames[min(self.LEVELS - 1, int(level * self.LEVELS))], self.rect,
+                     special_flags=pygame.BLEND_RGB_ADD)
+
+
+class HeatHaze:
+    """Hitzeflimmern wie in Filmen: Über dem heißen Sand flimmert die Luft. Das Hintergrundbild
+    wird in schmalen Streifen gezeichnet, jeder ein paar Pixel nach links oder rechts verschoben -
+    so laufen Wellen nach oben. Oben im Himmel flimmert es nicht, am Horizont und über dem Sand
+    am stärksten. Kostet kaum etwas: nur Streifen kopieren, nichts wird neu berechnet."""
+
+    STRIP = 2  # px: so hoch ist ein Streifen
+    MARGIN = 4  # px: so weit darf ein Streifen höchstens verrutschen
+
+    def __init__(self, background, start, horizon, strength=3.0):
+        width, height = background.get_size()
+        m = self.MARGIN
+        # Bild mit Rand links und rechts (die äußerste Spalte verlängert), sonst blitzt beim
+        # Verschieben am Rand ein Spalt auf
+        wide = pygame.Surface((width + 2 * m, height)).convert()
+        wide.blit(background, (m, 0))
+        wide.blit(pygame.transform.scale(background.subsurface((0, 0, 1, height)), (m, height)), (0, 0))
+        wide.blit(pygame.transform.scale(background.subsurface((width - 1, 0, 1, height)), (m, height)),
+                  (width + m, 0))
+        self.wide = wide
+        self.width, self.height = width, height
+        self.start = max(0, min(height, start))
+        # Stärke für jeden Streifen: ab start langsam mehr, ab dem Horizont voll
+        self.rows = []
+        for y in range(self.start, height, self.STRIP):
+            t = min(1.0, (y - self.start) / max(1, horizon - self.start))
+            self.rows.append((y, strength * t ** 1.6))
+
+    def render(self, surface, time):
+        """Hintergrund flimmernd zeichnen (statt surface.blit(background, (0, 0)))"""
+        m = self.MARGIN
+        if self.start > 0:
+            surface.blit(self.wide, (0, 0), (m, 0, self.width, self.start))
+        # Streifen mit derselben Verschiebung werden zusammen gezeichnet
+        run_y, run_shift = self.start, 0
+        for y, amp in self.rows:
+            # zwei Wellen, die nach oben laufen: eine feine, schnelle und eine breite, langsame
+            wave = 0.6 * math.sin(y * 0.16 + time * 7.0) + 0.4 * math.sin(y * 0.047 + time * 2.6 + 1.7)
+            shift = max(-m, min(m, round(amp * wave)))
+            if shift != run_shift:
+                if y > run_y:
+                    surface.blit(self.wide, (0, run_y), (m - run_shift, run_y, self.width, y - run_y))
+                run_y, run_shift = y, shift
+        if self.height > run_y:
+            surface.blit(self.wide, (0, run_y), (m - run_shift, run_y, self.width, self.height - run_y))
 
 
 class PortalGlow:

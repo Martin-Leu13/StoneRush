@@ -28,7 +28,7 @@ BOSS_TYPES = {"slimer": Boss, "empress": WildEmpress, "demon": WallDemon}
 
 def boss_id(boss_type=None, biome=0):
     """Welcher Boss kommt: boss_type aus der Level-Datei, sonst der Boss des Bioms
-    (Steinberge: Lord Slimer, Wald: Wild Empress, Ruinen: Wall Demon)"""
+    (Steinberge: Lord Slimer, Wald: Wild Empress, Ruinen und Wüste: Wall Demon)"""
     if boss_type in BOSS_TYPES:
         return boss_type
     return BIOMES[max(0, min(len(BIOMES) - 1, biome))].get("boss", "slimer")
