@@ -24,9 +24,11 @@ from screens.title_screen import TitleScreen
 from screens.level_select_screen import LevelSelectScreen
 from screens.game_screen import GameScreen
 from screens.game_over_screen import GameOverScreen
+from screens.skin_screen import SkinScreen
 from systems.touch_controls import TouchControls
 from world.biome import BIOMES
 import importlib
+import skins
 import config
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -111,6 +113,7 @@ class StoneRushGame:
 
         # Unlocked levels (saved in save.json, survives game over)
         self.progress = Progress()
+        skins.choose_from(self.progress)  # Skin und Dash-Spur aus dem Spielstand
 
         # Current screen and the one to switch to at the start of the next frame
         self.current_screen = None
@@ -312,6 +315,10 @@ class StoneRushGame:
     def show_title(self):
         self.play_music(TITLE_MUSIC)
         self.change_screen(TitleScreen(self))
+
+    def show_skins(self):
+        self.play_music(TITLE_MUSIC)
+        self.change_screen(SkinScreen(self))
 
     def show_level_select(self, selected=None):
         self.play_music(TITLE_MUSIC)

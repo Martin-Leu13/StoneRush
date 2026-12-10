@@ -1,5 +1,6 @@
 """
-Titelbildschirm mit PLAY- und EXIT-Button (im Browser nur PLAY)
+Titelbildschirm mit PLAY-, SKINS- und EXIT-Button (im Browser ohne EXIT).
+SKINS führt ins Skin-Menü (screens/skin_screen.py).
 """
 import math
 import pygame
@@ -9,6 +10,7 @@ from screens import pixel_font
 from entities.enemy import Enemy
 from sprite_manager import SpriteManager
 from world.sky import Sky
+import skins
 import config
 
 TITLE = "STONERUSH"
@@ -23,25 +25,30 @@ class TitleScreen(BaseScreen):
     def __init__(self, game):
         super().__init__(game)
         self.time = 0.0
-        self.focus = 0  # 0 = PLAY, 1 = EXIT
+        self.focus = 0  # 0 = PLAY, 1 = SKINS, 2 = EXIT
         self.sparks = Sparks()
         self.delayed = Delayed()
         center_x = config.WINDOW_WIDTH // 2
         if config.IS_WEB:
             # Im Browser kann man das Spiel nicht beenden -> kein EXIT
-            self.buttons = [Button("PLAY", (center_x, 500), size=(234, 69), scale=5)]
-        else:
             self.buttons = [
                 Button("PLAY", (center_x - 135, 500), size=(234, 69), scale=5),
-                Button("EXIT", (center_x + 135, 500), size=(234, 69), scale=5),
+                Button("SKINS", (center_x + 135, 500), size=(234, 69), scale=5),
+            ]
+        else:
+            self.buttons = [
+                Button("PLAY", (center_x - 250, 500), size=(222, 69), scale=5),
+                Button("SKINS", (center_x, 500), size=(222, 69), scale=5),
+                Button("EXIT", (center_x + 250, 500), size=(222, 69), scale=5),
             ]
 
     def show(self):
         sprite_manager = SpriteManager()
         self.sky = Sky.shared()  # Hintergrund mit ziehenden Wolken
 
-        # Deko: Stein-Spieler und Schleim (Nearest Neighbour -> Pixel bleiben scharf)
-        self.player_sprite = pygame.transform.scale(sprite_manager.get_sprite("player_idle"), (96, 96))
+        # Deko: Stein-Spieler (mit seinem Skin) und Schleim (Nearest Neighbour -> Pixel bleiben scharf)
+        skin = skins.find(skins.SKINS, skins.chosen_skin())
+        self.player_sprite = pygame.transform.scale(sprite_manager.get_player_sprites(skin["image"])["idle"], (96, 96))
         self.slime_sprite = Enemy.make_sprite(5)  # schaut nach links, also zum Stein
 
         # Buchstaben des Titels einzeln (sie schweben in einer Welle)
@@ -68,17 +75,22 @@ class TitleScreen(BaseScreen):
                     self.focus = i
                     self._activate(i)
         elif event.type == pygame.KEYDOWN:
-            if event.key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_TAB):
+            if event.key in (pygame.K_RIGHT, pygame.K_TAB):
                 self.focus = (self.focus + 1) % len(self.buttons)
+            elif event.key == pygame.K_LEFT:
+                self.focus = (self.focus - 1) % len(self.buttons)
             elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE):
                 self._activate(self.focus)
             elif event.key == pygame.K_ESCAPE and not config.IS_WEB:
                 self.game.quit()
 
     def _activate(self, index):
-        self.buttons[index].press(self.sparks)
-        if index == 0:
+        button = self.buttons[index]
+        button.press(self.sparks)
+        if button.text == "PLAY":
             self.delayed.start(self.game.show_level_select)
+        elif button.text == "SKINS":
+            self.delayed.start(self.game.show_skins)
         else:
             self.delayed.start(self.game.quit)
 

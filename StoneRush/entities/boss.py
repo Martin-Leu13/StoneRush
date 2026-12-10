@@ -239,6 +239,7 @@ class Boss:
     config.EMPRESS_... statt config.BOSS_... (siehe CONFIG und _cfg)."""
 
     CONFIG = "BOSS_"  # Vorsilbe seiner Zahlen in config.py
+    ID = "slimer"  # so heißt er im Spielstand (besiegte Bosse schalten Skins frei, siehe skins.py)
     NAME = "LORD SLIMER"  # über der Boss-Leiste und bei "... DEFEATED!"
     BAR_COLORS = ((255, 0, 85), (255, 120, 160))  # Boss-Leiste: Farbe, Glanz oben
     MAP_COLORS = ((255, 0, 85), (150, 150, 150))  # Minimap im Editor: oben, unten

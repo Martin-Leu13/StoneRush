@@ -57,6 +57,9 @@ class SpriteManager:
         left = min(dash.get_bounding_rect().left, body.left)
         self._sprites["player_dash"] = dash.subsurface(
             (left, body.top, body.right - left, body.height)).copy()
+        # (für die Skins, siehe get_player_sprites)
+        self._player_canvases = (idle, walk, dash, body, (left, body.top, body.right - left, body.height))
+        self._skin_sprites = {}
 
         # Blöcke und Hintergrundbild jeder Welt (world/biome.py). Fehlt ein Bild, nimmt die Welt
         # das Bild von Welt 1. Die alten Namen ("block_ground", "background", ...) sind Welt 1.
@@ -132,6 +135,36 @@ class SpriteManager:
     def get_sprite(self, name):
         """Get a sprite by name"""
         return self._sprites.get(name)
+
+    def get_player_sprites(self, skin_image=None):
+        """Bilder des Steins mit einem Skin (skins.py): {"idle", "walk", "dash"} - ausgeschnitten wie
+        "player_idle", "player_walk" und "player_dash". skin_image: Martins Bild des stehenden Steins
+        mit Skin (z.B. "mossy.png", gleich große Leinwand wie idle.png) - None = normaler Stein.
+        Laufen und Dash bekommen den Skin automatisch: Überall, wo walk.png / dash.png genauso
+        aussehen wie idle.png (der Körper), kommt das Pixel aus dem Skin-Bild - die Beine beim
+        Laufen und die Speed-Linien beim Dash bleiben."""
+        cached = self._skin_sprites.get(skin_image)
+        if cached is not None:
+            return cached
+        idle, walk, dash, body, dash_rect = self._player_canvases
+        path = os.path.join(os.path.dirname(__file__), "assets", skin_image) if skin_image else None
+        if path is None or not os.path.exists(path):
+            sprites = {"idle": self._sprites["player_idle"], "walk": self._sprites["player_walk"],
+                       "dash": self._sprites["player_dash"]}
+        else:
+            skin = pygame.image.load(path).convert_alpha()
+            dressed = []
+            for pose in (idle, walk, dash):
+                image = pose.copy()
+                for x in range(min(pose.get_width(), skin.get_width())):
+                    for y in range(min(pose.get_height(), skin.get_height())):
+                        if pose.get_at((x, y)) == idle.get_at((x, y)):
+                            image.set_at((x, y), skin.get_at((x, y)))
+                dressed.append(image)
+            sprites = {"idle": dressed[0].subsurface(body).copy(), "walk": dressed[1].subsurface(body).copy(),
+                       "dash": dressed[2].subsurface(dash_rect).copy()}
+        self._skin_sprites[skin_image] = sprites
+        return sprites
 
     def get_biome_sprite(self, biome_index, name):
         """Bild einer Welt: "background", "block_ground", "block_cracked" oder "block_background"

@@ -239,6 +239,9 @@ class GameScreen(BaseScreen):
             self.newly_unlocked = (not self.victory and hasattr(progress, "is_unlocked")
                                    and not progress.is_unlocked(self.current_level + 1))
             progress.complete_level(self.current_level)  # schaltet das nächste Level frei
+            defeat_boss = getattr(progress, "defeat_boss", None)
+            if boss is not None and boss.finished and defeat_boss is not None:
+                defeat_boss(boss.ID)  # schaltet Skins und Dash-Spuren frei (skins.py)
             return
 
         # Fell into the abyss: lose ONE life and restart the level

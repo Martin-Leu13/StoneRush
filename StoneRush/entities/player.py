@@ -8,6 +8,7 @@ import random
 from entities.game_object import GameObject
 from enums import PlayerState, Direction
 from sprite_manager import SpriteManager
+from entities.stone_look import StoneLook
 import config
 
 
@@ -94,65 +95,16 @@ class Player(GameObject):
         self.state_change_delay = 0.03  # 30ms Verzögerung (ca. 2 Frames)
         self.pending_state = None  # Anstehender State-Wechsel
 
-        # Load sprites
+        # Bilder: Skin und Dash-Spur, die im Skin-Menü gewählt sind (skins.py, entities/stone_look.py)
         self.sprite_manager = SpriteManager()
-        self.sprite_idle = self.sprite_manager.get_sprite("player_idle")
-        self.sprite_walk = self.sprite_manager.get_sprite("player_walk")
-
-        # Target size for both sprites (must be exactly the same)
-        target_size = (int(config.PLAYER_SIZE), int(config.PLAYER_SIZE))
-
-        # Scale sprites to match player size
-        if self.sprite_idle:
-            original_size = self.sprite_idle.get_size()
-            print(f"idle.png original size: {original_size}")
-            self.sprite_idle = pygame.transform.scale(self.sprite_idle, target_size)
-            final_size = self.sprite_idle.get_size()
-            print(f"[OK] idle.png scaled to: {final_size}")
-        else:
-            print("[ERROR] idle.png NOT loaded!")
-
-        if self.sprite_walk:
-            original_size = self.sprite_walk.get_size()
-            print(f"walk.png original size: {original_size}")
-            self.sprite_walk = pygame.transform.scale(self.sprite_walk, target_size)
-            final_size = self.sprite_walk.get_size()
-            print(f"[OK] walk.png scaled to: {final_size}")
-        else:
-            print("[ERROR] walk.png NOT loaded!")
-
-        self.sprite_dash, self.dash_trail_width = self._make_dash_sprite(target_size)
-
-        # Verify both sprites are exactly the same size
-        if self.sprite_idle and self.sprite_walk:
-            if self.sprite_idle.get_size() == self.sprite_walk.get_size():
-                print(f"[OK] Both sprites are the same size: {target_size}")
-            else:
-                print(f"[WARNING] Sprite sizes don't match!")
-                print(f"  idle: {self.sprite_idle.get_size()}")
-                print(f"  walk: {self.sprite_walk.get_size()}")
-
-    def _make_dash_sprite(self, target_size):
-        """Dash-Bild: der Stein wird genau wie beim Stehen skaliert (damit nichts springt),
-        die Speed-Linien hängen links daneben. Gibt (Bild, Breite der Linien) zurück."""
-        dash = self.sprite_manager.get_sprite("player_dash")
-        idle = self.sprite_manager.get_sprite("player_idle")  # unskaliert
-        if dash is None or idle is None:
-            return None, 0
-        body_w, height = idle.get_width(), dash.get_height()
-        trail_w = dash.get_width() - body_w  # Pixel links vom Stein (Speed-Linien)
-        trail_px = round(trail_w * target_size[0] / body_w)
-
-        image = pygame.Surface((trail_px + target_size[0], target_size[1]), pygame.SRCALPHA)
-        body = dash.subsurface((trail_w, 0, body_w, height))
-        image.blit(pygame.transform.scale(body, target_size), (trail_px, 0))
-        if trail_w > 0:
-            trail = dash.subsurface((0, 0, trail_w, height))
-            image.blit(pygame.transform.scale(trail, (trail_px, target_size[1])), (0, 0))
-        return image, trail_px
+        self.look = StoneLook()
+        self.sprite_idle = self.look.idle
+        self.sprite_walk = self.look.walk
+        self.look_time = 0.0  # Sekunden (für die animierte Spur)
 
     def update(self, delta):
         """Update player state and timers"""
+        self.look_time += delta
         # Update impact freeze timer
         if self.is_impact_frozen:
             self.impact_freeze_timer -= delta
@@ -192,16 +144,12 @@ class Player(GameObject):
             if self.dash_energy > self.max_dash_energy:
                 self.dash_energy = self.max_dash_energy
 
-        # Spawn particles while ramming
+        # Spawn particles while ramming (Steinstaub, rote Funken oder Blätter - je nach Dash-Spur)
         if self.state == PlayerState.RAMMING and self.particle_system:
-            self.ram_particle_timer += delta
-            # Spawn particles every 0.05 seconds (20 times per second)
-            if self.ram_particle_timer >= 0.05:
-                self.ram_particle_timer = 0
-                # Spawn particles at player's center
-                spawn_x = self.position.x + self.width / 2
-                spawn_y = self.position.y + self.height / 2
-                self.particle_system.spawn_ram_particles(spawn_x, spawn_y, self.facing_direction.get_value())
+            spawn_x = self.position.x + self.width / 2
+            spawn_y = self.position.y + self.height / 2
+            direction = self.locked_dash_direction or self.facing_direction
+            self.look.emit(self.particle_system, spawn_x, spawn_y, direction.get_value(), delta)
 
         # Update grounded stabilization timers
         if self.is_grounded:
@@ -459,12 +407,13 @@ class Player(GameObject):
         direction = self.facing_direction
         # auch beim kurzen Einfrieren nach einem Treffer im Dash bleibt das Dash-Bild
         dashing = self.state == PlayerState.RAMMING or (self.is_impact_frozen and self.was_ramming_before_freeze)
-        if dashing and self.sprite_dash:
-            current_sprite = self.sprite_dash.copy()
+        if dashing:
+            image, trail_width = self.look.dash_image(self.look_time)
+            current_sprite = image.copy()
             sprite_name = "dash"
             direction = self.locked_dash_direction or self.facing_direction
             if direction == Direction.RIGHT:
-                screen_x -= self.dash_trail_width  # Speed-Linien hinter dem Stein
+                screen_x -= trail_width  # die Spur hinter dem Stein
         elif self.state == PlayerState.WALKING:
             # Alternate between idle and walk sprite when walking
             if self.animation_controller.is_walking_frame():
@@ -494,5 +443,5 @@ class Player(GameObject):
                 # (nur die Farbe aufhellen - durchsichtige Pixel bleiben durchsichtig, sonst blinkt ein Kasten)
                 current_sprite.fill((255, 255, 255), special_flags=pygame.BLEND_RGB_ADD)
 
-            # Draw the sprite (die Speed-Linien beim Dash sind im Bild dash.png)
+            # Draw the sprite (die Spur beim Dash ist im Dash-Bild, siehe entities/stone_look.py)
             surface.blit(current_sprite, (int(screen_x), int(screen_y)))

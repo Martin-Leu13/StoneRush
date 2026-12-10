@@ -188,6 +188,7 @@ class WallDemon(Boss):
     """Der Wall Demon (siehe oben). position = linke obere Ecke der Wand."""
 
     CONFIG = "DEMON_"
+    ID = "demon"
     NAME = "WALL DEMON"
     BAR_COLORS = (BLUE, LIGHT_BLUE)
     MAP_COLORS = (STONE, BLUE)

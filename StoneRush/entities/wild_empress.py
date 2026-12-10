@@ -176,6 +176,7 @@ class WildEmpress(Boss):
     dass ihr Körper genau in der Mitte ist (beim Umdrehen wechseln nur die Flügel die Seite)."""
 
     CONFIG = "EMPRESS_"
+    ID = "empress"
     NAME = "WILD EMPRESS"
     BAR_COLORS = ((0, 179, 51), (60, 230, 90))
     MAP_COLORS = ((0, 179, 51), GOLD)

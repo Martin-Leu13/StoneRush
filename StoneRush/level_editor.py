@@ -466,6 +466,11 @@ class LevelEditor:
             self._request(self._quit_now, "Editor beenden")
             return
         if self.test_screen is not None:
+            if hasattr(event, "pos"):
+                # das Spiel ist in der Mitte des Editor-Fensters: Maus auf das Spielbild umrechnen
+                # (sonst trifft man im Pause-Menü keinen Knopf)
+                left, top = self._test_rect().topleft
+                event = pygame.event.Event(event.type, {**event.dict, "pos": (event.pos[0] - left, event.pos[1] - top)})
             self.test_screen.handle_event(event)
             return
         if self.confirm is not None:
@@ -981,11 +986,15 @@ class LevelEditor:
         if self.confirm is not None:
             self._render_confirm()
 
+    @staticmethod
+    def _test_rect():
+        """Wo das Spiel beim Testen im Editor-Fenster ist (in der Mitte)"""
+        return pygame.Rect((WINDOW_WIDTH - config.WINDOW_WIDTH) // 2, (WINDOW_HEIGHT - config.WINDOW_HEIGHT) // 2,
+                           config.WINDOW_WIDTH, config.WINDOW_HEIGHT)
+
     def _render_test(self):
         self.screen.fill(config.COLOR_BLACK)
-        game_rect = pygame.Rect((WINDOW_WIDTH - config.WINDOW_WIDTH) // 2,
-                                (WINDOW_HEIGHT - config.WINDOW_HEIGHT) // 2,
-                                config.WINDOW_WIDTH, config.WINDOW_HEIGHT)
+        game_rect = self._test_rect()
         self.test_screen.render(self.screen.subsurface(game_rect))
         caption = self.font.render(f"TEST Level {self.level_number}  -  ESC: zurück zum Editor", True, COLOR_TEXT)
         self.screen.blit(caption, caption.get_rect(center=(WINDOW_WIDTH // 2, game_rect.top // 2)))

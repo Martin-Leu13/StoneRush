@@ -1,5 +1,6 @@
 """
-Spielfortschritt: welche Level freigeschaltet und abgeschlossen sind.
+Spielfortschritt: welche Level freigeschaltet und abgeschlossen sind, welche Bosse besiegt sind
+und welchen Skin / welche Dash-Spur man gewählt hat (skins.py).
 Wird in save.json gespeichert und bleibt auch nach Game Over und Neustart erhalten.
 In der Browser-Version steht er stattdessen im localStorage des Browsers.
 
@@ -10,6 +11,7 @@ freigeschaltet eingetragen sind (es zählen nur die wirklich geschafften Level).
 import json
 import os
 import config
+from world.biome import BIOMES
 
 SAVE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "save.json")
 BROWSER_SAVE_KEY = "stonerush_save"
@@ -33,6 +35,9 @@ class Progress:
         self.path = path
         self.unlocked_level = 1  # höchstes freigeschaltetes Level
         self.completed = set()
+        self.bosses = set()  # besiegte Bosse ("slimer", "empress", "demon")
+        self.skin = "standard"  # gewählter Skin und gewählte Dash-Spur (skins.py)
+        self.trail = "standard"
         self.load()
 
     def _read_text(self):
@@ -61,9 +66,14 @@ class Progress:
             self.completed = {int(n) for n in data.get("completed", [])
                               if 1 <= int(n) <= config.LEVEL_COUNT}
             self._unlock_in_order()
+            self.bosses = {str(b) for b in data.get("bosses", [])}
+            self.skin = str(data.get("skin", "standard"))
+            self.trail = str(data.get("trail", "standard"))
         except Exception:
             self.unlocked_level = 1
             self.completed = set()
+            self.bosses = set()
+            self.skin = self.trail = "standard"
 
     def _unlock_in_order(self):
         """Ab Level 1 der Reihe nach: jedes geschaffte Level schaltet das nächste frei - auch wenn
@@ -76,7 +86,8 @@ class Progress:
         self.completed = {n for n in self.completed if n <= level}
 
     def save(self):
-        data = {"unlocked_level": self.unlocked_level, "completed": sorted(self.completed)}
+        data = {"unlocked_level": self.unlocked_level, "completed": sorted(self.completed),
+                "bosses": sorted(self.bosses), "skin": self.skin, "trail": self.trail}
         try:
             self._write_text(json.dumps(data, indent=2))
         except Exception as e:
@@ -92,4 +103,28 @@ class Progress:
         """Level als geschafft markieren und das nächste freischalten"""
         self.completed.add(level_number)
         self._unlock_in_order()
+        self.save()
+
+    def defeat_boss(self, boss_id):
+        """Boss besiegt (schaltet Skins und Dash-Spuren frei, siehe skins.py)"""
+        if boss_id not in self.bosses:
+            self.bosses.add(boss_id)
+            self.save()
+
+    def has_defeated(self, boss_id):
+        """Ist dieser Boss besiegt? Auch, wenn das letzte Level seiner Welt geschafft ist (dort ist
+        er der Boss) - so zählen auch Bosse, die vor dem Skin-Menü besiegt wurden."""
+        if boss_id in self.bosses:
+            return True
+        for world, biome in enumerate(BIOMES, start=1):
+            if biome["boss"] == boss_id and world * config.LEVELS_PER_WORLD in self.completed:
+                return True
+        return False
+
+    def choose_look(self, skin=None, trail=None):
+        """Skin / Dash-Spur gewählt (im Skin-Menü) - wird gleich gespeichert"""
+        if skin is not None:
+            self.skin = skin
+        if trail is not None:
+            self.trail = trail
         self.save()
