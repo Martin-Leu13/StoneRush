@@ -27,7 +27,8 @@ Format (Zeile 0 = oben, Spalte 0 = links, ein Feld = ein 32x32-Block):
   "boss": [spalte, zeile]         optional: Feld, auf dem die Mitte des Bosses liegt. Mit Boss gibt es
                                   kein Ziel - das Level ist geschafft, wenn der Boss besiegt ist.
                                   ("goal" bleibt trotzdem gespeichert.)
-  "boss_type": "slimer"           optional: welcher Boss ("slimer" = Lord Slimer, "empress" = Wild Empress, "demon" = Wall Demon).
+  "boss_type": "slimer"           optional: welcher Boss ("slimer" = Lord Slimer, "empress" = Wild Empress, "demon" = Wall Demon,
+                                  "sphere" = Mumien-Sphere).
                                   Fehlt es, kommt der Boss des Bioms.
   "biome": "forest"               optional: Aussehen, Musik und Boss einer anderen Welt ("stone" = Steinberge,
                                   "forest" = Wald, "ruins" = Ruinen, "desert" = Wüste). Fehlt es, gilt die Welt
@@ -88,7 +89,7 @@ class LevelLayout:
         self.alpha_sliders = set()
         self.desert_slimes = set()  # Felder aus enemies, auf denen ein Wüstenschleim sitzt
         self.boss = None  # (Spalte, Zeile) der Mitte des Bosses - mit Boss gibt es kein Ziel
-        self.boss_type = None  # "slimer" / "empress" / "demon" - None: der Boss des Bioms
+        self.boss_type = None  # "slimer" / "empress" / "demon" / "sphere" - None: der Boss des Bioms
         self.biome = None  # "stone" / "forest" - None: die Welt des Levels
 
     def copy(self):

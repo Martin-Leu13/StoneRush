@@ -13,7 +13,8 @@ Welt 3 (Level 21-30): Ruinen    - pipes.png (Martins Kanalisation mit Rohren, au
 Welt 4 (Level 31-40): Wüste     - desert.png (Martins Dünen mit Sonne): der gepunktete Himmel wird ein
                                    weicher Farbverlauf, Wolken, Strahlen aus der Sonne, Hitzeflimmern,
                                    Sandstein als Boden, Sand als zerbrechlicher Block, dunkler
-                                   Sandstein als Hintergrund-Block, Musik W4.wav
+                                   Sandstein als Hintergrund-Block, Musik W4.wav,
+                                   Boss: die Mumien-Sphere
 
 Im Level-Editor kann jedes Level auch das Aussehen (Biom) einer anderen Welt bekommen und jeden
 Boss haben ("biome" und "boss_type" in der Level-Datei, siehe world/level_file.py).
@@ -21,7 +22,8 @@ Boss haben ("biome" und "boss_type" in der Level-Datei, siehe world/level_file.p
 import config
 
 # Die Bosse (world/level.py: BOSS_TYPES) - Name in der Level-Datei -> Name im Editor
-BOSS_IDS = {"slimer": "Lord Slimer", "empress": "Wild Empress", "demon": "Wall Demon"}
+BOSS_IDS = {"slimer": "Lord Slimer", "empress": "Wild Empress", "demon": "Wall Demon",
+            "sphere": "Mumien-Sphere"}
 
 BIOMES = [
     {
@@ -82,7 +84,7 @@ BIOMES = [
         "cracked": "sand.png",  # Sand (zerbricht beim Rammen)
         "back": "sandbg.png",  # dunkler Sandstein (ohne Hitbox)
         "music": "W4.wav",
-        "boss": "demon",  # noch kein eigener Boss: setzt man im Editor einen Boss, kommt der Wall Demon
+        "boss": "sphere",  # die Mumien-Sphere (entities/mummified_sphere.py)
         "dark": False,  # helles Bild: schwarze Schrift
         "clouds": True,
         "light_rays": True,  # die Strahlen kommen hier aus der Sonne (world/sky.py)

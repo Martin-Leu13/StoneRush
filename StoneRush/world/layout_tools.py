@@ -10,7 +10,8 @@ Werkzeuge (ids wie in community.WORLD_TOOLS):
   guard                    Waldwächter
   slider, alpha            Gleitstein, Alpha-Gleitstein (nochmal antippen = drehen)
   player, goal             Start, Ziel
-  slimer, empress, demon   die Bosse
+  slimer, empress, demon,  die Bosse
+  sphere
   background               Hintergrund-Stein
   water, suspicious        Wasser, verdächtiges Wasser (mit Lotus)
   eraser                   Radierer
@@ -21,7 +22,7 @@ from entities.sliding_block import next_direction
 BLOCK_TOOLS = {"ground": GROUND, "cracked": CRACKED}
 SLIME_TOOLS = ("enemy", "desert")
 SLIDER_TOOLS = ("slider", "alpha")
-BOSS_TOOLS = {"slimer": "slimer", "empress": "empress", "demon": "demon"}
+BOSS_TOOLS = {"slimer": "slimer", "empress": "empress", "demon": "demon", "sphere": "sphere"}
 BACK_TOOLS = {"background": BACK_ROCK}
 WATER_TOOLS = {"water": WATER, "suspicious": SUSPICIOUS_WATER}
 

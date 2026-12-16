@@ -66,7 +66,7 @@ TOOLS = [  # (id, Name) - zwei nebeneinander, in der Reihenfolge der Welten
     ("water", "WATER"), ("suspicious", "SUSPICIOUS WATER"),
     ("empress", "WILD EMPRESS"), ("slider", "SLIDING STONE"),
     ("demon", "WALL DEMON"), ("alpha", "ALPHA SLIDER"),
-    ("desert", "DESERT SLIME"),
+    ("desert", "DESERT SLIME"), ("sphere", "MUMMIFIED SPHERE"),
 ]
 TOOL_NAMES = dict(TOOLS)
 LAYER_TOOLS = set(BACK_TOOLS) | set(WATER_TOOLS)  # damit werden die Blöcke durchsichtig
@@ -79,6 +79,7 @@ SPARK_COLORS = {  # Funken beim Setzen
     "slider": [(150, 170, 200), (255, 255, 255)], "alpha": [(146, 107, 183), (255, 200, 255)],
     "slimer": [(255, 126, 0), (255, 194, 14)], "empress": [(255, 90, 160), (60, 200, 90)],
     "demon": [(255, 60, 30), (120, 0, 0)],
+    "sphere": [(255, 126, 0), (255, 249, 189)],
 }
 
 
@@ -199,7 +200,7 @@ class LevelMakerScreen(BaseScreen):
             suspicious.blit(self.lotus, (0, 3))
         suspicious.blit(self.img["water"], (0, 0))
         self.img["suspicious"] = suspicious
-        for name in ("slimer", "empress", "demon"):
+        for name in ("slimer", "empress", "demon", "sphere"):
             frame = self.boss_art[name][0][0]
             self.img[name] = frame.subsurface(frame.get_bounding_rect()).copy()
 

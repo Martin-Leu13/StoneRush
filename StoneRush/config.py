@@ -160,6 +160,38 @@ DEMON_RAIN_GRAVITY = 1500.0  # px/s²: so schnell werden sie beim Fallen schnell
 DEMON_RAIN_SPEED = 720.0  # px/s: ... höchstens so schnell
 DEMON_RAIN_RISE_SPEED = 650.0  # px/s: so schnell fliegen sie danach zum Himmel
 
+# Mumien-Sphere (Boss von Welt 4, entities/mummified_sphere.py) - wie beim Wall Demon
+SPHERE_SPRITE_SCALE = 3  # 44x46 Grafik-Pixel (ohne den roten Rand) -> 132 x 138 px
+SPHERE_HITS = 10  # so oft muss man sie rammen (nur ohne Schutzfeld)
+SPHERE_FRAME_TIME = 0.2  # (sie hat nur ein Bild - die Pupillen bewegen sich von selbst)
+SPHERE_ACTIVATE_RANGE = 520.0  # px: so nah muss der Stein kommen, damit der Kampf beginnt
+SPHERE_SPEED = 140.0  # px/s: so schnell schwebt sie
+SPHERE_HOVER_ABOVE = 270.0  # px: so hoch über dem Stein schwebt sie beim Angreifen
+SPHERE_SHIELD_TIME = 7.5  # s: so lange greift sie mit Schutzfeld an ...
+SPHERE_OPEN_TIME = 3.0  # s: ... und so lange ist sie danach ohne Schutzfeld unten (jetzt rammen!)
+SPHERE_LOW_DISTANCE = 190.0  # px: so weit neben dem Stein kommt sie dann herunter
+SPHERE_SHOT_INTERVAL = 1.9  # s zwischen zwei Salven aus den drei Pupillen (schneller, je weniger Leben)
+SPHERE_SHOT_CHARGE = 0.45  # s: so lange leuchtet eine Pupille auf, bevor ihr Blitzring kommt
+SPHERE_SHOT_GAP = 0.22  # s zwischen den Blitzringen einer Salve (eine Pupille nach der anderen)
+SPHERE_SHOT_SPEED = 230.0  # px/s: so schnell fliegen die Blitzringe
+SPHERE_SHOT_LEAD = 0.7  # zielt dahin, wo der Stein gleich ist (wie BOSS_SHOT_LEAD)
+SPHERE_SUMMON_AT = 1.8  # s nach Beginn des Angriffs beschwört sie Wüstenschleime ...
+SPHERE_SUMMON_SLIMES = 2  # ... so viele (ab halber Kraft einen mehr) ...
+SPHERE_MAX_SLIMES = 4  # ... aber nie mehr als so viele gleichzeitig
+SPHERE_SUMMON_WARN = 0.9  # s leuchtet der Zauberkreis im Sand, dann springt der Schleim heraus
+SPHERE_RAIN_AT = 4.4  # s nach Beginn des Angriffs: Alpha-Gleitsteinregen
+SPHERE_RAIN_BLOCKS = 4  # so viele Alpha-Gleitsteine pro Regen (ab halber Kraft zwei mehr)
+SPHERE_RAIN_SPREAD = 7  # Spalten: so weit links und rechts vom Stein können sie fallen
+SPHERE_RAIN_WARN = 0.9  # s vorher blinkt unten (lila), wo sie landen
+SPHERE_RAIN_GAP = 0.15  # s zwischen zwei Alpha-Gleitsteinen
+SPHERE_RAIN_GRAVITY = 1800.0  # px/s²: so schnell werden sie beim Fallen schneller ...
+SPHERE_RAIN_SPEED = 820.0  # px/s: ... höchstens so schnell
+SPHERE_RAIN_RISE_SPEED = 650.0  # px/s: so schnell fliegen sie danach zum Himmel
+SPHERE_RAIN_LURK = 0.6  # s: so lange schauen sie nach dem Aufprall links und rechts nach dem Stein ...
+SPHERE_RAIN_REACTION = 0.3  # ... sehen sie ihn, zittern sie so lange und schießen dann zu ihm hin
+SPHERE_RAIN_SIGHT = 224.0  # px: so weit sehen sie dabei (7 Blöcke)
+SPHERE_RAIN_DASH = 288.0  # px: so weit schießen sie höchstens (9 Blöcke) - dann bremsen sie und gleiten zurück
+
 # Block settings
 BLOCK_SIZE = 32.0
 

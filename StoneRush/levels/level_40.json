@@ -73,5 +73,10 @@
   345,
   14
  ],
- "enemies": []
+ "enemies": [],
+ "boss": [
+  41,
+  6
+ ],
+ "boss_type": "sphere"
 }

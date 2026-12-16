@@ -75,12 +75,15 @@ class BlueShot(BossShot):
 class FallingBlock(SlidingBlock):
     """Ein Gleitstein aus dem Gleitsteinregen: wartet unsichtbar über dem Level (unten blinkt,
     wo er landet), fällt dann immer schneller herunter, prallt auf - und fliegt zum Himmel davon.
-    Beim Fallen ist er ein ganz normaler Gleitstein (schiebt, zerquetscht, zerbricht)."""
+    Beim Fallen ist er ein ganz normaler Gleitstein (schiebt, zerquetscht, zerbricht).
+    (Die Mumien-Sphere lässt Alpha-Gleitsteine regnen: entities/mummified_sphere.py)"""
 
     SKY_OPEN = True  # er kommt von oben herein
-    SOLID_KINDS = ("lotus",)  # durch seinen Wall Demon fällt er hindurch
+    SOLID_KINDS = ("lotus",)  # durch seinen Boss fällt er hindurch
     START_SPEED = 120.0
     RISE_ACCELERATION = 2200.0
+    RAIN = "DEMON_RAIN_"  # seine Zahlen in config.py: DEMON_RAIN_SPEED, ...
+    WARN_COLORS = (BLUE, ICE, LIGHT_BLUE)  # blinkender Rahmen (außen, innen) und Pfeile
 
     def __init__(self, col, level, delay):
         super().__init__(col, 0, "down", level)
@@ -118,7 +121,7 @@ class FallingBlock(SlidingBlock):
         elif self.state == "fall":
             self._check_water()
             slow = config.WATER_SPEED_FACTOR if self.in_water else 1.0
-            self.speed = min(config.DEMON_RAIN_SPEED, self.speed + config.DEMON_RAIN_GRAVITY * delta)
+            self.speed = min(self._rain("SPEED"), self.speed + self._rain("GRAVITY") * delta)
             if self._move(self.dir, self.speed * slow * delta):
                 self._bump()
             elif self.squeezed:
@@ -126,15 +129,23 @@ class FallingBlock(SlidingBlock):
         elif self.state == "bump":
             self.timer -= delta
             if self.timer <= 0:
-                self._shake_off()
-                self.state, self.speed = "rise", 0.0
+                self._after_bump()
         elif self.state == "rise":
             # Zum Himmel: denselben Weg zurück, den er heruntergefallen ist (dort ist frei)
-            self.speed = min(config.DEMON_RAIN_RISE_SPEED, self.speed + self.RISE_ACCELERATION * delta)
+            self.speed = min(self._rain("RISE_SPEED"), self.speed + self.RISE_ACCELERATION * delta)
             self.position.y -= self.speed * delta
             if self.position.y + self.height < -4:
                 self.state = "gone"  # oben aus dem Bild - weg
         self.update_bounds()
+
+    def _rain(self, name):
+        """Eine seiner Zahlen aus config.py (Wall Demon: DEMON_RAIN_..., Mumien-Sphere: SPHERE_RAIN_...)"""
+        return getattr(config, self.RAIN + name)
+
+    def _after_bump(self):
+        """Nach dem Aufprall: zum Himmel davonfliegen"""
+        self._shake_off()
+        self.state, self.speed = "rise", 0.0
 
     def _shake_off(self):
         """Bevor er zum Himmel fliegt: Wer auf ihm steht, rutscht zur Seite herunter (wenn dort Platz ist)"""
@@ -161,14 +172,18 @@ class FallingBlock(SlidingBlock):
         if self.shake_time > 0:
             x += random.randint(-self.SHAKE, self.SHAKE)
             y += random.randint(-self.SHAKE, self.SHAKE)
-        images = SlidingBlock._images
+        images = self._get_images()
         if not images:
-            pygame.draw.rect(surface, STONE, (int(x), int(y), int(self.width), int(self.height)))
+            pygame.draw.rect(surface, self.DUST_COLORS[0], (int(x), int(y), int(self.width), int(self.height)))
             return
-        surface.blit(images["up" if self.state == "rise" else "down"], (int(x), int(y)))
+        surface.blit(images[self._image_name()], (int(x), int(y)))
+
+    def _image_name(self):
+        """Wohin das Auge schaut: beim Fallen nach unten, beim Davonfliegen nach oben"""
+        return "up" if self.state == "rise" else "down"
 
     def _render_warning(self, surface, camera_offset):
-        """Blauer blinkender Rahmen dort, wo er gleich landet (und Pfeile darüber)"""
+        """Blinkender Rahmen dort, wo er gleich landet (und Pfeile darüber) - beim Wall Demon blau"""
         if self.landing is None:
             return
         blink = (pygame.time.get_ticks() // 90) % 2 == 0 or self.timer < 0.25
@@ -177,12 +192,13 @@ class FallingBlock(SlidingBlock):
         x = int(self.position.x - camera_offset[0])
         y = int(self.landing - camera_offset[1])
         w, h = int(self.width), int(self.height)
-        pygame.draw.rect(surface, BLUE, (x, y, w, h), 3)
-        pygame.draw.rect(surface, ICE, (x + 3, y + 3, w - 6, h - 6), 1)
+        outer, inner, arrows = self.WARN_COLORS
+        pygame.draw.rect(surface, outer, (x, y, w, h), 3)
+        pygame.draw.rect(surface, inner, (x + 3, y + 3, w - 6, h - 6), 1)
         cx = x + w // 2
         for k in range(2):  # zwei Pfeile nach unten
             top = y - 22 - k * 12
-            pygame.draw.polygon(surface, LIGHT_BLUE, [(cx - 7, top), (cx + 7, top), (cx, top + 7)])
+            pygame.draw.polygon(surface, arrows, [(cx - 7, top), (cx + 7, top), (cx, top + 7)])
 
 
 class WallDemon(Boss):

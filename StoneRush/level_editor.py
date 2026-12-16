@@ -73,6 +73,7 @@ TOOLS = [
     ("slider", "Gleitstein", pygame.K_g),  # gleitet in eine Richtung und zurück (nochmal anklicken = drehen)
     ("alpha", "Alpha-Gleitstein", pygame.K_l),  # schneller, gleitet erst los, wenn er den Stein sieht
     ("desert", "Wüstenschleim", pygame.K_u),  # wie der Schleim - sein Treffer dreht den Bildschirm
+    ("sphere", "Mumien-Sphere", pygame.K_x),  # Boss von Welt 4
 ]
 # Zu lange Wörter dürfen in der Werkzeug-Liste hier umbrochen werden ("Wüsten-" / "schleim")
 WORD_BREAKS = {"Wüstenschleim": "Wüsten-schleim"}
@@ -81,7 +82,7 @@ DESERT_SLIME_COLOR = (255, 242, 0)  # gelb (Minimap)
 SLIDER_TOOLS = ("slider", "alpha")  # Gleitstein und Alpha-Gleitstein (werden gleich gesetzt und gedreht)
 ALPHA_SLIDER_COLOR = ALPHA_DUST_COLORS[0]  # lila (Minimap, falls das Bild fehlt)
 # Boss-Werkzeuge und welchen Boss sie setzen (Name wie in der Level-Datei, siehe world/biome.py)
-BOSS_TOOLS = {"boss": "slimer", "empress": "empress", "demon": "demon"}
+BOSS_TOOLS = {"boss": "slimer", "empress": "empress", "demon": "demon", "sphere": "sphere"}
 # Werkzeuge für die Hintergrund- und die Wasser-Ebene und was sie dort hinsetzen.
 # Beide Ebenen sind getrennt: ein Hintergrund-Stein kann unter Wasser liegen.
 BACK_TOOLS = {"background": BACK_ROCK}
@@ -95,7 +96,7 @@ PALETTE_GROUPS = [
     ("Blöcke", ["ground", "cracked", "eraser"]),
     ("Figuren", ["player", "goal", "enemy", "desert", "guard", "slider", "alpha"]),
     ("Ebenen ohne Hitbox", ["background", "water", "suspicious"]),
-    ("Bosse", ["boss", "empress", "demon"]),
+    ("Bosse", ["boss", "empress", "demon", "sphere"]),
 ]
 PALETTE_TOP = 30  # darüber steht "WERKZEUGE"
 PALETTE_HEADING = 26  # Höhe einer Überschrift
@@ -132,7 +133,8 @@ HELP_LINES = [
     "8: Wasser - ohne Hitbox, halb durchsichtig, macht den Stein langsamer",
     "9: Verdächtiges Wasser - daraus springt ein Lotus, wenn der Stein nah ist",
     "   (Wasser auf einen Hintergrund-Stein setzen: der Stein liegt dann unter Wasser)",
-    "0: Lord Slimer, E: Wild Empress, M: Wall Demon - ein Boss ersetzt das Ziel: besiegt = geschafft",
+    "0: Lord Slimer, E: Wild Empress, M: Wall Demon, X: Mumien-Sphere - ein Boss ersetzt das Ziel",
+    "   (besiegt = Level geschafft)",
     "   (jeder Boss geht in jeder Welt - Ziel wieder setzen = Boss weg)",
     "W: Waldwächter - fliegt dem Stein hinterher und stößt herab (Rammen erledigt ihn)",
     "G: Gleitstein - gleitet in Pfeilrichtung bis zum nächsten Boden-Block und zurück,",
@@ -399,7 +401,7 @@ class LevelEditor:
 
     def _load_boss_images(self):
         """Bilder beider Bosse (flattern / flackern auch im Editor)"""
-        self.boss_art = {}  # "slimer"/"empress"/"demon" -> (Bilder, sichtbarer Teil der Bilder)
+        self.boss_art = {}  # "slimer"/"empress"/"demon"/"sphere" -> (Bilder, sichtbarer Teil der Bilder)
         for name, boss_type in BOSS_TYPES.items():
             frames = boss_type._load_art()["frames"][False]
             box = frames[0].get_bounding_rect()
@@ -427,7 +429,7 @@ class LevelEditor:
         self._apply_biome(layout_biome(self.layout, self.level_number))
 
     def _placed_boss(self):
-        """Welcher Boss im Level steht ("slimer"/"empress"/"demon") - oder None"""
+        """Welcher Boss im Level steht ("slimer"/"empress"/"demon"/"sphere") - oder None"""
         if self.layout.boss is None:
             return None
         return boss_id(self.layout.boss_type, self.biome)
@@ -736,7 +738,7 @@ class LevelEditor:
             if boss == layout.boss and self._placed_boss() == BOSS_TOOLS[tool]:
                 return False
             layout.boss = boss  # das Ziel ist damit weg (bleibt aber gespeichert, falls der Boss geht)
-            layout.boss_type = BOSS_TOOLS[tool]  # Lord Slimer, Wild Empress oder Wall Demon (in jedem Biom)
+            layout.boss_type = BOSS_TOOLS[tool]  # Lord Slimer, Wild Empress, Wall Demon oder Mumien-Sphere (in jedem Biom)
             return True
         if tool in BACK_TOOLS:
             # Hintergrund-Stein darf überall hin: hinter Blöcke, Schleime, Start, Ziel und unter Wasser

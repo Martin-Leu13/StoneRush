@@ -9,6 +9,7 @@ from entities.lotus import Lotus
 from entities.boss import Boss
 from entities.wild_empress import WildEmpress
 from entities.wall_demon import WallDemon
+from entities.mummified_sphere import MummifiedSphere
 from entities.forest_guard import ForestGuard
 from entities.sliding_block import SlidingBlock, AlphaSlidingBlock
 from entities.player import Player
@@ -23,7 +24,7 @@ from world.biome import BIOMES, biome_of, biome_index
 import config
 
 # Die Bosse (Namen wie in der Level-Datei, siehe world/biome.py: BOSS_IDS)
-BOSS_TYPES = {"slimer": Boss, "empress": WildEmpress, "demon": WallDemon}
+BOSS_TYPES = {"slimer": Boss, "empress": WildEmpress, "demon": WallDemon, "sphere": MummifiedSphere}
 
 
 def boss_id(boss_type=None, biome=0):

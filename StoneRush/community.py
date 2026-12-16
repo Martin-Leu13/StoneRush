@@ -41,7 +41,7 @@ WORLD_TOOLS = {
     "enemy": 0, "slimer": 0,  # Welt 1 STONE HILLS: Schleim, Lord Slimer
     "guard": 1, "water": 1, "suspicious": 1, "empress": 1,  # Welt 2 FOREST: Fee, Wasser, Lotus, Wild Empress
     "slider": 2, "demon": 2,  # Welt 3 MOSSY RUINS: Gleitstein, Wall Demon
-    "alpha": 3, "desert": 3,  # Welt 4 HOT DESERT: Alpha-Gleitstein, Wüstenschleim
+    "alpha": 3, "desert": 3, "sphere": 3,  # Welt 4 HOT DESERT: Alpha-Gleitstein, Wüstenschleim, Mumien-Sphere
 }
 
 

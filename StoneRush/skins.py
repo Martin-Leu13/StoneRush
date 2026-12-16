@@ -4,6 +4,8 @@ Skins und Dash-Spuren des Steins (Menü: screens/skin_screen.py, Bilder: entitie
 Skins (wie der Stein aussieht):
 - STANDARD  der graue Stein
 - MOSSY     der Stein mit Moos (mossy.png) - erst, wenn der 3. Boss (Wall Demon) besiegt ist
+- PAINTED   der Stein blau-gelb angemalt (painted.png) - erst, wenn der 4. Boss (Mumien-Sphere)
+            besiegt ist (oder Level 40 geschafft, siehe progress.py: has_defeated)
 
 Spuren (was der Stein beim Dash hinter sich lässt):
 - STANDARD   weiße Speed-Linien und Steinstaub
@@ -17,6 +19,7 @@ hier, sobald es startet (choose_from) - jeder neue Stein (entities/player.py) si
 SKINS = [
     {"id": "standard", "name": "STANDARD", "image": None, "boss": None},
     {"id": "mossy", "name": "MOSSY", "image": "mossy.png", "boss": "demon"},
+    {"id": "painted", "name": "PAINTED", "image": "painted.png", "boss": "sphere"},
 ]
 
 TRAILS = [
@@ -25,7 +28,8 @@ TRAILS = [
     {"id": "leaves", "name": "LEAVES", "boss": "empress"},
 ]
 
-BOSS_NAMES = {"slimer": "LORD SLIMER", "empress": "WILD EMPRESS", "demon": "WALL DEMON"}
+BOSS_NAMES = {"slimer": "LORD SLIMER", "empress": "WILD EMPRESS", "demon": "WALL DEMON",
+              "sphere": "MUMMIFIED SPHERE"}
 
 DEFAULT = "standard"
 

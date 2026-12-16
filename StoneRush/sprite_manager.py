@@ -117,6 +117,10 @@ class SpriteManager:
         # Wall Demon (Boss von Welt 3: eine Wand aus Gleitsteinen mit einem großen Auge)
         if os.path.exists(os.path.join(assets_path, "wall_demon.png")):
             self._sprites["wall_demon"] = load("wall_demon.png")
+        # Mumien-Sphere (Boss von Welt 4: bandagierte Kugel mit drei Augenlöchern). Martins Bild
+        # heißt mumified_sphere.png; der rote Rand wird erst in entities/mummified_sphere.py durchsichtig.
+        if os.path.exists(os.path.join(assets_path, "mumified_sphere.png")):
+            self._sprites["mummified_sphere"] = load("mumified_sphere.png")
 
         # Boss (Schleim in fliegender Maschine): zwei Bilder, zwischen denen er ständig wechselt
         # (das Feuer flackert). Ein hellgrüner Hintergrund (wie in Martins Originalen) wird durchsichtig.
