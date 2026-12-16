@@ -29,10 +29,13 @@ Gleitstein (assets/slidingblock.png): ein Steinblock mit einem Auge, genau ein F
 
 ALPHA-GLEITSTEIN (assets/alpha_sliding_block.png, AlphaSlidingBlock unten): kann alles wie der
 Gleitstein, ist aber schneller - und gleitet erst los, wenn er den Stein sieht: Der Stein ist
-vor ihm in seiner Bahn, und kein Block und kein anderer Gleitstein ist dazwischen. Dann zittert er
+vor ihm, in seiner Bahn oder bis zu 2 Felder daneben (config.ALPHA_SLIDER_SIDE_SIGHT), und kein
+Boden-Block und kein anderer Gleitstein ist dazwischen (durch rissige Blöcke sieht er hindurch -
+die zerbricht er ja auf dem Weg). Dann zittert er
 kurz (config.ALPHA_SLIDER_REACTION) und schießt los. Zurück an seinem Platz lauert er wieder, das
 Auge schaut die ganze Zeit in seine Bahn. Seine Zahlen stehen in config.py unter ALPHA_SLIDER_...
 """
+import math
 import random
 import pygame
 from entities.game_object import GameObject
@@ -645,32 +648,46 @@ class AlphaSlidingBlock(SlidingBlock):
         return self.state != "return"  # beim Lauern schaut er in seine Bahn
 
     def sees_player(self):
-        """Sieht er den Stein? Der Stein ist vor ihm in seiner Bahn (so breit wie er selbst),
-        höchstens config.ALPHA_SLIDER_SIGHT weit weg, und kein Block und kein anderer Gleitstein
-        ist dazwischen."""
+        """Sieht er den Stein? Der Stein ist vor ihm - in seiner Bahn oder bis zu
+        config.ALPHA_SLIDER_SIDE_SIGHT Felder daneben -, höchstens config.ALPHA_SLIDER_SIGHT weit
+        weg, und die Sicht ist frei (siehe _clear_view)."""
         player = self.level.get_player()
         if player is None:
             return False
         size = config.BLOCK_SIZE
+        side = config.ALPHA_SLIDER_SIDE_SIGHT * size  # so weit neben der Bahn sieht er auch noch
         px, py, pw, ph = player.position.x, player.position.y, player.width, player.height
         x, y, w, h = self.position.x, self.position.y, self.width, self.height
         dx, dy = int(self.dir.x), int(self.dir.y)
-        if dx:  # waagrecht: der Stein muss in seiner Zeile sein ...
-            if not (py < y + h and py + ph > y):
+        if dx:  # waagrecht: der Stein muss in seiner Zeile sein (oder knapp darüber/darunter) ...
+            if not (py < y + h + side and py + ph > y - side):
                 return False
             gap = px - (x + w) if dx > 0 else x - (px + pw)  # ... und davor
-        else:  # senkrecht: in seiner Spalte
-            if not (px < x + w and px + pw > x):
+        else:  # senkrecht: in seiner Spalte (oder knapp links/rechts daneben)
+            if not (px < x + w + side and px + pw > x - side):
                 return False
             gap = py - (y + h) if dy > 0 else y - (py + ph)
         if gap < -size / 2 or gap > config.ALPHA_SLIDER_SIGHT:
             return False
-        # freie Sicht: alle Felder zwischen ihm und dem Stein
-        col, row = int(round(x / size)), int(round(y / size))
+        return self._clear_view(player)
+
+    def _clear_view(self, player):
+        """Freie Sicht auf den Stein: Auf der Linie von seiner Mitte zur Mitte des Steins ist kein
+        Boden-Block und kein anderer Gleitstein. Rissige Blöcke versperren ihm die Sicht nicht: die
+        zerbricht er beim Hingleiten (sonst bliebe er hinter ihnen für immer liegen)."""
+        size = config.BLOCK_SIZE
+        sx, sy = self.position.x + self.width / 2, self.position.y + self.height / 2
+        tx, ty = player.position.x + player.width / 2, player.position.y + player.height / 2
+        own = (int(sx // size), int(sy // size))
         others = {(int(round(s.position.x / size)), int(round(s.position.y / size)))
                   for s in self.level.get_sliders() if s is not self and s.is_solid()}
-        for k in range(1, int(max(0.0, gap) // size) + 1):
-            cell = (col + dx * k, row + dy * k)
-            if self.level.is_solid_at(*cell) or cell in others:
+        steps = max(1, int(math.hypot(tx - sx, ty - sy) / (size / 4)))  # alle Viertel-Felder nachsehen
+        for i in range(1, steps + 1):
+            t = i / steps
+            cell = (int((sx + (tx - sx) * t) // size), int((sy + (ty - sy) * t) // size))
+            if cell == own:
+                continue
+            block = self.level.block_grid.get(cell)
+            if (block is not None and block.is_solid() and block.get_type() != BlockType.CRACKED) or cell in others:
                 return False
         return True

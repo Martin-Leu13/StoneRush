@@ -90,7 +90,8 @@ SLIDER_RETURN_SPEED = 90.0  # px/s zurück an seinen Platz
 SLIDER_BUMP_TIME = 0.45  # s: so lange wackelt er nach dem Aufprall, bevor er zurückgleitet
 SLIDER_WAIT_TIME = 0.9  # s: so lange wartet er an seinem Platz, bevor er wieder losgleitet
 # Alpha-Gleitstein (entities/sliding_block.py: AlphaSlidingBlock): kann alles wie der Gleitstein, ist aber
-# schneller - und gleitet erst los, wenn er den Stein sieht (vor sich in seiner Bahn, nichts dazwischen)
+# schneller - und gleitet erst los, wenn er den Stein sieht (vor sich in seiner Bahn oder knapp daneben,
+# nichts dazwischen)
 ALPHA_SLIDER_SPEED = 430.0  # px/s beim Hingleiten (Gleitstein: 260)
 ALPHA_SLIDER_ACCELERATION = 2400.0  # px/s²: so schnell kommt er in Fahrt (Gleitstein: 1000)
 ALPHA_SLIDER_RETURN_SPEED = 160.0  # px/s zurück an seinen Platz (Gleitstein: 90)
@@ -98,6 +99,7 @@ ALPHA_SLIDER_BUMP_TIME = 0.3  # s: so lange wackelt er nach dem Aufprall (Gleits
 ALPHA_SLIDER_REACTION = 0.2  # s: sieht er den Stein, zittert er so lange - dann schießt er los
 ALPHA_SLIDER_REST = 0.4  # s: zurück an seinem Platz ruht er so lange, dann lauert er wieder
 ALPHA_SLIDER_SIGHT = 700.0  # px: so weit sieht er
+ALPHA_SLIDER_SIDE_SIGHT = 2  # Felder: so weit neben seiner Bahn sieht er den Stein auch noch
 
 # Boss (entities/boss.py): ein Schleim in einer fliegenden Maschine, ersetzt im Level das Ziel
 BOSS_SPRITE_SCALE = 3  # 64x64-Pixel-Grafik -> dreimal so groß (sichtbar ca. 90 x 120 px)

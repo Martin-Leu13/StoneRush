@@ -247,6 +247,20 @@ class Sky:
                     else:
                         picture.set_at((x, y), (0, 0, 0, 0))  # Kranz: wird ein weicher Verlauf
                         corona.append((x, y))
+        if sun:
+            # Sonne symmetrisch machen: jedes gelbe Pixel auch links/rechts und oben/unten gespiegelt
+            # (in Martins Bild fehlt oben links ein Pixel, dann sieht die Sonne schief aus)
+            left, right = min(x for x, _ in sun), max(x for x, _ in sun)
+            top, bottom = min(y for _, y in sun), max(y for _, y in sun)
+            shape = set(sun)
+            for x, y in sun:
+                shape |= {(left + right - x, y), (x, top + bottom - y), (left + right - x, top + bottom - y)}
+            for x, y in shape - set(sun):
+                picture.set_at((x, y), (*sun_colors[0], 255))
+                mask.set_at((x, y), (255, 255, 255, 0))
+                if (x, y) in corona:
+                    corona.remove((x, y))
+            sun = sorted(shape)
         if lowest < 0:
             lowest = src_h - 1
         horizon = (lowest + 1) * self.height // src_h  # unter dieser Bildschirm-Zeile gibt es keinen Himmel

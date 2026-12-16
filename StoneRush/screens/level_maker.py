@@ -7,7 +7,8 @@ Mitte:  das Level - Werkzeug wählen, dann antippen oder darüber ziehen. Rechte
         Mit MOVE (oder Mausrad, Pfeiltasten, A / D) schiebt man das Level hin und her.
 Rechts: die Werkzeuge. Was zu einer Welt gehört, gibt es erst, wenn man diese Welt im normalen
         Spiel geschafft hat (community.WORLD_TOOLS) - sonst ist ein Schloss darauf.
-Unten:  Welt (Aussehen und Musik), Länge (100 bis 400 Blöcke) und die Mini-Karte (antippen/ziehen).
+Unten:  Welt (Aussehen und Musik), Länge (100 bis 400 Blöcke: mit - / + in Zehnerschritten, oder die
+        Zahl antippen und genau eintippen) und die Mini-Karte (antippen/ziehen).
 
 Veröffentlichen geht erst, wenn man sein Level im TEST geschafft hat (VERIFIED) - jede Änderung
 danach heißt: nochmal testen. Ohne Namen bekommt das Level einen ausgedachten (community.generated_name).
@@ -47,6 +48,7 @@ PALETTE = pygame.Rect(VIEW.right, TOP_H, config.WINDOW_WIDTH - VIEW.right, confi
 BOTTOM = pygame.Rect(0, VIEW.bottom, VIEW.width, config.WINDOW_HEIGHT - VIEW.bottom)
 MINIMAP = pygame.Rect(428, BOTTOM.y + 8, 244, BOTTOM.height - 16)
 NAME_BOX = pygame.Rect(102, 6, 270, 40)
+LENGTH_BOX = pygame.Rect(301, BOTTOM.y + 31, 76, 30)  # die Länge (antippen = genau eintippen)
 TILE, TILE_STEP = 54, (58, 60)  # Werkzeug-Kacheln rechts (2 Spalten)
 SCROLL_SPEED = 600  # px/s mit Pfeiltasten
 WHEEL_STEP = 3 * CELL
@@ -114,7 +116,8 @@ class LevelMakerScreen(BaseScreen):
         self.version = 0
         self.minimap_version = -1
         self.minimap_timer = 0.0
-        self.keyboard = None  # Umbenennen
+        self.keyboard = None  # Tastatur: Namen oder Länge eintippen
+        self.keyboard_for = None  # "name" oder "length"
         self.confirm = None  # Veröffentlichen: {"name", "request", "pan"}
         self.message, self.message_color, self.message_timer = "", GRAY, 0.0
         self.celebrate = None  # Sekunden seit "VERIFIED!"
@@ -380,6 +383,9 @@ class LevelMakerScreen(BaseScreen):
         if NAME_BOX.collidepoint(pos) and button == 1:
             self._open_keyboard()
             return
+        if LENGTH_BOX.collidepoint(pos) and button == 1:
+            self._open_length_keyboard()
+            return
         if PALETTE.collidepoint(pos):
             tool = self._tool_at(pos)
             if tool is not None and button == 1:
@@ -492,18 +498,26 @@ class LevelMakerScreen(BaseScreen):
         self._changed()
 
     def _resize(self, step):
-        width = self.layout.width + step
+        self._set_width(self.layout.width + step)
+
+    def _set_width(self, width):
+        """Level genau so lang machen (rechts Spalten dazu oder weg). Gibt False zurück, wenn es nicht geht"""
         if not MIN_WIDTH <= width <= MAX_WIDTH:
             self._say(f"LEVELS ARE {MIN_WIDTH} TO {MAX_WIDTH} BLOCKS LONG", ERROR_COLOR)
-            return
+            return False
+        if width == self.layout.width:
+            return True
+        longer = width > self.layout.width
         self.undo_stack.append(self.layout.copy())
         self.layout.resize(width)
         self._changed()
-        if step > 0:
-            self._scroll_to(self._max_scroll())
+        if longer:
+            self._scroll_to(self._max_scroll())  # zeigen, wo es Platz gibt
         else:
             self._scroll_to(self.scroll_target)
         self._say(f"{width} BLOCKS - {community.length_name(width)}", (255, 255, 255))
+        self.sparks.burst(LENGTH_BOX, [GLOW_GOLD, COLOR_HIGHLIGHT, (255, 255, 255)], count=16)
+        return True
 
     def _worlds(self):
         worlds = community.unlocked_worlds(self.progress)
@@ -540,10 +554,28 @@ class LevelMakerScreen(BaseScreen):
             return "".join(c for c in text.upper() if c in allowed)
         self.keyboard = Keyboard("LEVEL NAME", text=self.name, max_length=community.LEVEL_NAME_LENGTH,
                                  char_filter=only_allowed, hint="NO NAME? YOU GET A RANDOM ONE", shade_alpha=225)
+        self.keyboard_for = "name"
+
+    # Länge genau eintippen
+    def _open_length_keyboard(self):
+        def digits(text):
+            return "".join(c for c in text if c.isdigit())
+        self.keyboard = Keyboard("LEVEL LENGTH", text=str(self.layout.width), max_length=3, char_filter=digits,
+                                 hint=f"{MIN_WIDTH} TO {MAX_WIDTH} BLOCKS - SHORTER CUTS OFF THE RIGHT END",
+                                 shade_alpha=225)
+        self.keyboard_for = "length"
 
     def _handle_keyboard(self, event):
         result = self.keyboard.handle_event(event)
-        if result == "ok":
+        if result == "ok" and self.keyboard_for == "length":
+            text = self.keyboard.text
+            width = int(text) if text.isdigit() else 0
+            if not MIN_WIDTH <= width <= MAX_WIDTH:
+                self.keyboard.show_error(f"ONLY {MIN_WIDTH} TO {MAX_WIDTH} BLOCKS")
+                return
+            self.keyboard = None
+            self._set_width(width)
+        elif result == "ok":
             self.draft["name"] = community.clean_level_name(self.keyboard.text)
             self.keyboard = None
             self.changed = True
@@ -868,8 +900,11 @@ class LevelMakerScreen(BaseScreen):
         draw_text(surface, "WORLD", (cx, BOTTOM.y + 18), 2, DIM)
         draw_text(surface, biome["name"], (cx, BOTTOM.y + 42), fit_scale(biome["name"], 150, 2), (255, 255, 255))
         cx = (self.shorter.rect.right + self.longer.rect.left) // 2
-        draw_text(surface, "LENGTH", (cx, BOTTOM.y + 18), 2, DIM)
-        draw_text(surface, str(self.layout.width), (cx, BOTTOM.y + 42), 3, (255, 255, 255))
+        draw_text(surface, "LENGTH", (cx, BOTTOM.y + 16), 2, DIM)
+        if LENGTH_BOX.collidepoint(self.mouse) and self.keyboard is None and self.confirm is None:
+            add_halo(surface, LENGTH_BOX, GLOW_GOLD, 0.45, spread=8)
+        surface.blit(panel(LENGTH_BOX.width, LENGTH_BOX.height, BOX_THEME, depth=1), LENGTH_BOX.topleft)
+        draw_text(surface, str(self.layout.width), (LENGTH_BOX.centerx, LENGTH_BOX.centery - 1), 3, (255, 255, 255))
         self._render_minimap(surface)
 
     def _render_minimap(self, surface):
