@@ -37,6 +37,7 @@ from screens.custom_screens import CustomHubScreen, LevelPageScreen, CreatorScre
 from systems.touch_controls import TouchControls
 from world.biome import BIOMES
 import importlib
+import gifts
 import skins
 import config
 
@@ -123,10 +124,11 @@ class StoneRushGame:
 
         # Spieler und ihr Spielstand (profiles.json, übersteht Game Over): der, der zuletzt gespielt hat
         self.profiles = Profiles()
-        self.progress = self.profiles.progress()
-        skins.choose_from(self.progress)  # Skin und Dash-Spur aus dem Spielstand
         # CUSTOM LEVELS: Level, Likes und Folgen (community.py) - erst einmal auf diesem Gerät
         self.community = LocalBackend()
+        gifts.connect(self.profiles, self.community)  # Skin VEXTAIL: Martin und wem er folgt
+        self.progress = self.profiles.progress()
+        skins.choose_from(self.progress)  # Skin und Dash-Spur aus dem Spielstand
         self.register_player()
 
         # Current screen and the one to switch to at the start of the next frame

@@ -8,7 +8,8 @@ CustomHubScreen   LEVELS: NEWEST, MOST PLAYED, MOST LIKED - CREATORS: MOST FOLLO
 LevelPageScreen   ein Level: Bild, Schwierigkeit, Länge, Welt, Likes, wie oft gespielt - PLAY, LIKE,
                   der Creator; eigene Level kann man löschen
 CreatorScreen     ein Spieler: sein Stein mit Skin und Dash-Spur, seine Zahlen, seit wann er dabei ist,
-                  FOLLOW - darunter seine Level, was er liked, wer ihm folgt und wem er folgt.
+                  FOLLOW - darunter seine Level, was er liked, wer ihm folgt und wem er folgt. Schaut Martin
+                  (der Besitzer, gifts.py) zu: wem er folgt, der hat seinen Skin VEXTAIL.
                   Als ACCOUNT (Titelbildschirm, statt SKINS): man selbst, mit SKINS und PLAYER.
 
 Jeder Bildschirm kennt den, von dem man kam (back) - BACK führt genau dorthin zurück (mit derselben
@@ -28,6 +29,7 @@ from community import Request
 from screens.pixel_font import text_width as pixel_width
 from world.biome import BIOMES
 import community
+import gifts
 import skins
 import config
 
@@ -674,13 +676,19 @@ class CreatorScreen(_CustomScreen):
         if self.unlocked:
             self.lists[self.tabs.selected].handle_event(event)
 
+    def _gives_skin(self):
+        """Martin schaut sich einen anderen an: Folgen gibt ihm VEXTAIL"""
+        return not self.own and gifts.is_owner(self.game.progress)
+
     def _toggle_follow(self):
         if self.follow_request is not None:
             return
         self.following = not self.following
         self.follow_button.press(self.sparks)
         if self.following:
-            self.sparks.burst(self.follow_button.rect, [GLOW_GOLD, COLOR_HIGHLIGHT, (255, 255, 255)], count=30)
+            colors = ([*skins.GIFT_COLORS, (255, 255, 255)] if self._gives_skin() else
+                      [GLOW_GOLD, COLOR_HIGHLIGHT, (255, 255, 255)])
+            self.sparks.burst(self.follow_button.rect, colors, count=30)
         self.info["followers"] = max(0, self.info["followers"] + (1 if self.following else -1))
         self.follow_request = self.community.follow(self.me, self.name, self.following)
 
@@ -743,6 +751,14 @@ class CreatorScreen(_CustomScreen):
         if not self.own and self.following:
             body_y = self.follow_button.rect.centery + (6 if self.follow_button.pressed else 0) - 1
             draw_icon(surface, "check", (self.follow_button.rect.x + 26, body_y), 2)
+        if self._gives_skin():
+            # neben FOLLOW: hat er VEXTAIL schon - oder bekommt er ihn mit FOLLOW?
+            lines = (("HAS YOUR", "VEXTAIL SKIN") if self.following else ("FOLLOW = GIVES", "YOUR VEXTAIL SKIN"))
+            color = skins.GIFT_COLORS[0] if self.following else DIM
+            x = self.follow_button.rect.right + 16
+            for i, line in enumerate(lines):
+                draw_text(surface, line, (x, self.follow_button.rect.centery - 10 + 20 * i),
+                          fit_scale(line, 760 - x, 2), color, anchor="midleft")
 
         if self.unlocked:
             self.tabs.render(surface)

@@ -6,8 +6,8 @@ Skins (wie der Stein aussieht):
 - MOSSY     der Stein mit Moos (mossy.png) - erst, wenn der 3. Boss (Wall Demon) besiegt ist
 - PAINTED   der Stein blau-gelb angemalt (painted.png) - erst, wenn der 4. Boss (Mumien-Sphere)
             besiegt ist (oder Level 40 geschafft, siehe progress.py: has_defeated)
-- VEXTAIL   der Stein gelb-orange (vextail.png) - gehört Martin (Spieler VEXTAIL), nur er kann ihn
-            verschenken: mit einem Geschenk-Code ("gift", siehe gifts.py)
+- VEXTAIL   der Stein gelb-orange (vextail.png) - gehört Martin (Spieler VEXTAIL). Jeder, dem er
+            folgt, hat ihn auch ("gift", siehe gifts.py)
 
 Spuren (was der Stein beim Dash hinter sich lässt):
 - STANDARD   weiße Speed-Linien und Steinstaub
@@ -39,7 +39,8 @@ BOSS_NAMES = {"slimer": "LORD SLIMER", "empress": "WILD EMPRESS", "demon": "WALL
               "sphere": "MUMMIFIED SPHERE"}
 
 DEFAULT = "standard"
-GIFT_OWNER = "VEXTAIL"  # nur er verschenkt Skins mit "gift"
+GIFT_OWNER = "VEXTAIL"  # ihm gehören Skins mit "gift" - und jedem, dem er folgt
+GIFT_COLORS = ((255, 221, 5), (255, 143, 0))  # Gold und Orange von vextail.png (Schrift, Funken)
 
 _chosen = {"skin": DEFAULT, "trail": DEFAULT}
 
@@ -54,7 +55,7 @@ def find(items, item_id):
 
 def is_unlocked(item, progress):
     """Freigeschaltet? Mit "level": dieses Level muss geschafft sein. Mit Boss: er muss besiegt sein.
-    Mit "gift": nur mit einem Geschenk-Code (gifts.py). Sonst immer."""
+    Mit "gift": nur Martin und wem er folgt (gifts.py). Sonst immer."""
     if item.get("gift"):
         return gifts.has_skin(progress)
     level = item.get("level")
@@ -70,7 +71,7 @@ def is_unlocked(item, progress):
 def unlock_text(item):
     """Was man tun muss, damit es freigeschaltet wird (für das Skin-Menü)"""
     if item.get("gift"):
-        return f"ONLY {GIFT_OWNER} CAN GIVE IT AWAY - TYPE A GIFT CODE"
+        return f"ONLY PLAYERS {GIFT_OWNER} FOLLOWS GET IT"
     if item.get("level") is not None:
         return f"BEAT LEVEL {item['level']} TO UNLOCK"
     return f"DEFEAT {BOSS_NAMES[item['boss']]} TO UNLOCK"

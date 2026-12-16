@@ -1,7 +1,7 @@
 """
 Spielfortschritt: welche Level freigeschaltet und abgeschlossen sind, welche Bosse besiegt sind
-und welchen Skin / welche Dash-Spur man gewählt hat (skins.py). Dazu Geschenk-Codes für den Skin
-VEXTAIL (gifts.py: "gift_codes", bei Martin auch "gifts_given" - wie viele er verschenkt hat).
+und welchen Skin / welche Dash-Spur man gewählt hat (skins.py). Bei Martin steht dazu "owner": er
+ist der Besitzer des Spiels und verschenkt den Skin VEXTAIL (gifts.py).
 Jeder Spieler hat seinen eigenen (profiles.py: alle stehen in profiles.json). Ohne Profil steht er
 wie früher in save.json - in der Browser-Version jeweils im localStorage des Browsers. Er bleibt
 auch nach Game Over und Neustart erhalten.
@@ -43,8 +43,7 @@ class Progress:
         self.bosses = set()  # besiegte Bosse ("slimer", "empress", "demon", "sphere")
         self.skin = "standard"  # gewählter Skin und gewählte Dash-Spur (skins.py)
         self.trail = "standard"
-        self.gift_codes = []  # eingelöste Geschenk-Codes (gifts.py)
-        self.gifts_given = 0  # nur Martin: so viele Codes hat er schon verschenkt
+        self.owner = False  # Martin, der Besitzer des Spiels (gifts.py)
         self.load()
 
     def _read_text(self):
@@ -79,16 +78,14 @@ class Progress:
             self.bosses = {str(b) for b in data.get("bosses", [])}
             self.skin = str(data.get("skin", "standard"))
             self.trail = str(data.get("trail", "standard"))
-            self.gift_codes = [gifts.clean(c) for c in data.get("gift_codes", []) if gifts.is_valid(c)]
-            self.gifts_given = max(0, int(data.get("gifts_given", 0)))
+            self.owner = bool(data.get("owner", False))
         except Exception:
             self.unlocked_level = 1
             self.completed = set()
             self.bosses = set()
             self.skin = self.trail = "standard"
-            self.gift_codes = []
-            self.gifts_given = 0
-        gifts.claim(self)  # Martins Spieler auf seinem PC: sein eigener VEXTAIL-Code
+            self.owner = False
+        gifts.claim(self)  # Martins Spieler auf seinem PC wird der Besitzer
 
     def _unlock_in_order(self):
         """Ab Level 1 der Reihe nach: jedes geschaffte Level schaltet das nächste frei - auch wenn
@@ -103,10 +100,8 @@ class Progress:
     def to_dict(self):
         data = {"unlocked_level": self.unlocked_level, "completed": sorted(self.completed),
                 "bosses": sorted(self.bosses), "skin": self.skin, "trail": self.trail}
-        if self.gift_codes:
-            data["gift_codes"] = list(self.gift_codes)
-        if self.gifts_given:
-            data["gifts_given"] = self.gifts_given
+        if self.owner:
+            data["owner"] = True
         return data
 
     def save(self):
