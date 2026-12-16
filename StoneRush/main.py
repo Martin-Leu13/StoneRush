@@ -3,12 +3,18 @@ StoneRush - Main entry point
 A 2D platformer game ported from Java/LibGDX to Python/Pygame
 
 Controls:
-- Arrow Keys: Move left/right
-- Space: Jump
+- Arrow Keys oder A / D: Move left/right
+- Space, Pfeil hoch oder W: Jump
 - Shift: Ram attack
 - Escape: Back (level select -> title -> quit), im Spiel: Pause-Menü
 - P: Pause
-- F11: Vollbild an/aus (am PC; im Browser über das Pause-Menü)
+- F: Vollbild an/aus (am PC, F11 geht auch; im Browser über das Pause-Menü)
+
+Spieler: jeder hat einen Namen und seinen eigenen Spielstand (profiles.py). Beim Start ist der
+dran, der zuletzt gespielt hat - gibt es noch keinen, fragt das Spiel zuerst nach dem Namen.
+
+CUSTOM LEVELS (ab Level 10): Level von anderen spielen, liken, Creatorn folgen und eigene bauen
+(community.py, screens/custom_screens.py, screens/level_maker.py). ACCOUNT zeigt einen selbst.
 
 Am PC ist das Fenster größer als das Spiel (800x600) und lässt sich beliebig groß ziehen:
 pygame vergrößert das Bild scharf (SCALED), die Maus rechnet pygame selbst um.
@@ -19,12 +25,15 @@ import asyncio
 import os
 import pygame
 import sys
-from progress import Progress
+from profiles import Profiles, clean_name
+from community import LocalBackend, Request
 from screens.title_screen import TitleScreen
 from screens.level_select_screen import LevelSelectScreen
 from screens.game_screen import GameScreen
 from screens.game_over_screen import GameOverScreen
 from screens.skin_screen import SkinScreen
+from screens.profile_screen import ProfileScreen, NameScreen
+from screens.custom_screens import CustomHubScreen, LevelPageScreen, CreatorScreen
 from systems.touch_controls import TouchControls
 from world.biome import BIOMES
 import importlib
@@ -111,9 +120,13 @@ class StoneRushGame:
         # Game clock
         self.clock = pygame.time.Clock()
 
-        # Unlocked levels (saved in save.json, survives game over)
-        self.progress = Progress()
+        # Spieler und ihr Spielstand (profiles.json, übersteht Game Over): der, der zuletzt gespielt hat
+        self.profiles = Profiles()
+        self.progress = self.profiles.progress()
         skins.choose_from(self.progress)  # Skin und Dash-Spur aus dem Spielstand
+        # CUSTOM LEVELS: Level, Likes und Folgen (community.py) - erst einmal auf diesem Gerät
+        self.community = LocalBackend()
+        self.register_player()
 
         # Current screen and the one to switch to at the start of the next frame
         self.current_screen = None
@@ -212,7 +225,7 @@ class StoneRushGame:
             return False
 
     def toggle_fullscreen(self):
-        """Vollbild an/aus (F11 am PC, im Pause-Menü überall)"""
+        """Vollbild an/aus (F oder F11 am PC, im Pause-Menü überall)"""
         if config.IS_WEB:
             player = self._web_fullscreen()
             if player is not None:
@@ -316,9 +329,81 @@ class StoneRushGame:
         self.play_music(TITLE_MUSIC)
         self.change_screen(TitleScreen(self))
 
-    def show_skins(self):
+    def show_profiles(self):
+        """Wer spielt? (ohne Spieler gleich: neuen Spieler anlegen)"""
         self.play_music(TITLE_MUSIC)
-        self.change_screen(SkinScreen(self))
+        if self.profiles.names():
+            self.change_screen(ProfileScreen(self))
+        else:
+            self.change_screen(NameScreen(self))
+
+    def show_new_player(self):
+        self.play_music(TITLE_MUSIC)
+        self.change_screen(NameScreen(self))
+
+    def choose_player(self, name):
+        """Mit diesem Spieler spielen: sein Spielstand, sein Skin - dann zum Titelbildschirm"""
+        self.profiles.select(name)
+        self.progress = self.profiles.progress()
+        skins.choose_from(self.progress)
+        self.register_player()
+        self.show_title()
+
+    def register_player(self):
+        """Der aktuelle Spieler mit Skin und Dash-Spur in den CUSTOM LEVELS (für seine Creator-Seite)"""
+        name = self.profiles.current
+        if name is not None:
+            return self.community.register(name, skins.chosen_skin(), skins.chosen_trail())
+        return None
+
+    def rename_player(self, old, new):
+        """Spieler umbenennen - auch als Creator seiner Level. Gibt eine Anfrage zurück (Fehler als Text)"""
+        new = clean_name(new)
+        if not new:
+            return Request().finish(error="TYPE YOUR NAME")
+        if new == old:
+            return Request().finish(result=new)
+        if self.profiles.find(new) is not None:
+            return Request().finish(error="THIS NAME IS TAKEN")
+
+        def renamed(request):
+            if request.error is None:
+                self.profiles.rename(old, new)
+                if self.profiles.current == new:
+                    self.progress = self.profiles.progress()
+        return self.community.rename_player(old, new).then(renamed)
+
+    def remove_player(self, name):
+        """Spieler löschen - mit seinem Spielstand und allen seinen Leveln, Likes und Folgen"""
+        self.profiles.remove(name)
+        self.community.delete_player(name)
+        if self.profiles.current is None:
+            self.progress = self.profiles.progress()  # (keiner gewählt: leer, speichert nichts)
+            skins.choose_from(self.progress)
+
+    def show_skins(self, back=None):
+        """Skins und Dash-Spuren. back: Bildschirm, zu dem BACK führt (sonst der Titelbildschirm)"""
+        self.play_music(TITLE_MUSIC)
+        self.change_screen(SkinScreen(self, (lambda: self.open_screen(back)) if back is not None else None))
+
+    # ----------------------------------------------------------- Custom Levels
+
+    def open_screen(self, screen):
+        """Zu einem Bildschirm wechseln (Titelmusik) - auch zurück zu einem, der schon da war"""
+        self.play_music(TITLE_MUSIC)
+        self.change_screen(screen)
+
+    def show_custom(self, tab=0):
+        """CUSTOM LEVELS (tab: 0 = NEWEST, 1 = SEARCH, 2 = CREATE)"""
+        self.register_player()
+        self.open_screen(CustomHubScreen(self, tab))
+
+    def show_account(self):
+        """ACCOUNT: man selbst - Stein, Level, Likes, Folgen, dazu SKINS"""
+        self.open_screen(CreatorScreen(self, self.profiles.current, own=True))
+
+    def show_level_page(self, level_id, back=None, published=False):
+        self.open_screen(LevelPageScreen(self, level_id, back=back, published=published))
 
     def show_level_select(self, selected=None):
         self.play_music(TITLE_MUSIC)
@@ -338,7 +423,10 @@ class StoneRushGame:
 
     async def run(self):
         """Main game loop"""
-        self.show_title()
+        if self.profiles.current is not None:
+            self.show_title()
+        else:
+            self.show_profiles()  # noch kein Spieler gewählt
 
         while self.running:
             # Calculate delta time (in seconds), capped to avoid huge jumps
@@ -385,7 +473,8 @@ class StoneRushGame:
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 self.running = False
-            elif event.type == pygame.KEYDOWN and event.key == pygame.K_F11 and not config.IS_WEB:
+            elif (event.type == pygame.KEYDOWN and event.key in (pygame.K_f, pygame.K_F11)
+                  and not config.IS_WEB):  # F: manche Tastaturen schicken F11 gar nicht
                 self.toggle_fullscreen()
             else:
                 self.touch.handle_event(event)

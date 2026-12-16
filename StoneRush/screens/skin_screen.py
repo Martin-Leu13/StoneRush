@@ -35,8 +35,9 @@ PANEL_THEME = ((70, 70, 70), (62, 62, 62), (255, 126, 0), None)  # dunkler Stein
 class SkinScreen(BaseScreen):
     """Skins und Dash-Spuren"""
 
-    def __init__(self, game):
+    def __init__(self, game, back=None):
         super().__init__(game)
+        self.back = back or game.show_title  # BACK führt hierhin (vom ACCOUNT: zurück zum ACCOUNT)
         self.time = 0.0
         self.sparks = Sparks()
         self.delayed = Delayed()
@@ -151,7 +152,7 @@ class SkinScreen(BaseScreen):
         row, col = self.focus
         if row == BACK_ROW:
             self.back_button.press(self.sparks)
-            self.delayed.start(self.game.show_title)
+            self.delayed.start(self.back)
             return
         item = self._item(row, col)
         rect = self.tiles[row][col]

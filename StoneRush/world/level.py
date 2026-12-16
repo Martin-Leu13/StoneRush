@@ -4,13 +4,13 @@ Ported from Level.java
 """
 import pygame
 from entities.block import Block
-from entities.enemy import Enemy
+from entities.enemy import Enemy, DesertSlime
 from entities.lotus import Lotus
 from entities.boss import Boss
 from entities.wild_empress import WildEmpress
 from entities.wall_demon import WallDemon
 from entities.forest_guard import ForestGuard
-from entities.sliding_block import SlidingBlock
+from entities.sliding_block import SlidingBlock, AlphaSlidingBlock
 from entities.player import Player
 from enums import BlockType
 from world.level_data import LevelData
@@ -110,6 +110,10 @@ class Level:
         self.pixel_height = self.height_blocks * config.BLOCK_SIZE
         self.enemies = []
         self.guards = []  # Waldwächter (fliegen, gehören nicht zu den Schleimen)
+        # Die wachen Gegner (setzt der GameScreen jedes Bild, siehe config.ENEMY_SLEEP_MARGIN) -
+        # None: alle sind wach
+        self.awake_enemies = None
+        self.awake_guards = None
         self.sliders = []  # Gleitsteine (gleiten hin und zurück, schieben Schleime, zerbrechen rissige Blöcke)
         self.frame = 0  # zählt der GameScreen hoch (für systems/enemy_bodies.py)
         self.player = None
@@ -169,9 +173,10 @@ class Level:
                                if layout.get_water(c, r) == level_file.SUSPICIOUS_WATER):
             self.lotuses.append(Lotus(col, row, self))
 
-        # Schleime stehen unten mittig in ihrem Feld
+        # Schleime (und Wüstenschleime) stehen unten mittig in ihrem Feld
         for col, row in sorted(layout.enemies):
-            enemy = Enemy(col * size, row * size, self)
+            kind = DesertSlime if layout.is_desert_slime((col, row)) else Enemy
+            enemy = kind(col * size, row * size, self)
             enemy.position.update(col * size + (size - enemy.width) / 2, (row + 1) * size - enemy.height)
             enemy.prev_position.update(enemy.position)
             enemy.update_bounds()
@@ -181,9 +186,10 @@ class Level:
         for col, row in sorted(layout.guards):
             self.guards.append(ForestGuard(col, row, self))
 
-        # Gleitsteine liegen genau in ihrem Feld
+        # Gleitsteine liegen genau in ihrem Feld (Alpha-Gleitsteine: schneller, gleiten erst, wenn sie den Stein sehen)
         for (col, row), direction in sorted(layout.sliders.items()):
-            self.sliders.append(SlidingBlock(col, row, direction, self))
+            kind = AlphaSlidingBlock if layout.is_alpha_slider((col, row)) else SlidingBlock
+            self.sliders.append(kind(col, row, direction, self))
 
         # Boss: ersetzt das Ziel (besiegt = Level geschafft) - jede Welt hat ihren eigenen
         if layout.boss is not None:
@@ -534,6 +540,14 @@ class Level:
 
     def get_enemies(self):
         return self.enemies
+
+    def get_awake_enemies(self):
+        """Die Schleime, die gerade berechnet werden (die anderen schlafen weit weg vom Bild)"""
+        return self.enemies if self.awake_enemies is None else self.awake_enemies
+
+    def get_awake_guards(self):
+        """Die Waldwächter, die gerade berechnet werden"""
+        return self.guards if self.awake_guards is None else self.awake_guards
 
     def get_blocks(self):
         return self.blocks

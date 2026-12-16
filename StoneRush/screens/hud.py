@@ -157,8 +157,10 @@ class Hud:
     # ------------------------------------------------------------------ Zeichnen
 
     def render(self, surface, level_number):
+        """level_number: Nummer des Levels - oder ein Text (Name eines Custom Levels)"""
         self._render_hearts(surface)
-        draw_text(surface, f"LEVEL {level_number}", self.LEVEL_POS, 2, (255, 255, 255), anchor="topleft")
+        label = level_number if isinstance(level_number, str) else f"LEVEL {level_number}"
+        draw_text(surface, label, self.LEVEL_POS, 2, (255, 255, 255), anchor="topleft")
         self._render_energy(surface)
         self._render_boss(surface)
         self.sparks.render(surface)

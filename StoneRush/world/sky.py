@@ -17,7 +17,8 @@ import random
 import pygame
 import config
 from sprite_manager import SpriteManager
-from systems.effects import make_light_rays, make_vignette, make_sun_rays, make_halo, SunGlow, HeatHaze
+from systems.effects import (make_light_rays, make_vignette, make_sun_rays, make_halo, make_sun_corona,
+                             SunGlow, HeatHaze)
 from world.biome import BIOMES
 
 SKY_COLOR = (0, 51, 255)  # die Himmelsfarbe im Hintergrundbild (assets/background.png)
@@ -221,7 +222,9 @@ class Sky:
     def _build_smooth_sky(self, source, sky):
         """Wüste: Statt Martins gepunktetem Himmel ein weicher Farbverlauf (jede Bildschirm-Zeile
         eigene Farbe), Leuchten um die Sonne, Strahlen aus der Sonne, warme Vignette. Die Sonne
-        gehört zum Himmel (die Wolken ziehen vor ihr vorbei), nur die Dünen sind vorne."""
+        selbst (das Gelbe) bleibt gepixelt, ihr gepunkteter Kranz (hellgelb, weiß) wird ein weicher
+        Farbverlauf. Die Sonne gehört zum Himmel (die Wolken ziehen vor ihr vorbei), nur die Dünen
+        sind vorne."""
         src_w, src_h = source.get_size()
         size = (self.width, self.height)
         sky_colors = {tuple(c) for c in sky["colors"]}
@@ -229,7 +232,7 @@ class Sky:
         picture = source.convert_alpha()  # Sonne und Dünen (der Himmel wird durchsichtig)
         mask = pygame.Surface((src_w, src_h), pygame.SRCALPHA)  # weiß nur bei den Dünen
         mask.fill((255, 255, 255, 255))
-        lowest, sun = -1, []
+        lowest, sun, corona = -1, [], []
         for y in range(src_h):
             for x in range(src_w):
                 color = tuple(source.get_at((x, y))[:3])
@@ -240,7 +243,10 @@ class Sky:
                 elif color in sun_colors:
                     mask.set_at((x, y), (255, 255, 255, 0))
                     if color == sun_colors[0]:
-                        sun.append((x, y))  # das Gelbe der Sonne (für ihre Mitte)
+                        sun.append((x, y))  # das Gelbe der Sonne: bleibt gepixelt
+                    else:
+                        picture.set_at((x, y), (0, 0, 0, 0))  # Kranz: wird ein weicher Verlauf
+                        corona.append((x, y))
         if lowest < 0:
             lowest = src_h - 1
         horizon = (lowest + 1) * self.height // src_h  # unter dieser Bildschirm-Zeile gibt es keinen Himmel
@@ -266,6 +272,13 @@ class Sky:
             if config.EFFECTS and BIOMES[self.biome].get("light_rays", True):
                 rays, pos = make_sun_rays(size, center, reach=self.width * 0.75)
                 full.blit(rays, pos)
+            # weicher Kranz um die Sonne, so groß wie Martins gepunkteter Kranz (Radien in Bild-Pixeln)
+            mx, my = center[0] / scale_x, center[1] / scale_y
+            inner = (max(x for x, _ in sun) - min(x for x, _ in sun) + 1) / 2
+            distances = sorted(math.hypot(x + 0.5 - mx, y + 0.5 - my) for x, y in corona)
+            outer = distances[int(len(distances) * 0.9)] if distances else inner + 4
+            ring = make_sun_corona((scale_x, scale_y), inner, max(inner + 1, outer))
+            full.blit(ring, ring.get_rect(center=(int(center[0]), int(center[1]))))
             if config.EFFECTS:
                 self.sun_glow = SunGlow(center, radius * 3)
         full.blit(pygame.transform.scale(picture, size), (0, 0))  # Sonne und Dünen

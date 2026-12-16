@@ -61,6 +61,7 @@ class Player(GameObject):
         self.ram_timer = 0
         self.is_invulnerable = False
         self.invulnerability_timer = 0
+        self.dizzy_hit = False  # ein Wüstenschleim hat getroffen -> der GameScreen kippt den Bildschirm
         self.animation_controller = AnimationController()
         self.particle_system = None  # Will be set by game screen
         self.ram_particle_timer = 0  # Timer for spawning particles while ramming
@@ -361,11 +362,13 @@ class Player(GameObject):
         return self.is_impact_frozen
 
     def take_damage(self):
-        """Take damage (lose a life)"""
+        """Take damage (lose a life) - True, wenn es wirklich ein Leben gekostet hat"""
         if not self.is_invulnerable:
             self.lives -= 1
             self.is_invulnerable = True
             self.invulnerability_timer = self.INVULNERABILITY_DURATION
+            return True
+        return False
 
     def set_grounded(self, grounded):
         """Set grounded status"""

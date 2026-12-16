@@ -1,5 +1,6 @@
 """
-Schwarzer Game-Over-Bildschirm - danach geht es zurück zum Titelbildschirm.
+Schwarzer Game-Over-Bildschirm - er bleibt, bis man eine Taste drückt, klickt oder tippt;
+danach geht es zurück zum Titelbildschirm.
 Die Buchstaben von GAME OVER fallen einzeln herunter und hüpfen kurz, dahinter glüht es rot.
 """
 import math
@@ -21,11 +22,11 @@ class GameOverScreen(BaseScreen):
     """Game Over"""
 
     INPUT_DELAY = 1.0  # erst danach reagiert der Bildschirm auf Tasten (nicht versehentlich wegdrücken)
-    AUTO_RETURN = 4.0  # nach dieser Zeit automatisch zum Titelbildschirm
 
-    def __init__(self, game, level_number):
+    def __init__(self, game, level_number, title=None):
         super().__init__(game)
         self.level_number = level_number
+        self.title = title  # Name eines Custom Levels (statt "LEVEL 3")
         self.timer = 0.0
         self.sparks = Sparks()
         self._landed = set()
@@ -46,9 +47,7 @@ class GameOverScreen(BaseScreen):
 
     def update(self, delta):
         self.timer += delta
-        self.sparks.update(delta)
-        if self.timer >= self.AUTO_RETURN:
-            self.game.show_title()
+        self.sparks.update(delta)  # (geht nicht von selbst weiter: wartet auf eine Taste)
 
     def _letter_y(self, index, base_y):
         """Höhe eines Buchstaben: fällt von oben herein und hüpft beim Aufprall"""
@@ -84,8 +83,11 @@ class GameOverScreen(BaseScreen):
                 surface.blit(pixel_font.render(char, SCALE, COLOR), (x - SCALE, int(y) - SCALE))
         self.sparks.render(surface)
 
-        draw_text(surface, f"LEVEL {self.level_number}", (center_x, center_y + 50), 3, (180, 180, 180))
-        draw_text(surface, "YOUR PROGRESS IS SAVED", (center_x, center_y + 86), 2, (115, 115, 115))
+        if self.title is not None:
+            draw_text(surface, self.title, (center_x, center_y + 50), 3, (180, 180, 180))
+        else:
+            draw_text(surface, f"LEVEL {self.level_number}", (center_x, center_y + 50), 3, (180, 180, 180))
+            draw_text(surface, "YOUR PROGRESS IS SAVED", (center_x, center_y + 86), 2, (115, 115, 115))
 
         # Blinkender Hinweis, sobald Tasten angenommen werden
         if self.timer >= self.INPUT_DELAY and int(self.timer * 2) % 2 == 0:

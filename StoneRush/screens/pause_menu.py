@@ -4,7 +4,7 @@ Das Spiel steht still, solange es offen ist.
 
 RESUME        weiterspielen (auch P / ESC)
 RESTART       Level von vorne (mit allen Leben)
-FULLSCREEN    Vollbild an/aus (nur, wenn es geht - am PC auch F11)
+FULLSCREEN    Vollbild an/aus (nur, wenn es geht - am PC auch Taste F)
 LEVEL SELECT  zurück zur Levelauswahl (beim Testen im Editor: zurück in den Editor)
 """
 import math

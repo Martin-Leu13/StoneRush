@@ -14,13 +14,16 @@ Format (Zeile 0 = oben, Spalte 0 = links, ein Feld = ein 32x32-Block):
                                   Wasser liegen. (Dateien vom 8.12. hatten W/S noch im "background".)
   "player": [spalte, zeile],      Startfeld des Spielers
   "goal": [spalte, zeile],        Feld unten links des Ziels (Ziel ist 2 Felder breit, 3 hoch)
-  "enemies": [[spalte, zeile]]    ein Schleim pro Feld
+  "enemies": [[spalte, zeile]]    ein Schleim pro Feld - steht dahinter "desert" ([spalte, zeile, "desert"]),
+                                  ist es ein Wüstenschleim (sein Treffer dreht den Bildschirm)
   "guards": [[spalte, zeile]]     optional: ein Waldwächter pro Feld (schwebt in der Mitte des Felds
                                   und fliegt dem Stein hinterher, siehe entities/forest_guard.py)
   "sliders": [[spalte, zeile, "right"]]
                                   optional: ein Gleitstein pro Feld mit seiner Richtung ("right", "down",
                                   "left", "up") - gleitet bis zum nächsten festen Block und zurück
-                                  (siehe entities/sliding_block.py)
+                                  (siehe entities/sliding_block.py). Steht dahinter "alpha"
+                                  ([spalte, zeile, "right", "alpha"]), ist es ein Alpha-Gleitstein
+                                  (schneller, gleitet erst los, wenn er den Stein sieht).
   "boss": [spalte, zeile]         optional: Feld, auf dem die Mitte des Bosses liegt. Mit Boss gibt es
                                   kein Ziel - das Level ist geschafft, wenn der Boss besiegt ist.
                                   ("goal" bleibt trotzdem gespeichert.)
@@ -81,6 +84,9 @@ class LevelLayout:
         self.enemies = set()
         self.guards = set()  # Waldwächter: (Spalte, Zeile) des Felds, in dem er schwebt
         self.sliders = {}  # Gleitsteine: (Spalte, Zeile) -> Richtung ("right", "down", "left", "up")
+        # Felder der Gleitsteine, die Alpha-Gleitsteine sind (zählt nur, wo auch in sliders einer steht)
+        self.alpha_sliders = set()
+        self.desert_slimes = set()  # Felder aus enemies, auf denen ein Wüstenschleim sitzt
         self.boss = None  # (Spalte, Zeile) der Mitte des Bosses - mit Boss gibt es kein Ziel
         self.boss_type = None  # "slimer" / "empress" / "demon" - None: der Boss des Bioms
         self.biome = None  # "stone" / "forest" - None: die Welt des Levels
@@ -95,6 +101,8 @@ class LevelLayout:
         other.enemies = set(self.enemies)
         other.guards = set(self.guards)
         other.sliders = dict(self.sliders)
+        other.alpha_sliders = set(self.alpha_sliders)
+        other.desert_slimes = set(self.desert_slimes)
         other.boss = self.boss
         other.boss_type = self.boss_type
         other.biome = self.biome
@@ -109,8 +117,10 @@ class LevelLayout:
                 grid[r] = row[:width] + [EMPTY] * (width - len(row))
         self.width = width
         self.enemies = {(c, r) for c, r in self.enemies if c < width}
+        self.desert_slimes = {cell for cell in self.desert_slimes if cell in self.enemies}
         self.guards = {(c, r) for c, r in self.guards if c < width}
         self.sliders = {(c, r): d for (c, r), d in self.sliders.items() if c < width}
+        self.alpha_sliders = {cell for cell in self.alpha_sliders if cell in self.sliders}
         self.player = (min(self.player[0], width - 1), self.player[1])
         self.goal = self.clamp_goal(*self.goal)
         if self.boss is not None:
@@ -118,6 +128,14 @@ class LevelLayout:
 
     def in_bounds(self, col, row):
         return 0 <= col < self.width and 0 <= row < self.height
+
+    def is_desert_slime(self, cell):
+        """Sitzt auf diesem Feld ein Wüstenschleim?"""
+        return cell in self.enemies and cell in self.desert_slimes
+
+    def is_alpha_slider(self, cell):
+        """Steht auf diesem Feld ein Alpha-Gleitstein?"""
+        return cell in self.sliders and cell in self.alpha_sliders
 
     def get(self, col, row):
         return self.cells[row][col] if self.in_bounds(col, row) else EMPTY
@@ -168,12 +186,14 @@ class LevelLayout:
             "water": ["".join(row) for row in self.water],
             "player": list(self.player),
             "goal": list(self.goal),
-            "enemies": [list(cell) for cell in sorted(self.enemies)],
+            "enemies": [list(cell) + (["desert"] if self.is_desert_slime(cell) else [])
+                        for cell in sorted(self.enemies)],
         }
         if self.guards:  # (nur wenn es welche gibt - ältere Level bleiben beim Speichern gleich)
             data["guards"] = [list(cell) for cell in sorted(self.guards)]
         if self.sliders:  # (genauso)
-            data["sliders"] = [[col, row, direction] for (col, row), direction in sorted(self.sliders.items())]
+            data["sliders"] = [[col, row, direction] + (["alpha"] if self.is_alpha_slider((col, row)) else [])
+                               for (col, row), direction in sorted(self.sliders.items())]
         if self.boss is not None:
             data["boss"] = list(self.boss)
             if self.boss_type is not None:
@@ -211,6 +231,8 @@ class LevelLayout:
             col, row = int(cell[0]), int(cell[1])
             if layout.in_bounds(col, row):
                 layout.enemies.add((col, row))
+                if len(cell) > 2 and cell[2] == "desert":
+                    layout.desert_slimes.add((col, row))  # Wüstenschleim
         for cell in data.get("guards", []):  # (ältere Level-Dateien haben keine Waldwächter)
             col, row = int(cell[0]), int(cell[1])
             if layout.in_bounds(col, row):
@@ -220,6 +242,8 @@ class LevelLayout:
             direction = entry[2] if len(entry) > 2 and entry[2] in SLIDER_DIRECTIONS else "right"
             if layout.in_bounds(col, row):
                 layout.sliders[(col, row)] = direction
+                if len(entry) > 3 and entry[3] == "alpha":
+                    layout.alpha_sliders.add((col, row))  # Alpha-Gleitstein
         if data.get("boss") is not None:
             layout.boss = layout.clamp_boss(*(int(v) for v in data["boss"]))
         if data.get("boss_type") in BOSS_IDS:

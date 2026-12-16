@@ -4,6 +4,11 @@ Ported from GameScreen.java
 
 Pause: P, ESC oder der Pixel-Knopf oben rechts (auch mit dem Finger) öffnen das Pause-Menü
 (screens/pause_menu.py). Die Anzeige (Herzen, Leisten) zeichnet screens/hud.py.
+Trifft ein Wüstenschleim, steht die Spielwelt ein paar Sekunden schief (systems/screen_spin.py) -
+die Anzeige bleibt gerade.
+
+Custom Levels (screens/custom_screens.py) und der Test im Level-Maker spielen auch hier: mit dem
+Level (layout) und seinem Namen (title) - "game" ist dann ein Stellvertreter, der weiß, wohin es danach geht.
 """
 import pygame
 from screens.base_screen import BaseScreen
@@ -15,6 +20,7 @@ from world.camera import Camera
 from systems.physics_system import PhysicsSystem
 from systems.collision_system import CollisionSystem
 from systems.input_system import InputSystem
+from systems.screen_spin import ScreenSpin
 from sprite_manager import SpriteManager
 from particle_system import ParticleSystem
 from world.sky import Sky
@@ -28,9 +34,10 @@ class GameScreen(BaseScreen):
     LEVEL_COMPLETE_DELAY = 2.0  # Sekunden "LEVEL COMPLETE", dann Levelauswahl
     VICTORY_DELAY = 3.0  # nach dem letzten Level etwas länger
 
-    def __init__(self, game, level_number, layout=None):
+    def __init__(self, game, level_number, layout=None, title=None):
         super().__init__(game)
         self.layout = layout  # LevelLayout zum Testen aus dem Editor (sonst Datei bzw. erzeugtes Level)
+        self.title = title  # Name eines Custom Levels (oben links statt "LEVEL 3")
         self.level = None
         self.player = None
         self.camera = None
@@ -50,6 +57,7 @@ class GameScreen(BaseScreen):
         self.pause_menu = PauseMenu(self)
         self.pause_button = Button("", (config.WINDOW_WIDTH - 36, 36), size=(48, 48), scale=3, icon_name="pause")
         self.ui_sparks = Sparks()  # Funken des Pause-Knopfs (laufen auch in der Pause)
+        self.spin = ScreenSpin()  # schiefer Bildschirm nach einem Treffer vom Wüstenschleim
 
     def show(self):
         """Initialize the game screen"""
@@ -63,6 +71,7 @@ class GameScreen(BaseScreen):
         self.level = Level(self.current_level, self.layout)
         self.player = self.level.get_player()
         self.player.lives = lives
+        self.spin.stop()  # (neu gestartet: wieder gerade)
         if invulnerable:
             # Kurze Schonfrist nach dem Respawn (Blink-Effekt)
             self.player.is_invulnerable = True
@@ -162,8 +171,9 @@ class GameScreen(BaseScreen):
             self.pause_menu.update(delta)  # das Spiel steht still
             return
 
-        # Wolken ziehen immer weiter (auch bei "LEVEL COMPLETE")
+        # Wolken ziehen immer weiter (auch bei "LEVEL COMPLETE") - ein schiefer Bildschirm dreht sich zurück
         self.sky.update(delta)
+        self.spin.update(delta)
         self.hud.update(delta, self.player, self.level.boss)
 
         # Handle level transition
@@ -188,17 +198,19 @@ class GameScreen(BaseScreen):
 
         self.level.frame += 1  # (neues Bild: systems/enemy_bodies.py merkt sich die Gegner neu)
 
-        # Update enemies (das Gehirn der Schleime bekommt jedes Bild neue Denkzeit)
+        # Update enemies (das Gehirn der Schleime bekommt jedes Bild neue Denkzeit).
+        # Gegner weit weg vom Bild, die gerade nichts tun, schlafen (werden nicht berechnet)
+        self._wake_or_sleep()
         if self.level.slime_brain is not None:
             self.level.slime_brain.new_frame()
-        for enemy in self.level.get_enemies():
+        for enemy in self.level.get_awake_enemies():
             # auch die Schleime sind im Wasser langsamer und schwimmen
             enemy.set_in_water(self.level.is_water_at_point(enemy.position.x + enemy.width / 2,
                                                              enemy.position.y + enemy.height / 2))
             enemy.update(delta)
         for lotus in self.level.get_lotuses():
             lotus.update(delta)
-        for guard in self.level.get_guards():
+        for guard in self.level.get_awake_guards():
             guard.update(delta)  # Waldwächter fliegen selbst (ohne Schwerkraft)
         for slider in self.level.get_sliders():
             slider.update(delta)  # Gleitsteine schieben die Schleime vor der Physik
@@ -208,11 +220,14 @@ class GameScreen(BaseScreen):
 
         # Apply physics
         self.physics_system.update(delta, self.player)
-        for enemy in self.level.get_enemies():
+        for enemy in self.level.get_awake_enemies():
             self.physics_system.update(delta, enemy)
 
         # Check collisions
         self.collision_system.update(delta)
+        if self.player.dizzy_hit:  # ein Wüstenschleim hat getroffen: der Bildschirm kippt
+            self.player.dizzy_hit = False
+            self.spin.start()
 
         # Update camera
         self._adjust_camera_for_touch()
@@ -224,6 +239,33 @@ class GameScreen(BaseScreen):
 
         # Check win/lose conditions
         self._check_game_state()
+
+    def _wake_or_sleep(self):
+        """Welche Gegner werden in diesem Bild berechnet? Weit außerhalb des Bildes
+        (config.ENEMY_SLEEP_MARGIN) schlafen die, die gerade nichts tun: ein Schleim, der nicht
+        verfolgt und ruhig auf dem Boden steht, ein Waldwächter an seinem Platz. Man sieht es nicht -
+        sie hüpfen bzw. schweben nur, wo es keiner sieht. Wach wird, wer dem Bild nahe kommt, wer
+        verfolgt, fällt, schwimmt oder von einem Gleitstein geschoben wurde."""
+        level = self.level
+        left = self.camera.position.x - config.ENEMY_SLEEP_MARGIN
+        right = self.camera.position.x + config.WINDOW_WIDTH + config.ENEMY_SLEEP_MARGIN
+        awake = []
+        for enemy in level.get_enemies():
+            if enemy.is_dead:
+                continue
+            spot = (enemy.position.x, enemy.position.y)
+            if (left < enemy.position.x + enemy.width and enemy.position.x < right) or enemy.is_chasing \
+                    or not enemy.is_grounded or enemy.in_water or enemy.squeeze_rect is not None \
+                    or (enemy.sleep_spot is not None and enemy.sleep_spot != spot):  # (geschoben)
+                enemy.sleep_spot = None
+                awake.append(enemy)
+            elif enemy.sleep_spot is None:
+                enemy.sleep_spot = spot  # schläft ein
+        level.awake_enemies = awake
+        # Waldwächter schlafen erst, wenn sie an ihrem Platz angekommen sind
+        level.awake_guards = [guard for guard in level.get_guards()
+                              if guard.state != "home" or left < guard.center.x < right
+                              or guard.center.distance_to(guard.home) > 1.0]
 
     def _check_game_state(self):
         """Check if the level is complete, the player fell or has no lives left"""
@@ -258,7 +300,15 @@ class GameScreen(BaseScreen):
             self.game.show_game_over(self.current_level)
 
     def render(self, surface):
-        """Render the game screen"""
+        """Render the game screen: die Spielwelt (schief, wenn ein Wüstenschleim getroffen hat), darüber
+        die Anzeige - die bleibt immer gerade"""
+        self.spin.render(surface, self._render_world)
+        if self.level.boss is not None:
+            self.level.boss.render_flash(surface)  # Lichtblitz beim großen Knall (über den ganzen Bildschirm)
+        self._render_ui(surface)
+
+    def _render_world(self, surface):
+        """Himmel, Level, Figuren, Partikel und Wasser"""
         # Hintergrund mit Wolken (nur im blauen Himmel)
         self.sky.render(surface)
 
@@ -274,9 +324,11 @@ class GameScreen(BaseScreen):
         # Enemy particles behind the enemies ("hinter sich")
         self.enemy_particle_system.render(surface, camera_offset)
 
-        # Render enemies
+        # Render enemies (nur die im Bild - die anderen sieht man ja nicht)
+        view_left, view_right = camera_offset[0] - 64, camera_offset[0] + surface.get_width() + 64
         for enemy in self.level.get_enemies():
-            enemy.render(surface, camera_offset)
+            if view_left < enemy.position.x + enemy.width and enemy.position.x < view_right:
+                enemy.render(surface, camera_offset)
 
         # Gleitsteine vor den Schleimen (sie schieben sie ja vor sich her)
         for slider in self.level.get_sliders():
@@ -305,15 +357,9 @@ class GameScreen(BaseScreen):
         # Wasser zuletzt, halb durchsichtig: was darin ist, sieht untergetaucht aus
         self.level.render_water(surface, camera_offset)
 
-        if boss is not None:
-            boss.render_flash(surface)  # Lichtblitz beim großen Knall
-
-        # Render UI
-        self._render_ui(surface)
-
     def _render_ui(self, surface):
         """Anzeige: Herzen, Level, Ausdauer, Boss-Leiste, Pause-Knopf und Meldungen"""
-        self.hud.render(surface, self.current_level)
+        self.hud.render(surface, self.title if self.title is not None else self.current_level)
 
         touch = self._touch()
         if touch is not None and touch.active and not self.pause_menu.is_open:
@@ -341,7 +387,9 @@ class GameScreen(BaseScreen):
         if self.level.boss is not None:
             lines.append((f"{self.level.boss.NAME} DEFEATED!", -56, 4, self.level.boss.BAR_COLORS[1],
                           self.level.boss.BAR_COLORS[0]))
-        if self.victory:
+        if self.title is not None:  # Custom Level
+            lines.append(("LEVEL COMPLETE!", 0, 5, COLOR_HIGHLIGHT, GLOW_GOLD))
+        elif self.victory:
             lines.append(("VICTORY!", 0, 7, COLOR_HIGHLIGHT, GLOW_GOLD))
             lines.append(("ALL LEVELS COMPLETED!", 62, 3, (255, 255, 255), GLOW_GOLD))
         else:

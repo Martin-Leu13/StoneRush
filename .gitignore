@@ -40,8 +40,10 @@ Thumbs.db
 # Claude
 .claude/
 
-# StoneRush Spielstand
+# StoneRush Spielstand (alter Spielstand und Spieler-Profile)
 StoneRush/save.json
+StoneRush/profiles.json
+StoneRush/community.json
 
 # StoneRush Browser-Version (build_web.py)
 StoneRush/build/

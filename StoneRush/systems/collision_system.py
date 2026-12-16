@@ -30,8 +30,8 @@ class CollisionSystem:
         # Enemies vs Enemies (nicht alle zu einem Klumpen verschmelzen)
         self._separate_enemies()
 
-        # Enemies vs Blocks
-        for enemy in self.level.get_enemies():
+        # Enemies vs Blocks (nur die wachen - schlafende liegen still, siehe config.ENEMY_SLEEP_MARGIN)
+        for enemy in self.level.get_awake_enemies():
             self._handle_enemy_block_collisions(enemy)
 
         # Kein Gegner steckt in einem anderen (systems/enemy_bodies.py)
@@ -179,9 +179,8 @@ class CollisionSystem:
                     # Destroy enemy and trigger impact freeze
                     enemy.die()
                     player.trigger_impact_freeze()
-                else:
-                    # Player takes damage
-                    player.take_damage()
+                elif player.take_damage() and enemy.MAKES_DIZZY:
+                    player.dizzy_hit = True  # Wüstenschleim: der Bildschirm kippt (GameScreen)
 
         # Clean up dead enemies
         self.level.remove_dead_enemies()
@@ -259,7 +258,7 @@ class CollisionSystem:
     def _separate_enemies(self):
         """Überlappende Gegner sanft auseinanderschieben - und Schleime, die auf einem anderen
         stehen, zur Seite abrutschen lassen (Schleime sind rund: keine Türme)"""
-        enemies = [e for e in self.level.get_enemies() if not e.is_dead]
+        enemies = [e for e in self.level.get_awake_enemies() if not e.is_dead]
         for enemy in enemies:
             other = enemy.standing_on
             if other is None or other.is_dead:

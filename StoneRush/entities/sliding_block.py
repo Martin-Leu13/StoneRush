@@ -26,6 +26,12 @@ Gleitstein (assets/slidingblock.png): ein Steinblock mit einem Auge, genau ein F
 - Er wacht auf, sobald der Stein zum ersten Mal in die Nähe kommt (config.SLIDER_WAKE_RANGE) -
   so sieht man, was er anrichtet. Danach gleitet er immer weiter.
 - Das Auge schaut dahin, wohin er gleitet (auf dem Rückweg geradeaus).
+
+ALPHA-GLEITSTEIN (assets/alpha_sliding_block.png, AlphaSlidingBlock unten): kann alles wie der
+Gleitstein, ist aber schneller - und gleitet erst los, wenn er den Stein sieht: Der Stein ist
+vor ihm in seiner Bahn, und kein Block und kein anderer Gleitstein ist dazwischen. Dann zittert er
+kurz (config.ALPHA_SLIDER_REACTION) und schießt los. Zurück an seinem Platz lauert er wieder, das
+Auge schaut die ganze Zeit in seine Bahn. Seine Zahlen stehen in config.py unter ALPHA_SLIDER_...
 """
 import random
 import pygame
@@ -48,10 +54,10 @@ def next_direction(direction):
     return ROTATION[(ROTATION.index(direction) + 1) % len(ROTATION)]
 
 
-def make_images(size):
+def make_images(size, sprite="sliding_block"):
     """{"rest": Auge in der Mitte, "right"/"down"/"left"/"up": Auge schaut dorthin} - scharf auf
-    size x size vergrößert. None ohne Bilddatei."""
-    image = SpriteManager().get_sprite("sliding_block")
+    size x size vergrößert. None ohne Bilddatei. sprite: "alpha_sliding_block" für den Alpha-Gleitstein"""
+    image = SpriteManager().get_sprite(sprite)
     if image is None:
         return None
     w, h = image.get_size()
@@ -87,6 +93,9 @@ class SlidingBlock(GameObject):
     RIDE_TOLERANCE = 2.0  # px: so weit über ihm darf ein Schleim stehen und fährt noch mit
     SKY_OPEN = False  # True: oben ist der Levelrand offen (Gleitsteinregen fällt von dort herein)
     SOLID_KINDS = ("lotus", "boss")  # diese Gegner sind für ihn fest wie Blöcke
+    CONFIG = "SLIDER"  # seine Zahlen in config.py: SLIDER_SPEED, ... (Alpha-Gleitstein: ALPHA_SLIDER_...)
+    DUST_COLORS = DUST_COLORS
+    WAKE_DELAY = 0.3  # s: so lange nach dem Aufwachen gleitet er los
 
     _images = None  # einmal geladen, von allen geteilt
 
@@ -111,6 +120,13 @@ class SlidingBlock(GameObject):
     def set_particle_system(self, particle_system):
         self.particle_system = particle_system
 
+    def _cfg(self, name):
+        """Eine seiner Zahlen aus config.py (Gleitstein: SLIDER_..., Alpha-Gleitstein: ALPHA_SLIDER_...)"""
+        return getattr(config, f"{self.CONFIG}_{name}")
+
+    def _get_images(self):
+        return SlidingBlock._images
+
     def is_solid(self):
         """Ist er für die anderen Gegner fest? (siehe systems/enemy_bodies.py)"""
         return True
@@ -125,14 +141,16 @@ class SlidingBlock(GameObject):
         self._check_water()
         slow = config.WATER_SPEED_FACTOR if self.in_water else 1.0
         if self.state == "sleep":
-            if self._player_near():
-                self.state, self.timer = "wait", 0.3
+            self.timer -= delta
+            if self.timer <= 0 and self._should_wake():
+                self.state, self.timer = "wait", self.WAKE_DELAY
+                self._on_wake()
         elif self.state == "wait":
             self.timer -= delta
             if self.timer <= 0:
                 self.state, self.speed = "slide", 0.0
         elif self.state == "slide":
-            self.speed = min(config.SLIDER_SPEED, self.speed + config.SLIDER_ACCELERATION * delta)
+            self.speed = min(self._cfg("SPEED"), self.speed + self._cfg("ACCELERATION") * delta)
             if self._move(self.dir, self.speed * slow * delta):
                 self._bump()
             elif self.squeezed:
@@ -143,12 +161,12 @@ class SlidingBlock(GameObject):
                 self.state = "return"
         elif self.state == "return":
             to_home = self.home - self.position
-            step = min(to_home.length(), config.SLIDER_RETURN_SPEED * slow * delta)
+            step = min(to_home.length(), self._cfg("RETURN_SPEED") * slow * delta)
             if step > 0:
                 self._move(-self.dir, step)  # (kommt er nicht weiter, versucht er es im nächsten Bild)
             if (self.home - self.position).length() < 0.01:
                 self.position.update(self.home)
-                self.state, self.timer = "wait", config.SLIDER_WAIT_TIME
+                self._back_home()
         self.update_bounds()
 
     def _check_water(self):
@@ -173,10 +191,21 @@ class SlidingBlock(GameObject):
         player = self.level.get_player()
         return abs(player.position.x + player.width / 2 - (self.position.x + self.width / 2)) <= config.SLIDER_WAKE_RANGE
 
+    def _should_wake(self):
+        """Gleitet er los? Der Gleitstein: sobald der Stein einmal nah ist (danach immer)"""
+        return self._player_near()
+
+    def _on_wake(self):
+        pass
+
+    def _back_home(self):
+        """Wieder an seinem Platz: kurz warten, dann gleitet er wieder los"""
+        self.state, self.timer = "wait", self._cfg("WAIT_TIME")
+
     def _bump(self):
         """Auf etwas Festes gestoßen: Staub, wackeln - gleich geht es zurück"""
-        self.state, self.timer, self.speed = "bump", config.SLIDER_BUMP_TIME, 0.0
-        self.shake_time = config.SLIDER_BUMP_TIME
+        self.state, self.timer, self.speed = "bump", self._cfg("BUMP_TIME"), 0.0
+        self.shake_time = self._cfg("BUMP_TIME")
         self._dust()
 
     # --------------------------------------------------------------- Bewegung
@@ -449,7 +478,7 @@ class SlidingBlock(GameObject):
             side = random.choice((-1, 1))
             speed = random.uniform(80, 280)
             self.particle_system.spawn_particle(
-                cx + random.uniform(-6, 6), cy + random.uniform(-6, 6), random.choice(config.ENEMY_PARTICLE_COLORS),
+                cx + random.uniform(-6, 6), cy + random.uniform(-6, 6), random.choice(enemy.PARTICLE_COLORS),
                 vx=across.x * side * speed + random.uniform(-40, 40),
                 vy=across.y * side * speed + random.uniform(-140, 20),
                 lifetime=random.uniform(0.3, 0.65), size=random.uniform(2, 4), gravity=600.0)
@@ -524,7 +553,7 @@ class SlidingBlock(GameObject):
         for _ in range(12):
             t = random.uniform(-0.5, 0.5)
             self.particle_system.spawn_particle(
-                cx + across.x * t * self.width, cy + across.y * t * self.height, random.choice(DUST_COLORS),
+                cx + across.x * t * self.width, cy + across.y * t * self.height, random.choice(self.DUST_COLORS),
                 vx=-self.dir.x * random.uniform(20, 90) + across.x * t * 160,
                 vy=-self.dir.y * random.uniform(20, 90) + across.y * t * 160 - 30,
                 lifetime=random.uniform(0.25, 0.5), size=random.uniform(2, 3.5), gravity=200.0)
@@ -571,9 +600,77 @@ class SlidingBlock(GameObject):
         if self.shake_time > 0:
             x += random.randint(-self.SHAKE, self.SHAKE)
             y += random.randint(-self.SHAKE, self.SHAKE)
-        images = SlidingBlock._images
+        images = self._get_images()
         if not images:
-            pygame.draw.rect(surface, FALLBACK_COLOR, (int(x), int(y), int(self.width), int(self.height)))
+            pygame.draw.rect(surface, self.DUST_COLORS[0], (int(x), int(y), int(self.width), int(self.height)))
             return
-        awake = self.state in ("wait", "slide", "bump")
-        surface.blit(images[self.direction] if awake else images["rest"], (int(x), int(y)))
+        surface.blit(images[self.direction] if self._looking() else images["rest"], (int(x), int(y)))
+
+    def _looking(self):
+        """Schaut das Auge in seine Richtung? (sonst geradeaus)"""
+        return self.state in ("wait", "slide", "bump")
+
+
+ALPHA_DUST_COLORS = [(111, 49, 152), (146, 107, 183), (200, 180, 220)]  # Farben aus alpha_sliding_block.png (+ Staub)
+
+
+class AlphaSlidingBlock(SlidingBlock):
+    """Alpha-Gleitstein: wie der Gleitstein, aber schneller - und er gleitet erst los, wenn er den
+    Stein sieht (siehe oben)"""
+
+    CONFIG = "ALPHA_SLIDER"
+    DUST_COLORS = ALPHA_DUST_COLORS
+    _alpha_images = None  # einmal geladen, von allen Alpha-Gleitsteinen geteilt
+
+    def __init__(self, col, row, direction, level):
+        super().__init__(col, row, direction, level)
+        self.WAKE_DELAY = config.ALPHA_SLIDER_REACTION
+
+    def _get_images(self):
+        if AlphaSlidingBlock._alpha_images is None:
+            AlphaSlidingBlock._alpha_images = make_images(int(config.BLOCK_SIZE), "alpha_sliding_block") or {}
+        return AlphaSlidingBlock._alpha_images
+
+    def _should_wake(self):
+        return self.sees_player()
+
+    def _on_wake(self):
+        self.shake_time = config.ALPHA_SLIDER_REACTION  # zittert kurz: gleich schießt er los!
+
+    def _back_home(self):
+        """Wieder an seinem Platz: kurz ausruhen, dann lauert er wieder, bis er den Stein sieht"""
+        self.state, self.timer = "sleep", config.ALPHA_SLIDER_REST
+
+    def _looking(self):
+        return self.state != "return"  # beim Lauern schaut er in seine Bahn
+
+    def sees_player(self):
+        """Sieht er den Stein? Der Stein ist vor ihm in seiner Bahn (so breit wie er selbst),
+        höchstens config.ALPHA_SLIDER_SIGHT weit weg, und kein Block und kein anderer Gleitstein
+        ist dazwischen."""
+        player = self.level.get_player()
+        if player is None:
+            return False
+        size = config.BLOCK_SIZE
+        px, py, pw, ph = player.position.x, player.position.y, player.width, player.height
+        x, y, w, h = self.position.x, self.position.y, self.width, self.height
+        dx, dy = int(self.dir.x), int(self.dir.y)
+        if dx:  # waagrecht: der Stein muss in seiner Zeile sein ...
+            if not (py < y + h and py + ph > y):
+                return False
+            gap = px - (x + w) if dx > 0 else x - (px + pw)  # ... und davor
+        else:  # senkrecht: in seiner Spalte
+            if not (px < x + w and px + pw > x):
+                return False
+            gap = py - (y + h) if dy > 0 else y - (py + ph)
+        if gap < -size / 2 or gap > config.ALPHA_SLIDER_SIGHT:
+            return False
+        # freie Sicht: alle Felder zwischen ihm und dem Stein
+        col, row = int(round(x / size)), int(round(y / size))
+        others = {(int(round(s.position.x / size)), int(round(s.position.y / size)))
+                  for s in self.level.get_sliders() if s is not self and s.is_solid()}
+        for k in range(1, int(max(0.0, gap) // size) + 1):
+            cell = (col + dx * k, row + dy * k)
+            if self.level.is_solid_at(*cell) or cell in others:
+                return False
+        return True

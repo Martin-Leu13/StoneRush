@@ -1,15 +1,19 @@
 """
-Titelbildschirm mit PLAY-, SKINS- und EXIT-Button (im Browser ohne EXIT).
-SKINS führt ins Skin-Menü (screens/skin_screen.py).
+Titelbildschirm: PLAY groß, darunter CUSTOM LEVELS, ACCOUNT und EXIT (im Browser ohne EXIT).
+CUSTOM LEVELS (screens/custom_screens.py) gibt es erst ab dem geschafften Level 10 - bis dahin ist
+ein Schloss darauf. ACCOUNT zeigt einen selbst, mit den SKINS (screens/skin_screen.py).
+Oben links steht, wer spielt - anklicken (oder Pfeil hoch + ENTER) wechselt den Spieler
+(screens/profile_screen.py).
 """
 import math
 import pygame
 from screens.base_screen import BaseScreen
-from screens.ui import Button, Delayed, Sparks, draw_text, draw_icon, COLOR_HIGHLIGHT
+from screens.ui import Button, Delayed, Sparks, draw_text, draw_icon, fit_scale, COLOR_HIGHLIGHT
 from screens import pixel_font
 from entities.enemy import Enemy
 from sprite_manager import SpriteManager
 from world.sky import Sky
+import community
 import skins
 import config
 
@@ -25,22 +29,34 @@ class TitleScreen(BaseScreen):
     def __init__(self, game):
         super().__init__(game)
         self.time = 0.0
-        self.focus = 0  # 0 = PLAY, 1 = SKINS, 2 = EXIT
+        self.focus = 0  # 0 = PLAY, 1 = CUSTOM LEVELS, 2 = ACCOUNT, 3 = EXIT, zuletzt der Spieler-Knopf oben links
         self.sparks = Sparks()
         self.delayed = Delayed()
+        self.locked_timer = 0.0  # zeigt kurz "BEAT LEVEL 10 ...", wenn man das gesperrte CUSTOM LEVELS drückt
+        self.custom_locked = not community.custom_unlocked(getattr(game, "progress", None))
         center_x = config.WINDOW_WIDTH // 2
-        if config.IS_WEB:
-            # Im Browser kann man das Spiel nicht beenden -> kein EXIT
-            self.buttons = [
-                Button("PLAY", (center_x - 135, 500), size=(234, 69), scale=5),
-                Button("SKINS", (center_x + 135, 500), size=(234, 69), scale=5),
-            ]
-        else:
-            self.buttons = [
-                Button("PLAY", (center_x - 250, 500), size=(222, 69), scale=5),
-                Button("SKINS", (center_x, 500), size=(222, 69), scale=5),
-                Button("EXIT", (center_x + 250, 500), size=(222, 69), scale=5),
-            ]
+        # oben PLAY, darunter eine Reihe (im Browser kann man das Spiel nicht beenden -> kein EXIT)
+        row = [("CUSTOM LEVELS", 312, self._custom), ("ACCOUNT", 198, game.show_account)]
+        if not config.IS_WEB:
+            row.append(("EXIT", 150, game.quit))
+        self.buttons = [Button("PLAY", (center_x, 456), size=(300, 69), scale=5)]
+        self.actions = [game.show_level_select]
+        gap = 16
+        x = center_x - (sum(width for _, width, _ in row) + gap * (len(row) - 1)) // 2
+        for text, width, action in row:
+            scale = fit_scale(text, width - 30 - (40 if text == "CUSTOM LEVELS" else 0), 4)
+            self.buttons.append(Button(text, (x + width // 2, 530), size=(width, 57), scale=scale))
+            self.actions.append(action)
+            x += width + gap
+        self.main_count = len(self.buttons)  # die großen Knöpfe unten
+        # Wer spielt (oben links) - führt zur Spieler-Auswahl
+        profiles = getattr(game, "profiles", None)
+        if profiles is not None and profiles.current is not None:
+            name = profiles.current
+            scale = fit_scale(name, 220, 3)
+            width = max(150, len(name) * 6 * scale + 36)
+            self.buttons.append(Button(name, (48 + width // 2, 40), size=(width, 48), scale=scale))
+            self.actions.append(game.show_profiles)
 
     def show(self):
         sprite_manager = SpriteManager()
@@ -75,24 +91,33 @@ class TitleScreen(BaseScreen):
                     self.focus = i
                     self._activate(i)
         elif event.type == pygame.KEYDOWN:
-            if event.key in (pygame.K_RIGHT, pygame.K_TAB):
+            if event.key == pygame.K_TAB:
                 self.focus = (self.focus + 1) % len(self.buttons)
+            elif event.key == pygame.K_RIGHT:
+                self.focus = (self.focus + 1) % self.main_count if self.focus < self.main_count else 0
             elif event.key == pygame.K_LEFT:
-                self.focus = (self.focus - 1) % len(self.buttons)
+                self.focus = (self.focus - 1) % self.main_count if self.focus < self.main_count else 0
+            elif event.key == pygame.K_UP:
+                if 0 < self.focus < self.main_count:
+                    self.focus = 0  # aus der unteren Reihe hoch zu PLAY
+                elif self.focus == 0 and len(self.buttons) > self.main_count:
+                    self.focus = self.main_count  # hoch zum Spieler-Knopf
+            elif event.key == pygame.K_DOWN:
+                self.focus = 0 if self.focus >= self.main_count else (1 if self.focus == 0 else self.focus)
             elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE):
                 self._activate(self.focus)
             elif event.key == pygame.K_ESCAPE and not config.IS_WEB:
                 self.game.quit()
 
     def _activate(self, index):
-        button = self.buttons[index]
-        button.press(self.sparks)
-        if button.text == "PLAY":
-            self.delayed.start(self.game.show_level_select)
-        elif button.text == "SKINS":
-            self.delayed.start(self.game.show_skins)
+        self.buttons[index].press(self.sparks)
+        self.delayed.start(self.actions[index])
+
+    def _custom(self):
+        if self.custom_locked:
+            self.locked_timer = 2.8
         else:
-            self.delayed.start(self.game.quit)
+            self.game.show_custom()
 
     # ------------------------------------------------------------- Update/Render
 
@@ -104,6 +129,7 @@ class TitleScreen(BaseScreen):
             button.update(delta)
         self.sparks.update(delta)
         self.delayed.update(delta)
+        self.locked_timer = max(0.0, self.locked_timer - delta)
 
     def render(self, surface):
         self.sky.render(surface)
@@ -119,6 +145,19 @@ class TitleScreen(BaseScreen):
 
         for button in self.buttons:
             button.render(surface)
+        custom = self.buttons[1]
+        if self.custom_locked:  # Schloss vor CUSTOM LEVELS
+            draw_icon(surface, "lock", (custom.rect.x + 22, custom.rect.centery + (6 if custom.pressed else 0) - 1), 3)
+        else:
+            draw_icon(surface, "star", (custom.rect.x + 24, custom.rect.centery + (6 if custom.pressed else 0) - 1), 3,
+                      colors={"w": (255, 255, 255)})
+        if self.locked_timer > 0:
+            text = f"BEAT LEVEL {community.UNLOCK_LEVEL} TO UNLOCK CUSTOM LEVELS"
+            draw_text(surface, text, (config.WINDOW_WIDTH // 2, 406), 2, (255, 255, 255), (255, 0, 13),
+                      min(1.0, self.locked_timer * 2))
+        if len(self.buttons) > self.main_count:  # vor dem Namen: Männchen (wer spielt)
+            player_button = self.buttons[self.main_count]
+            draw_icon(surface, "player", (24, player_button.rect.centery), 3)
         self.sparks.render(surface)
 
         if self.uses_touch():
@@ -126,8 +165,8 @@ class TitleScreen(BaseScreen):
         elif config.IS_WEB:
             hint = "ARROW KEYS + ENTER OR MOUSE"
         else:
-            hint = "ARROW KEYS + ENTER OR MOUSE   F11: FULLSCREEN"
-        draw_text(surface, hint, (config.WINDOW_WIDTH // 2, 574), 2, (255, 255, 255))
+            hint = "ARROW KEYS + ENTER OR MOUSE   F: FULLSCREEN"
+        draw_text(surface, hint, (config.WINDOW_WIDTH // 2, 584), 2, (255, 255, 255))
 
     def _render_title(self, surface):
         """STONERUSH: Buchstaben schweben in einer Welle, dahinter pulsierendes Leuchten"""

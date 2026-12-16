@@ -12,6 +12,10 @@ Level 1-10 sind Welt 1 (Steinberge), 11-20 Welt 2 (Wald), 21-30 Welt 3 (Ruinen),
 mit deren Bildern und Musik.
 Mit der Biom-Auswahl unten links (Taste B) bekommt ein Level das Aussehen einer anderen Welt.
 Taste W setzt Waldwächter (fliegen dem Stein hinterher) - die gibt es in jeder Welt.
+Taste G setzt Gleitsteine, Taste L Alpha-Gleitsteine (schneller, gleiten erst los, wenn sie den Stein sehen).
+Taste U setzt Wüstenschleime (ihr Treffer lässt den Bildschirm 5 Sekunden lang schief stehen).
+Taste T (oder F5) testet das Level.
+Auf "LEVEL 9" unten klicken (oder Taste N): Level-Nummer eintippen, Enter öffnet das Level.
 Bosse: 0 = Lord Slimer, E = Wild Empress, M = Wall Demon - jeder Boss geht in jedem Biom.
 Die Werkzeuge stehen rechts in einer Liste, die man mit dem Mausrad scrollen kann.
 """
@@ -23,6 +27,7 @@ from entities.enemy import Enemy
 from entities.lotus import Lotus
 from entities.forest_guard import load_art as load_guard_art
 from entities.sliding_block import make_images as make_slider_images, next_direction, FALLBACK_COLOR as SLIDER_COLOR
+from entities.sliding_block import ALPHA_DUST_COLORS
 from entities.sliding_block import DIRECTIONS as SLIDER_DIRECTIONS
 from screens.game_screen import GameScreen
 from world.level import portal_frame, BOSS_TYPES, boss_id, layout_biome
@@ -66,7 +71,15 @@ TOOLS = [
     ("demon", "Wall Demon", pygame.K_m),
     ("guard", "Wächter", pygame.K_w),  # Waldwächter: fliegt dem Stein hinterher
     ("slider", "Gleitstein", pygame.K_g),  # gleitet in eine Richtung und zurück (nochmal anklicken = drehen)
+    ("alpha", "Alpha-Gleitstein", pygame.K_l),  # schneller, gleitet erst los, wenn er den Stein sieht
+    ("desert", "Wüstenschleim", pygame.K_u),  # wie der Schleim - sein Treffer dreht den Bildschirm
 ]
+# Zu lange Wörter dürfen in der Werkzeug-Liste hier umbrochen werden ("Wüsten-" / "schleim")
+WORD_BREAKS = {"Wüstenschleim": "Wüsten-schleim"}
+SLIME_TOOLS = ("enemy", "desert")  # Schleim und Wüstenschleim (anklicken macht ihn zur anderen Art)
+DESERT_SLIME_COLOR = (255, 242, 0)  # gelb (Minimap)
+SLIDER_TOOLS = ("slider", "alpha")  # Gleitstein und Alpha-Gleitstein (werden gleich gesetzt und gedreht)
+ALPHA_SLIDER_COLOR = ALPHA_DUST_COLORS[0]  # lila (Minimap, falls das Bild fehlt)
 # Boss-Werkzeuge und welchen Boss sie setzen (Name wie in der Level-Datei, siehe world/biome.py)
 BOSS_TOOLS = {"boss": "slimer", "empress": "empress", "demon": "demon"}
 # Werkzeuge für die Hintergrund- und die Wasser-Ebene und was sie dort hinsetzen.
@@ -80,7 +93,7 @@ TOOL_INDEX = {tool: i for i, (tool, _, _) in enumerate(TOOLS)}
 # Die Werkzeug-Liste rechts: Überschriften und Werkzeuge untereinander (scrollbar)
 PALETTE_GROUPS = [
     ("Blöcke", ["ground", "cracked", "eraser"]),
-    ("Figuren", ["player", "goal", "enemy", "guard", "slider"]),
+    ("Figuren", ["player", "goal", "enemy", "desert", "guard", "slider", "alpha"]),
     ("Ebenen ohne Hitbox", ["background", "water", "suspicious"]),
     ("Bosse", ["boss", "empress", "demon"]),
 ]
@@ -124,13 +137,15 @@ HELP_LINES = [
     "W: Waldwächter - fliegt dem Stein hinterher und stößt herab (Rammen erledigt ihn)",
     "G: Gleitstein - gleitet in Pfeilrichtung bis zum nächsten Boden-Block und zurück,",
     "   zerbricht rissige Blöcke, schiebt Schleime und zerquetscht sie (nochmal anklicken = drehen)",
+    "L: Alpha-Gleitstein - wie G, aber schneller: gleitet erst los, wenn er den Stein sieht",
+    "U: Wüstenschleim - wie der Schleim, aber sein Treffer dreht den Bildschirm 5 Sekunden lang",
     "Mausrad / Pfeiltasten: scrollen            Pos1 / Ende: Anfang / Ende",
     "+ / -: Level 10 Blöcke länger / kürzer (rechts)",
-    "Bild auf / Bild ab: anderes Level          Strg+S: speichern",
+    "Bild auf / Bild ab: anderes Level   N (oder Klick auf LEVEL): Nummer eintippen   Strg+S: speichern",
     "B: Biom (Aussehen, Blöcke, Musik) - unten links, auch zum Anklicken",
     "   (Standard: Level 1-10 Steinberge, 11-20 Wald, 21-30 Ruinen, 31-40 Wüste)",
     "Strg+Z: rückgängig                         Strg+R: Original-Level laden",
-    "F5: Level testen (im Test: ESC = zurück, P = Pause)   H: Hilfe   ESC: beenden",
+    "T: Level testen (im Test: ESC = zurück, P = Pause)   H: Hilfe   ESC: beenden",
     "",
     "Start und Ziel gibt es genau einmal - setzen verschiebt sie.",
     "Löschen nimmt erst den Block weg, dann das Wasser, dann den Hintergrund.",
@@ -203,6 +218,7 @@ class LevelEditor:
         self.message = ""
         self.message_timer = 0.0
         self.confirm = None  # (Aktion, Beschreibung) während eine Rückfrage offen ist
+        self.level_input = None  # Level-Nummer, die gerade eingetippt wird (Text) - None: keine Eingabe
         self.stroke_mode = None  # "paint" / "erase" solange eine Maustaste gedrückt ist
         self.stroke_start = False  # gerade erst geklickt (nicht gezogen): ein Gleitstein dreht sich dann
         self.slider_direction = "right"  # in diese Richtung gleitet der nächste gesetzte Gleitstein
@@ -241,6 +257,7 @@ class LevelEditor:
             slime = pygame.Surface((CELL - 4, CELL // 2))
             slime.fill(config.COLOR_ENEMY)
         self.img["enemy"] = slime
+        self.img["desert"] = Enemy.make_sprite(config.ENEMY_SPRITE_SCALE, "desert_slime") or slime
         self.img["goal"] = self._make_goal_image()
         self.lotus = Lotus.make_sprite()
         self.img["water"] = water_frame(CELL, True, ticks=0).copy()
@@ -259,23 +276,24 @@ class LevelEditor:
             self.guard_frames = [image]
         self.guard_body = guard["body_center"]  # die Mitte seines Körpers liegt in der Mitte des Felds
         self.img["guard"] = self.guard_frames[0]
-        # Gleitstein: ein Bild pro Richtung (Auge schaut dorthin, dazu ein Pfeil)
-        slider_images = make_slider_images(CELL)
-        self.slider_imgs = {}
-        for direction in SLIDER_DIRECTIONS:
-            if slider_images is not None:
-                image = slider_images[direction].copy()
-            else:
-                image = pygame.Surface((CELL, CELL), pygame.SRCALPHA)
-                image.fill(SLIDER_COLOR)
-            self._draw_slider_arrow(image, direction)
-            self.slider_imgs[direction] = image
-        self.slider_ghosts = {}
-        for direction, image in self.slider_imgs.items():
-            ghost = image.copy()
-            ghost.set_alpha(130)
-            self.slider_ghosts[direction] = ghost
-        self.img["slider"] = self.slider_imgs["right"]
+        # Gleitstein und Alpha-Gleitstein: ein Bild pro Richtung (Auge schaut dorthin, dazu ein Pfeil)
+        self.slider_imgs, self.slider_ghosts = {}, {}  # Werkzeug ("slider"/"alpha") -> {Richtung: Bild}
+        for tool, sprite, color in (("slider", "sliding_block", SLIDER_COLOR),
+                                    ("alpha", "alpha_sliding_block", ALPHA_SLIDER_COLOR)):
+            slider_images = make_slider_images(CELL, sprite)
+            self.slider_imgs[tool], self.slider_ghosts[tool] = {}, {}
+            for direction in SLIDER_DIRECTIONS:
+                if slider_images is not None:
+                    image = slider_images[direction].copy()
+                else:
+                    image = pygame.Surface((CELL, CELL), pygame.SRCALPHA)
+                    image.fill(color)
+                self._draw_slider_arrow(image, direction)
+                self.slider_imgs[tool][direction] = image
+                ghost = image.copy()
+                ghost.set_alpha(130)
+                self.slider_ghosts[tool][direction] = ghost
+            self.img[tool] = self.slider_imgs[tool]["right"]
 
         # Halbdurchsichtige Vorschau unter dem Mauszeiger
         self.ghost = {}
@@ -476,6 +494,9 @@ class LevelEditor:
         if self.confirm is not None:
             self._handle_confirm(event)
             return
+        if self.level_input is not None and event.type == pygame.KEYDOWN:
+            self._handle_level_input(event)  # (Ziffern sind gerade keine Werkzeuge)
+            return
 
         if event.type == pygame.KEYDOWN:
             self._handle_key(event)
@@ -511,7 +532,7 @@ class LevelEditor:
             self._undo()
         elif ctrl and event.key == pygame.K_r:
             self._load_original()
-        elif event.key == pygame.K_F5:
+        elif event.key in (pygame.K_t, pygame.K_F5):  # T: manche Tastaturen schicken F5 gar nicht
             self._start_test()
         elif event.key == pygame.K_PAGEUP:
             self._change_level(-1)
@@ -527,6 +548,8 @@ class LevelEditor:
             self._resize(-RESIZE_STEP)
         elif event.key == pygame.K_b:
             self._change_biome(-1 if event.mod & pygame.KMOD_SHIFT else 1)
+        elif event.key == pygame.K_n:
+            self._start_level_input()
         else:
             for i, (_, _, key) in enumerate(TOOLS):
                 if event.key == key:
@@ -546,6 +569,34 @@ class LevelEditor:
         elif event.key == pygame.K_ESCAPE:
             self.confirm = None
 
+    def _start_level_input(self):
+        """Level-Nummer eintippen (unten, wo "LEVEL 9" steht)"""
+        self.level_input = ""
+        self.show_help = False
+        self._show_message(f"Level-Nummer eintippen (1-{config.LEVEL_COUNT}) - Enter: öffnen, ESC: abbrechen")
+
+    def _handle_level_input(self, event):
+        if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+            text, self.level_input = self.level_input, None
+            if text:
+                self._go_to_level(int(text))
+        elif event.key == pygame.K_ESCAPE:
+            self.level_input = None
+            self.message_timer = 0
+        elif event.key == pygame.K_BACKSPACE:
+            self.level_input = self.level_input[:-1]
+        elif len(event.unicode) == 1 and event.unicode in "0123456789":
+            if len(self.level_input) < len(str(config.LEVEL_COUNT)):
+                self.level_input = (self.level_input + event.unicode).lstrip("0")
+
+    def _go_to_level(self, target):
+        if not 1 <= target <= config.LEVEL_COUNT:
+            self._show_message(f"Level {target} gibt es nicht (1-{config.LEVEL_COUNT})")
+        elif target == self.level_number:
+            self._show_message(f"Level {target} ist schon offen")
+        else:
+            self._request(lambda: self._load_level(target), f"Level {target} öffnen")
+
     def _request(self, action, description):
         """Aktion ausführen - bei ungespeicherten Änderungen vorher nachfragen"""
         if self.dirty:
@@ -559,6 +610,8 @@ class LevelEditor:
     # -------------------------------------------------------------------- Maus
 
     def _mouse_down(self, pos, button):
+        if self.level_input is not None and not self._level_title_rect().collidepoint(pos):
+            self.level_input = None  # woanders hingeklickt: Eingabe abbrechen
         if self._palette_rect().collidepoint(pos) or self._scrollbar_rect().collidepoint(pos):
             if button == 1:
                 self._palette_click(pos)
@@ -617,14 +670,24 @@ class LevelEditor:
                 return False
             layout.set(col, row, char)
             layout.enemies.discard(cell)
+            layout.desert_slimes.discard(cell)
             layout.guards.discard(cell)
             layout.sliders.pop(cell, None)
+            layout.alpha_sliders.discard(cell)
             return True
-        if tool == "enemy":
-            if (layout.get(col, row) != EMPTY or cell == layout.player or cell in layout.enemies
+        if tool in SLIME_TOOLS:
+            desert = tool == "desert"
+            if cell in layout.enemies:
+                # ein Schleim der anderen Art wird zu dieser Art
+                if layout.is_desert_slime(cell) == desert:
+                    return False
+                self._set_desert(cell, desert)
+                return True
+            if (layout.get(col, row) != EMPTY or cell == layout.player
                     or cell in layout.guards or cell in layout.sliders):
                 return False
             layout.enemies.add(cell)
+            self._set_desert(cell, desert)
             return True
         if tool == "guard":
             # schwebt in der Mitte des Felds: nicht in einem Block, nicht auf Start oder Schleim
@@ -633,24 +696,32 @@ class LevelEditor:
                 return False
             layout.guards.add(cell)
             return True
-        if tool == "slider":
+        if tool in SLIDER_TOOLS:
+            alpha = tool == "alpha"
             if cell in layout.sliders:
-                # Anklicken (nicht beim Ziehen) dreht ihn im Uhrzeigersinn - die nächsten gleiten auch so
+                # Anklicken (nicht beim Ziehen) dreht ihn im Uhrzeigersinn - die nächsten gleiten auch so.
+                # Ein Gleitstein der anderen Art wird stattdessen zu dieser Art (Richtung bleibt).
                 if not self.stroke_start:
                     return False
+                if layout.is_alpha_slider(cell) != alpha:
+                    self._set_alpha(cell, alpha)
+                    return True
                 layout.sliders[cell] = self.slider_direction = next_direction(layout.sliders[cell])
                 return True
             if (layout.get(col, row) != EMPTY or cell == layout.player or cell in layout.enemies
                     or cell in layout.guards):
                 return False
             layout.sliders[cell] = self.slider_direction
+            self._set_alpha(cell, alpha)
             return True
         if tool == "player":
             if layout.get(col, row) != EMPTY or cell == layout.player:
                 return False
             layout.enemies.discard(cell)
+            layout.desert_slimes.discard(cell)
             layout.guards.discard(cell)
             layout.sliders.pop(cell, None)
+            layout.alpha_sliders.discard(cell)
             layout.player = cell
             return True
         if tool == "goal":
@@ -720,14 +791,34 @@ class LevelEditor:
             return True
         if (col, row) in layout.enemies:
             layout.enemies.discard((col, row))
+            layout.desert_slimes.discard((col, row))
             return True
         if (col, row) in layout.guards:
             layout.guards.discard((col, row))
             return True
         if (col, row) in layout.sliders:
             del layout.sliders[(col, row)]
+            layout.alpha_sliders.discard((col, row))
             return True
         return False
+
+    def _set_desert(self, cell, desert):
+        """Schleim auf diesem Feld zum Wüstenschleim machen (oder zum normalen)"""
+        if desert:
+            self.layout.desert_slimes.add(cell)
+        else:
+            self.layout.desert_slimes.discard(cell)
+
+    def _set_alpha(self, cell, alpha):
+        """Gleitstein auf diesem Feld zum Alpha-Gleitstein machen (oder zum normalen)"""
+        if alpha:
+            self.layout.alpha_sliders.add(cell)
+        else:
+            self.layout.alpha_sliders.discard(cell)
+
+    def _slider_tool(self, cell):
+        """Welche Art Gleitstein steht hier? ("slider" oder "alpha")"""
+        return "alpha" if self.layout.is_alpha_slider(cell) else "slider"
 
     def _boss_image_rect(self, col, row, boss):
         """Wo das Bild des Bosses ("slimer"/"empress", Mitte auf diesem Feld) im Level liegt, in Pixeln"""
@@ -822,6 +913,11 @@ class LevelEditor:
     def _next_rect(self):
         return pygame.Rect(436, VIEW_HEIGHT + 8, 22, 34)
 
+    def _level_title_rect(self):
+        """"LEVEL 9" zwischen den Pfeilen - anklicken: Level-Nummer eintippen"""
+        prev_rect, next_rect = self._prev_rect(), self._next_rect()
+        return pygame.Rect(prev_rect.right + 4, prev_rect.y, next_rect.left - prev_rect.right - 8, prev_rect.height)
+
     def _minimap_rect(self):
         width = min(MINIMAP_MAX_WIDTH, self.layout.width * MINIMAP_COL_WIDTH)
         return pygame.Rect(484, VIEW_HEIGHT + 10, width, MINIMAP_HEIGHT)
@@ -844,6 +940,8 @@ class LevelEditor:
             self._change_level(-1)
         elif self._next_rect().collidepoint(pos):
             self._change_level(1)
+        elif self._level_title_rect().collidepoint(pos):
+            self._start_level_input()
         elif self._save_rect().collidepoint(pos):
             self._save()
         elif self._test_rect().collidepoint(pos):
@@ -1032,7 +1130,8 @@ class LevelEditor:
             surface.blit(goal_image, self._goal_screen_pos(goal_col, goal_row, scroll))
         for col, row in layout.enemies:
             if first_col - 1 <= col <= last_col:
-                surface.blit(self.img["enemy"], self._enemy_screen_pos(col, row, scroll))
+                image = self.img["desert" if layout.is_desert_slime((col, row)) else "enemy"]
+                surface.blit(image, self._enemy_screen_pos(col, row, scroll))
         player_col, player_row = layout.player
         surface.blit(self.img["player"], (player_col * CELL - scroll, player_row * CELL))
         guard = self.guard_frames[pygame.time.get_ticks() // int(config.GUARD_FRAME_TIME * 1000)
@@ -1044,7 +1143,7 @@ class LevelEditor:
             self._render_slider_path(surface, col, row, direction, scroll)
         for (col, row), direction in layout.sliders.items():
             if first_col - 1 <= col <= last_col + 1:
-                surface.blit(self.slider_imgs[direction], (col * CELL - scroll, row * CELL))
+                surface.blit(self.slider_imgs[self._slider_tool((col, row))][direction], (col * CELL - scroll, row * CELL))
         if layout.boss is not None:
             boss = self._placed_boss()
             frames = self.boss_art[boss][0]
@@ -1106,16 +1205,19 @@ class LevelEditor:
             surface.blit(self.ghost[tool], self._boss_image_rect(*cell, boss).move(-scroll, 0))
             pygame.draw.rect(surface, config.COLOR_WHITE, self._boss_rect(*cell, boss).move(-scroll, 0), 2)
             return
-        if tool == "enemy":
-            surface.blit(self.ghost["enemy"], self._enemy_screen_pos(col, row, scroll))
+        if tool in SLIME_TOOLS:
+            surface.blit(self.ghost[tool], self._enemy_screen_pos(col, row, scroll))
         elif tool == "guard":
             surface.blit(self.ghost["guard"], self._guard_screen_pos(col, row, scroll))
-        elif tool == "slider":
-            # Vorschau: so gleitet er (auf einem Gleitstein: so gleitet er nach dem Drehen)
+        elif tool in SLIDER_TOOLS:
+            # Vorschau: so gleitet er (auf einem Gleitstein derselben Art: so gleitet er nach dem Drehen)
             existing = self.layout.sliders.get((col, row))
-            direction = next_direction(existing) if existing else self.slider_direction
+            if existing and self._slider_tool((col, row)) == tool:
+                direction = next_direction(existing)
+            else:
+                direction = existing or self.slider_direction
             self._render_slider_path(surface, col, row, direction, scroll, alpha=170)
-            surface.blit(self.slider_ghosts[direction], (col * CELL - scroll, row * CELL))
+            surface.blit(self.slider_ghosts[tool][direction], (col * CELL - scroll, row * CELL))
         else:
             surface.blit(self.ghost[tool], (col * CELL - scroll, row * CELL))
         pygame.draw.rect(surface, config.COLOR_WHITE, (col * CELL - scroll, row * CELL, CELL, CELL), 2)
@@ -1138,7 +1240,17 @@ class LevelEditor:
                                                    (next_rect.right - 6, next_rect.centery),
                                                    (next_rect.left + 6, next_rect.bottom - 4)])
         center_x = (prev_rect.right + next_rect.left) // 2
-        title = self.big_font.render(f"LEVEL {self.level_number}", True, COLOR_TEXT)
+        title_rect = self._level_title_rect()
+        if self.level_input is not None:
+            # Eingabe: Kasten mit der getippten Nummer und blinkendem Strich
+            pygame.draw.rect(surface, (40, 40, 40), title_rect)
+            pygame.draw.rect(surface, COLOR_FOCUS, title_rect, 2)
+            cursor = "_" if pygame.time.get_ticks() // 400 % 2 == 0 else " "
+            title = self.big_font.render(f"LEVEL {self.level_input}{cursor}", True, COLOR_FOCUS)
+        else:
+            if title_rect.collidepoint(pygame.mouse.get_pos()) and self.confirm is None:
+                pygame.draw.rect(surface, (90, 90, 90), title_rect, 1)  # zum Anklicken
+            title = self.big_font.render(f"LEVEL {self.level_number}", True, COLOR_TEXT)
         surface.blit(title, title.get_rect(center=(center_x, prev_rect.centery)))
 
         if self.dirty:
@@ -1159,7 +1271,7 @@ class LevelEditor:
 
         self._render_minimap(surface)
 
-        for rect, label in ((self._save_rect(), "Speichern"), (self._test_rect(), "Testen (F5)")):
+        for rect, label in ((self._save_rect(), "Speichern"), (self._test_rect(), "Testen (T)")):
             pygame.draw.rect(surface, (153, 102, 51), rect)
             pygame.draw.rect(surface, config.COLOR_BLACK, rect, 2)
             text = self.font.render(label, True, config.COLOR_WHITE)
@@ -1222,14 +1334,19 @@ class LevelEditor:
             surface.blit(icon, icon.get_rect(center=slot.center))
             # Name (lange Namen in zwei Zeilen, sehr lange Wörter kleiner) und Taste
             space = rect.width - 62
+            if self.font.size(label)[0] > space:
+                label = WORD_BREAKS.get(label, label)
             lines = label.split(" ") if self.font.size(label)[0] > space else [label]
+            lines = [part for line in lines  # zu lange Wörter nach dem Bindestrich umbrechen
+                     for part in (line.replace("-", "-\n").split("\n") if self.font.size(line)[0] > space else [line])]
             font = self.font if all(self.font.size(line)[0] <= space for line in lines) else self.small_font
-            text_y = rect.centery - len(lines) * 9 - 1
+            step = 17 if len(lines) == 1 else 15  # zwei Zeilen enger, damit die Taste noch hineinpasst
+            text_y = rect.centery - 10 if len(lines) == 1 else rect.centery - (len(lines) * step + 11) // 2
             for n, line in enumerate(lines):
                 text = font.render(line, True, COLOR_FOCUS if selected else COLOR_TEXT)
-                surface.blit(text, (slot.right + 7, text_y + n * 17))
+                surface.blit(text, (slot.right + 7, text_y + n * step))
             key = self.label_font.render(f"Taste {KEY_LABELS[i]}", True, COLOR_DIM)
-            surface.blit(key, (slot.right + 7, text_y + len(lines) * 17 + 1))
+            surface.blit(key, (slot.right + 7, text_y + len(lines) * step + 1))
         surface.set_clip(None)
 
         # Bildlaufleiste (nur, wenn die Liste nicht ganz hineinpasst)
@@ -1277,12 +1394,13 @@ class LevelEditor:
             else:
                 goal_col, goal_row = layout.goal
                 image.fill(config.COLOR_GOAL, cell(goal_col, goal_row - 2, 2, 3))
-            for col, row in layout.enemies:
-                image.fill((255, 0, 85), cell(col, row))
+            for col, row in layout.enemies:  # Schleime pink, Wüstenschleime gelb
+                image.fill(DESERT_SLIME_COLOR if layout.is_desert_slime((col, row)) else (255, 0, 85), cell(col, row))
             for col, row in layout.guards:
                 image.fill((255, 170, 60), cell(col, row))  # Waldwächter: orange
             for col, row in layout.sliders:
-                image.fill(SLIDER_COLOR, cell(col, row))  # Gleitsteine: blaugrau
+                # Gleitsteine: blaugrau, Alpha-Gleitsteine: lila
+                image.fill(ALPHA_SLIDER_COLOR if layout.is_alpha_slider((col, row)) else SLIDER_COLOR, cell(col, row))
             image.fill(config.COLOR_WHITE, cell(layout.player[0], layout.player[1]))
             self._minimap_cache = (self.version, image)
         surface.blit(image, rect)
@@ -1292,8 +1410,10 @@ class LevelEditor:
         pygame.draw.rect(surface, (255, 230, 0), view, 1)
         pygame.draw.rect(surface, config.COLOR_BLACK, rect, 1)
 
-    def _render_box(self, lines, font, width):
-        line_height = font.get_linesize() + 2
+    def _render_box(self, lines, font, width, spacing=2):
+        widest = max(font.size(line)[0] for line in lines) + 40  # breit genug für die längste Zeile
+        width = min(max(width, widest), VIEW_WIDTH - 16)
+        line_height = font.get_linesize() + spacing
         height = len(lines) * line_height + 30
         box = pygame.Rect(0, 0, width, height)
         box.center = (VIEW_WIDTH // 2, VIEW_HEIGHT // 2)
@@ -1307,7 +1427,7 @@ class LevelEditor:
             self.screen.blit(text, (box.x + 20, box.y + 15 + i * line_height))
 
     def _render_help(self):
-        self._render_box(HELP_LINES, self.help_font, 760)
+        self._render_box(HELP_LINES, self.help_font, 760, spacing=1)  # (enger: die Hilfe ist lang)
 
     def _render_confirm(self):
         _, description = self.confirm

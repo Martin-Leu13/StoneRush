@@ -10,7 +10,8 @@ So kämpft er (im selben Takt wie Lord Slimer, siehe entities/boss.py):
 - Angriff: Er schwebt hoch über dem Stein hin und her, in einem blauen elektrischen Schutzfeld.
   Aus seiner Pupille schießt er blaue Laserstrahlen: Erst zielt er mit einem dünnen Strahl, der dem
   Stein folgt - kurz vor dem Schuss hält er still (jetzt ausweichen!) - dann brennt der Strahl
-  kurz, genau dort, wo zuletzt der Zielstrahl war. Der Laser kostet ein Leben (im Dash nicht); an Blöcken und Gleitsteinen hört er auf.
+  kurz, genau dort, wo zuletzt der Zielstrahl war. Der Laser kostet ein Leben (im Dash nicht). Er ist
+  unendlich lang: Er geht durch Blöcke und Gleitsteine hindurch bis weit aus dem Bild.
 - Zwischen den Strahlen schießt er blaue Laserkugeln (wie Lord Slimer seine roten - die Pupille
   leuchtet kurz vorher auf; ab einem Drittel Schaden drei auf einmal). Im Dash zerplatzen sie.
 - Gleitsteinregen (zweimal pro Angriff, config.DEMON_RAIN_AT): Sein Auge leuchtet auf, unten
@@ -435,12 +436,6 @@ class WallDemon(Boss):
             hit_box = player.get_bounds().inflate(self.LASER_WIDTH // 2, self.LASER_WIDTH // 2)
             if not player.is_ramming() and _segment_hits_rect(origin, laser["end"], hit_box):
                 player.take_damage()
-            if self.particle_system is not None and random.random() < 0.7:
-                end = laser["end"]
-                self.particle_system.spawn_particle(end.x, end.y, random.choice(BLUE_SPARKS),
-                                                    vx=random.uniform(-120, 120), vy=random.uniform(-160, 20),
-                                                    lifetime=random.uniform(0.12, 0.25), size=random.uniform(1.5, 3),
-                                                    gravity=300.0)
 
     def _laser_locked(self):
         """Zielt er nicht mehr nach (gleich kommt der Schuss) oder brennt der Strahl?"""
@@ -453,20 +448,18 @@ class WallDemon(Boss):
         return to.normalize() if to.length() > 1 else pygame.Vector2(0, 1)
 
     def _beam_end(self, origin, aim):
-        """Wo der Strahl aufhört: am ersten Block oder Gleitstein, am Levelrand - oder nach DEMON_LASER_RANGE"""
+        """Der Strahl ist unendlich lang: Er geht durch Blöcke und Gleitsteine hindurch und hört erst
+        weit außerhalb des Levels auf (einen Bildschirm weiter als der Levelrand - so sieht man nie ein Ende)"""
         level = self.level
-        size = config.BLOCK_SIZE
-        point = pygame.Vector2(origin)
-        sliders = [s.bounds_float() for s in level.get_sliders() if s.is_solid()]
-        for _ in range(int(self._cfg("LASER_RANGE") // 4)):
-            point += aim * 4
-            if not (0 <= point.x <= level.pixel_width and point.y <= level.pixel_height):
-                break
-            if point.y >= 0 and level.is_solid_at(int(point.x // size), int(point.y // size)):
-                break
-            if any(l <= point.x <= r and t <= point.y <= b for l, t, r, b in sliders):
-                break
-        return point
+        left, right = -config.WINDOW_WIDTH, level.pixel_width + config.WINDOW_WIDTH
+        top, bottom = -config.WINDOW_HEIGHT, level.pixel_height + config.WINDOW_HEIGHT
+        distance = float("inf")
+        for start, step, low, high in ((origin[0], aim.x, left, right), (origin[1], aim.y, top, bottom)):
+            if step > 1e-9:
+                distance = min(distance, (high - start) / step)
+            elif step < -1e-9:
+                distance = min(distance, (low - start) / step)
+        return pygame.Vector2(origin) + aim * max(0.0, distance)
 
     # ------------------------------------------------------------ Gleitsteinregen
 
@@ -660,7 +653,6 @@ class WallDemon(Boss):
         pygame.draw.line(surface, (40, 70, 200), start, end, self.LASER_WIDTH + 4 + flicker)
         pygame.draw.line(surface, BLUE, start, end, self.LASER_WIDTH - 2)
         pygame.draw.line(surface, ICE, start, end, 3)
-        pygame.draw.circle(surface, ICE, end, 6 + flicker)
 
 
 def _is_white_tone(color):

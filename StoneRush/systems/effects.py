@@ -140,6 +140,34 @@ def make_halo(size, color, alpha):
     return _smooth(small, size)
 
 
+def make_sun_corona(scale, inner, outer, inner_color=(255, 246, 140), outer_color=(255, 253, 232)):
+    """Weicher Farbverlauf um die gepixelte Sonne (Wüste): am Rand der Sonne hellgelb, dann
+    warm-weiß, nach außen durchsichtig. Rund wie die Pixel-Sonne (ein Bild-Pixel ist scale[0] x
+    scale[1] Bildschirm-Pixel groß, also oval). inner/outer: Radien in Bild-Pixeln (Sonne / Kranz).
+    Die Mitte des Bildes ist die Mitte der Sonne."""
+    sx, sy = scale
+    reach = outer + 2.5  # so weit läuft der Schein aus
+    mid = inner + 0.4 * (outer - inner)  # bis hier wird es weiß, danach durchsichtig
+    width, height = int(2 * reach * sx), int(2 * reach * sy)
+    k = 2
+    w, h = max(2, width // k), max(2, height // k)
+    small = pygame.Surface((w, h), pygame.SRCALPHA)
+    for y in range(h):
+        for x in range(w):
+            r = math.hypot(((x + 0.5) * k - width / 2) / sx, ((y + 0.5) * k - height / 2) / sy)
+            if r >= reach:
+                continue
+            if r <= mid:
+                f = max(0.0, (r - inner) / (mid - inner))
+                color = tuple(round(a + (b - a) * f) for a, b in zip(inner_color, outer_color))
+                alpha = 255
+            else:
+                f = (r - mid) / (reach - mid)
+                color, alpha = outer_color, round(255 * (1 - f * f * (3 - 2 * f)))
+            small.set_at((x, y), (*color, alpha))
+    return _smooth(small, (width, height))
+
+
 class SunGlow:
     """Leuchten um die Sonne, das langsam stärker und schwächer wird (wird aufaddiert:
     hellt auch Wolken auf, die vor der Sonne vorbeiziehen)"""

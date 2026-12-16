@@ -3,6 +3,9 @@ Enemy entity (Schleim)
 Ported from Enemy.java - erweitert: verfolgt den Spieler, springt hoch,
 zieht Partikel in seiner Farbe hinter sich her und schaut den Spieler immer an.
 Im Wasser ist er halb so schnell und schwimmt (siehe _swim).
+
+Wüstenschleim (DesertSlime, ganz unten): blau-gelb, sonst wie der Schleim - trifft er den Stein,
+steht der Bildschirm ein paar Sekunden schief (GameScreen, systems/effects.py ScreenSpin).
 """
 import random
 import pygame
@@ -19,15 +22,18 @@ class Enemy(GameObject):
     TRAIL_INTERVAL = 0.03  # Sekunden zwischen Partikeln in der Luft
     LANDING_COOLDOWN = 0.25  # kurze Pause nach der Landung, bevor er wieder springt
 
-    # Grafik wird einmal geladen und von allen Gegnern geteilt.
+    SPRITE = "enemy"  # Grafik (sprite_manager.py)
+    PARTICLE_COLORS = config.ENEMY_PARTICLE_COLORS  # Sprung-Partikel in seiner Farbe
+    MAKES_DIZZY = False  # Wüstenschleim: sein Treffer dreht den Bildschirm
+
+    # Grafiken werden einmal geladen und von allen Schleimen geteilt: Name -> (nach links, nach rechts).
     # Die Original-Grafik schaut nach LINKS (Auge links).
-    _sprite_left = None
-    _sprite_right = None
+    _sprites = {}
 
     @staticmethod
-    def make_sprite(scale):
+    def make_sprite(scale, name="enemy"):
         """Schleim-Grafik auf die sichtbaren Pixel zuschneiden und vergrößern (None, falls nicht vorhanden)"""
-        image = SpriteManager().get_sprite("enemy")
+        image = SpriteManager().get_sprite(name) or SpriteManager().get_sprite("enemy")
         if image is None:
             return None
         image = image.subsurface(image.get_bounding_rect()).copy()
@@ -36,16 +42,19 @@ class Enemy(GameObject):
         return pygame.transform.scale(image, (width * scale, height * scale))
 
     @classmethod
-    def _load_sprites(cls):
-        if cls._sprite_left is None:
-            cls._sprite_left = cls.make_sprite(config.ENEMY_SPRITE_SCALE)
-            if cls._sprite_left is not None:
-                cls._sprite_right = pygame.transform.flip(cls._sprite_left, True, False)
+    def _get_sprites(cls):
+        """(nach links, nach rechts) - beim ersten Mal geladen"""
+        pair = Enemy._sprites.get(cls.SPRITE)
+        if pair is None:
+            left = cls.make_sprite(config.ENEMY_SPRITE_SCALE, cls.SPRITE)
+            right = None if left is None else pygame.transform.flip(left, True, False)
+            pair = Enemy._sprites[cls.SPRITE] = (left, right)
+        return pair
 
     def __init__(self, x, y, level):
-        Enemy._load_sprites()
-        if Enemy._sprite_left is not None:
-            width, height = Enemy._sprite_left.get_size()  # Hitbox = sichtbarer Schleim
+        sprite_left = self._get_sprites()[0]
+        if sprite_left is not None:
+            width, height = sprite_left.get_size()  # Hitbox = sichtbarer Schleim
         else:
             width = height = config.ENEMY_SIZE
         super().__init__(x, y, width, height)
@@ -77,6 +86,7 @@ class Enemy(GameObject):
         # Von einem Gleitstein plattgedrückt: (x, y, Breite, Höhe) - dahinein wird er gequetscht gezeichnet
         self.squeeze_rect = None
         self.swim_cooldown = 0.0
+        self.sleep_spot = None  # schläft er (weit weg, tut nichts): hier lag er beim Einschlafen (GameScreen)
 
     def set_particle_system(self, particle_system):
         self.particle_system = particle_system
@@ -535,6 +545,10 @@ class Enemy(GameObject):
         # er in der Vorhersage noch auf einer Kante, die er in echt verfehlt.)
         dt = 1.0 / 60.0
         max_x = self.level.pixel_width - self.width
+        # Nur die Schleime, die der Sprung überhaupt erreichen kann (in 5 Sekunden kommt er höchstens
+        # |velocity_x| * 5 px weit) - das Ergebnis ist dasselbe, aber viel schneller
+        reach = abs(velocity_x) * 300 * dt + self.width + 1
+        others = [o for o in others if abs(o.position.x - x) < reach + o.width]
         for _ in range(300):  # höchstens 5 Sekunden
             new_x = min(max(x + velocity_x * dt, 0.0), max_x)
             if not self._box_blocked(new_x, y, others):
@@ -699,7 +713,7 @@ class Enemy(GameObject):
             self.particle_system.spawn_particle(
                 center_x + back_x * self.width * 0.4 + random.uniform(-4, 4),
                 center_y + back_y * self.height * 0.4 + random.uniform(-3, 3),
-                random.choice(config.ENEMY_PARTICLE_COLORS),
+                random.choice(self.PARTICLE_COLORS),
                 vx=back_x * push + random.uniform(-15, 15),
                 vy=back_y * push + random.uniform(-15, 15),
                 lifetime=random.uniform(0.25, 0.45),
@@ -716,7 +730,7 @@ class Enemy(GameObject):
             self.particle_system.spawn_particle(
                 self.position.x + random.uniform(0, self.width),
                 feet_y - random.uniform(0, 3),
-                random.choice(config.ENEMY_PARTICLE_COLORS),
+                random.choice(self.PARTICLE_COLORS),
                 vx=random.uniform(-70, 70),
                 vy=random.uniform(-60, -10),
                 lifetime=random.uniform(0.2, 0.35),
@@ -786,8 +800,9 @@ class Enemy(GameObject):
         screen_x = int(self.position.x - camera_offset[0])
         screen_y = int(self.position.y - camera_offset[1])
 
-        if Enemy._sprite_left is not None:
-            sprite = Enemy._sprite_right if self.facing_direction == Direction.RIGHT else Enemy._sprite_left
+        sprite_left, sprite_right = self._get_sprites()
+        if sprite_left is not None:
+            sprite = sprite_right if self.facing_direction == Direction.RIGHT else sprite_left
             if self.squeeze_rect is not None:
                 self._render_squeezed(surface, camera_offset, sprite)
                 return
@@ -798,3 +813,13 @@ class Enemy(GameObject):
         pygame.draw.rect(surface, config.COLOR_ENEMY, (screen_x, screen_y, self.width, self.height))
         eye_x = screen_x + (self.width - 8 if self.facing_direction == Direction.RIGHT else 8)
         pygame.draw.circle(surface, config.COLOR_BLACK, (int(eye_x), screen_y + 12), 3)
+
+
+class DesertSlime(Enemy):
+    """Wüstenschleim: hüpft, verfolgt und schwimmt wie der Schleim, ist aber blau-gelb (auch seine
+    Partikel). Trifft er den Stein, steht der Bildschirm config.DIZZY_TIME Sekunden lang schief -
+    in eine zufällige Richtung, leicht schräg bis kopfüber (der Spieler wird verwirrt)."""
+
+    SPRITE = "desert_slime"
+    PARTICLE_COLORS = config.DESERT_SLIME_PARTICLE_COLORS
+    MAKES_DIZZY = True

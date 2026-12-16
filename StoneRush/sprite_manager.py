@@ -97,6 +97,10 @@ class SpriteManager:
         enemy_path = os.path.join(assets_path, "enemy.png")
         if os.path.exists(enemy_path):
             self._sprites["enemy"] = pygame.image.load(enemy_path).convert_alpha()
+        # Wüstenschleim (blau-gelb) - fehlt die Datei, sieht er aus wie der Schleim
+        desert_slime_path = os.path.join(assets_path, "desert_slime.png")
+        if os.path.exists(desert_slime_path):
+            self._sprites["desert_slime"] = pygame.image.load(desert_slime_path).convert_alpha()
 
         # Verdächtiger Lotus (springt aus verdächtigem Wasser) - optional wie der Schleim
         lotus_path = os.path.join(assets_path, "suspicious_lotus.png")
@@ -106,6 +110,9 @@ class SpriteManager:
         # Gleitstein (gleitet hin und her, zerbricht rissige Blöcke) - optional wie der Schleim
         if os.path.exists(os.path.join(assets_path, "slidingblock.png")):
             self._sprites["sliding_block"] = load("slidingblock.png")
+        # Alpha-Gleitstein (schneller, gleitet erst los, wenn er den Stein sieht)
+        if os.path.exists(os.path.join(assets_path, "alpha_sliding_block.png")):
+            self._sprites["alpha_sliding_block"] = load("alpha_sliding_block.png")
 
         # Wall Demon (Boss von Welt 3: eine Wand aus Gleitsteinen mit einem großen Auge)
         if os.path.exists(os.path.join(assets_path, "wall_demon.png")):

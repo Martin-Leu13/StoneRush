@@ -148,6 +148,8 @@ ICONS = {
     "arrow_right": ["h.....", "hh....", "hyy...", "hyyy..", "hyyyy.", "yyyyyy", "yyyyy.", "yyyy..",
                     "yyy...", "yy....", "y....."],
     "star": ["..w..", ".www.", "wwwww", ".www.", "..w.."],
+    "player": ["..www..", ".wwwww.", ".wwwww.", "..www..", ".......", ".wwwww.", "wwwwwww", "wwwwwww"],
+    "pencil": ["......oo", ".....ooo", "....yyo.", "...yyy..", "..yyy...", ".yyy....", "gyy.....", "gg......"],
 }
 ICON_COLORS = {
     "r": (255, 0, 85), "h": (255, 255, 255), "d": (196, 0, 65),  # Herz: wie der Schleim

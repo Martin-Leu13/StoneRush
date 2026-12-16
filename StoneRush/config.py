@@ -40,9 +40,20 @@ ENEMY_JUMP_VELOCITY = -540.0  # ca. 180 px hoch (Spieler springt ca. 100 px)
 ENEMY_CHASE_RANGE = 450.0  # horizontaler Abstand, ab dem die Verfolgung startet
 ENEMY_CHASE_RANGE_Y = 320.0  # vertikaler Abstand, ab dem die Verfolgung startet
 ENEMY_LOSE_RANGE = 800.0  # ab diesem Abstand gibt der Schleim auf
+# Gegner, die so weit außerhalb des Bildes sind und gerade nichts tun (Schleim hüpft nur auf der Stelle,
+# Waldwächter schwebt an seinem Platz), schlafen: Sie werden nicht berechnet, bis man näher kommt.
+# Das sieht man nicht, spart aber viel Zeit (Handy!). Muss größer sein als ENEMY_CHASE_RANGE.
+ENEMY_SLEEP_MARGIN = 450.0
 ENEMY_BRAIN = True  # Schleime suchen sich einen Weg über schwere Hindernisse (systems/slime_brain.py)
 ENEMY_SWIM_COOLDOWN = 0.45  # s zwischen zwei Schwimmzügen eines Schleims (im Wasser: halbe Geschwindigkeit)
 ENEMY_PARTICLE_COLORS = [(255, 0, 85), (196, 0, 65), (153, 0, 48)]  # Farben aus enemy.png
+
+# Wüstenschleim (Editor: Taste U) - wie der Schleim, aber trifft er dich, steht der Bildschirm
+# DIZZY_TIME Sekunden lang schief: zufällig nach links oder rechts gedreht, leicht schräg bis kopfüber
+DESERT_SLIME_PARTICLE_COLORS = [(0, 51, 255), (0, 43, 220), (255, 242, 0), (191, 181, 0)]  # aus desert_slime.png
+DIZZY_TIME = 5.0  # Sekunden
+DIZZY_MIN_ANGLE = 20.0  # Grad: leicht schräg ...
+DIZZY_MAX_ANGLE = 180.0  # ... bis kopfüber
 
 # Wasser (Editor: Wasser / Verdächtiges Wasser) - ohne Hitbox, macht den Stein langsamer
 WATER_ALPHA = 150  # 0 = unsichtbar, 255 = gar nicht durchsichtig
@@ -78,6 +89,15 @@ SLIDER_ACCELERATION = 1000.0  # px/s²: so schnell kommt er in Fahrt
 SLIDER_RETURN_SPEED = 90.0  # px/s zurück an seinen Platz
 SLIDER_BUMP_TIME = 0.45  # s: so lange wackelt er nach dem Aufprall, bevor er zurückgleitet
 SLIDER_WAIT_TIME = 0.9  # s: so lange wartet er an seinem Platz, bevor er wieder losgleitet
+# Alpha-Gleitstein (entities/sliding_block.py: AlphaSlidingBlock): kann alles wie der Gleitstein, ist aber
+# schneller - und gleitet erst los, wenn er den Stein sieht (vor sich in seiner Bahn, nichts dazwischen)
+ALPHA_SLIDER_SPEED = 430.0  # px/s beim Hingleiten (Gleitstein: 260)
+ALPHA_SLIDER_ACCELERATION = 2400.0  # px/s²: so schnell kommt er in Fahrt (Gleitstein: 1000)
+ALPHA_SLIDER_RETURN_SPEED = 160.0  # px/s zurück an seinen Platz (Gleitstein: 90)
+ALPHA_SLIDER_BUMP_TIME = 0.3  # s: so lange wackelt er nach dem Aufprall (Gleitstein: 0.45)
+ALPHA_SLIDER_REACTION = 0.2  # s: sieht er den Stein, zittert er so lange - dann schießt er los
+ALPHA_SLIDER_REST = 0.4  # s: zurück an seinem Platz ruht er so lange, dann lauert er wieder
+ALPHA_SLIDER_SIGHT = 700.0  # px: so weit sieht er
 
 # Boss (entities/boss.py): ein Schleim in einer fliegenden Maschine, ersetzt im Level das Ziel
 BOSS_SPRITE_SCALE = 3  # 64x64-Pixel-Grafik -> dreimal so groß (sichtbar ca. 90 x 120 px)
@@ -126,7 +146,6 @@ DEMON_LASER_INTERVAL = 1.8  # s zwischen zwei Laserstrahlen (wird schneller, je 
 DEMON_LASER_CHARGE = 0.8  # s zielt er (dünner Strahl, folgt dem Stein) ...
 DEMON_LASER_LOCK = 0.3  # ... die letzten so vielen s davon zielt er nicht mehr nach (jetzt ausweichen!)
 DEMON_LASER_TIME = 0.35  # s: so lange brennt der Laserstrahl
-DEMON_LASER_RANGE = 1100.0  # px: so weit reicht er (an Blöcken und Gleitsteinen hört er auf)
 DEMON_SHOT_INTERVAL = 1.2  # s zwischen zwei blauen Laserkugeln (wird schneller, je weniger Leben er hat)
 DEMON_SHOT_SPEED = 270.0  # px/s: so schnell fliegen seine Laserkugeln
 DEMON_SHOT_LEAD = 0.8  # zielt dahin, wo der Stein gleich ist (wie BOSS_SHOT_LEAD)

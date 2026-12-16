@@ -38,8 +38,8 @@ python main.py
 
 | Taste | Aktion |
 |-------|--------|
-| ← → | Links/Rechts bewegen |
-| Leertaste | Springen (nur wenn auf dem Boden) |
+| ← → oder A D | Links/Rechts bewegen |
+| Leertaste, ↑ oder W | Springen (nur wenn auf dem Boden) |
 | Shift | Ramm-Angriff (nur wenn auf dem Boden) |
 | Escape | Spiel beenden |
 

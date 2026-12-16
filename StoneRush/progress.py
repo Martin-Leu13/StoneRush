@@ -1,8 +1,9 @@
 """
 Spielfortschritt: welche Level freigeschaltet und abgeschlossen sind, welche Bosse besiegt sind
 und welchen Skin / welche Dash-Spur man gewählt hat (skins.py).
-Wird in save.json gespeichert und bleibt auch nach Game Over und Neustart erhalten.
-In der Browser-Version steht er stattdessen im localStorage des Browsers.
+Jeder Spieler hat seinen eigenen (profiles.py: alle stehen in profiles.json). Ohne Profil steht er
+wie früher in save.json - in der Browser-Version jeweils im localStorage des Browsers. Er bleibt
+auch nach Game Over und Neustart erhalten.
 
 Freigeschaltet wird nur der Reihe nach: Level 1 ist immer offen, jedes geschaffte Level schaltet
 das nächste frei. Überspringen geht nicht - auch nicht mit einem Spielstand, in dem mehr Level als
@@ -31,8 +32,10 @@ def _browser_storage():
 class Progress:
     """Freigeschaltete und abgeschlossene Level"""
 
-    def __init__(self, path=SAVE_PATH):
+    def __init__(self, path=SAVE_PATH, profiles=None, name=None):
         self.path = path
+        self.profiles = profiles  # Profiles (profiles.py): dann steht der Spielstand dort beim Spieler name
+        self.name = name
         self.unlocked_level = 1  # höchstes freigeschaltetes Level
         self.completed = set()
         self.bosses = set()  # besiegte Bosse ("slimer", "empress", "demon")
@@ -61,7 +64,10 @@ class Progress:
     def load(self):
         """Fortschritt laden (fehlt die Datei oder ist sie kaputt -> von vorne)"""
         try:
-            data = json.loads(self._read_text())
+            if self.profiles is not None:
+                data = self.profiles.progress_data(self.name)
+            else:
+                data = json.loads(self._read_text())
             # "unlocked_level" aus der Datei zählt nicht (siehe oben) - nur die geschafften Level
             self.completed = {int(n) for n in data.get("completed", [])
                               if 1 <= int(n) <= config.LEVEL_COUNT}
@@ -85,9 +91,15 @@ class Progress:
         self.unlocked_level = level
         self.completed = {n for n in self.completed if n <= level}
 
-    def save(self):
-        data = {"unlocked_level": self.unlocked_level, "completed": sorted(self.completed),
+    def to_dict(self):
+        return {"unlocked_level": self.unlocked_level, "completed": sorted(self.completed),
                 "bosses": sorted(self.bosses), "skin": self.skin, "trail": self.trail}
+
+    def save(self):
+        data = self.to_dict()
+        if self.profiles is not None:
+            self.profiles.store_progress(self.name, data)  # (speichert profiles.json)
+            return
         try:
             self._write_text(json.dumps(data, indent=2))
         except Exception as e:

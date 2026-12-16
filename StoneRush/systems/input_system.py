@@ -1,6 +1,8 @@
 """
 Input system for keyboard handling
 Ported from InputSystem.java
+
+Steuerung: Pfeiltasten oder A / D laufen, Leertaste, Pfeil hoch oder W springen, Shift rammen
 """
 import pygame
 
@@ -45,16 +47,16 @@ class InputSystem:
         if not shift_held:
             self.player.clear_ram_block()
 
-        # Horizontal movement (only when not ramming)
-        if keys[pygame.K_LEFT]:
+        # Horizontal movement (only when not ramming) - Pfeiltasten oder A / D
+        if keys[pygame.K_LEFT] or keys[pygame.K_a]:
             self.player.move_left()
-        elif keys[pygame.K_RIGHT]:
+        elif keys[pygame.K_RIGHT] or keys[pygame.K_d]:
             self.player.move_right()
         else:
             self.player.stop_horizontal_movement()
 
-        # Jump (Space OR Up Arrow)
-        if keys[pygame.K_SPACE] or keys[pygame.K_UP]:
+        # Jump (Space, Up Arrow OR W)
+        if keys[pygame.K_SPACE] or keys[pygame.K_UP] or keys[pygame.K_w]:
             self.player.jump()
 
         # Ram (Shift) - start dash

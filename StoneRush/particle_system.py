@@ -58,6 +58,9 @@ class Particle:
         radius = int(self.size)
         if radius < 1:
             return
+        if not (-radius - 2 < screen_x < surface.get_width() + radius + 2
+                and -radius - 2 < screen_y < surface.get_height() + radius + 2):
+            return  # außerhalb des Bildes: nicht zeichnen (spart Zeit, vor allem auf dem Handy)
 
         # Calculate alpha based on remaining lifetime (fade out)
         alpha_ratio = max(0.0, self.lifetime / self.max_lifetime)
@@ -70,6 +73,8 @@ class Particle:
 
 class ParticleSystem:
     """Manages all particles in the game"""
+
+    MAX_PARTICLES = 400  # mehr gibt es nie gleichzeitig (sonst ruckelt es auf dem Handy) - die ältesten gehen zuerst
 
     def __init__(self):
         self.particles = []
@@ -123,6 +128,8 @@ class ParticleSystem:
 
         # Remove dead particles
         self.particles = [p for p in self.particles if not p.is_dead()]
+        if len(self.particles) > self.MAX_PARTICLES:
+            del self.particles[:len(self.particles) - self.MAX_PARTICLES]
 
     def render(self, surface, camera_offset):
         """Render all particles"""
