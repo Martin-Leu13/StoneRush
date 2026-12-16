@@ -11,6 +11,9 @@ Im Wald (Welt 2) gibt es keinen Himmel: dort fallen stattdessen Blätter aus den
 In der Wüste (Welt 4) wird Martins gepunkteter Himmel ein weicher Farbverlauf über alle
 Bildschirm-Zeilen. Aus der Sonne kommen Strahlen, um sie herum leuchtet es (langsam pulsierend),
 und die heiße Luft flimmert (systems/effects.py: HeatHaze).
+
+In den Zauberbergen (Welt 5) hat der Himmel eine andere Farbe ("sky_color" in world/biome.py)
+und einen eigenen Farbverlauf ("sky_gradient"), sonst ist alles wie in Welt 1.
 """
 import math
 import random
@@ -189,13 +192,16 @@ class Sky:
         small = source.copy()
         mask = pygame.Surface((src_w, src_h), pygame.SRCALPHA)  # weiß, im Himmel durchsichtig
         mask.fill((255, 255, 255, 255))
-        sky_rows = [y for y in range(src_h) for x in range(src_w) if source.get_at((x, y))[:3] == SKY_COLOR]
+        biome = BIOMES[self.biome]
+        sky_color = tuple(biome.get("sky_color", SKY_COLOR))  # Welt 5: hellblauer Himmel
+        top, horizon = biome.get("sky_gradient", (SKY_TOP, SKY_HORIZON))
+        sky_rows = [y for y in range(src_h) for x in range(src_w) if source.get_at((x, y))[:3] == sky_color]
         lowest = max(sky_rows) if sky_rows else src_h - 1
         for y in range(src_h):
             t = min(1.0, y / max(1, lowest))
-            color = tuple(int(a + (b - a) * t * t) for a, b in zip(SKY_TOP, SKY_HORIZON))
+            color = tuple(int(a + (b - a) * t * t) for a, b in zip(top, horizon))
             for x in range(src_w):
-                if source.get_at((x, y))[:3] == SKY_COLOR:
+                if source.get_at((x, y))[:3] == sky_color:
                     small.set_at((x, y), color)
                     mask.set_at((x, y), (255, 255, 255, 0))
 

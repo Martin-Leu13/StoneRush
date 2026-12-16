@@ -15,6 +15,13 @@ Welt 4 (Level 31-40): Wüste     - desert.png (Martins Dünen mit Sonne): der ge
                                    Sandstein als Boden, Sand als zerbrechlicher Block, dunkler
                                    Sandstein als Hintergrund-Block, Musik W4.wav,
                                    Boss: die Mumien-Sphere
+Welt 5 (Level 41-50): Zauberberge - magic.png (Martins rosa Berge und grüne Hügel): der hellblaue
+                                   Himmel wird ein Farbverlauf, Wolken, klassische Sonnenstrahlen
+                                   von oben, Zaubergras als Boden, rosa Fels als zerbrechlicher
+                                   Block, lila Fels als Hintergrund-Block, Musik W5.wav.
+                                   Die Wächter haben hier babyblaue Schmetterlingsflügel und
+                                   verlieren babyblauen Staub statt Blättern (entities/forest_guard.py).
+                                   Noch kein eigener Boss: die Mumien-Sphere
 
 Im Level-Editor kann jedes Level auch das Aussehen (Biom) einer anderen Welt bekommen und jeden
 Boss haben ("biome" und "boss_type" in der Level-Datei, siehe world/level_file.py).
@@ -102,6 +109,25 @@ BIOMES = [
                                  {"L": (255, 255, 255), "B": (244, 250, 255), "S": (200, 226, 242)}],
                 "vignette": (64, 28, 0)},  # Ecken warm statt dunkelblau
         "map": {"ground": (249, 210, 29), "cracked": (238, 224, 29), "back": (124, 105, 14)},
+    },
+    {
+        "id": "magic",
+        "name": "MAGIC MOUNTAINS",
+        "editor_name": "Zauberberge",
+        "background": "magic.png",  # Martins rosa Berge und grüne Hügel
+        "ground": "magicgrass.png",  # Zaubergras
+        "cracked": "magicrock.png",  # rosa Fels (zerbricht beim Rammen)
+        "back": "magicbg.png",  # lila Fels (ohne Hitbox)
+        "music": "W5.wav",
+        "boss": "sphere",  # (noch kein eigener Boss)
+        "dark": False,  # helles Bild: schwarze Schrift
+        "clouds": True,
+        "light_rays": True,  # die klassischen Sonnenstrahlen von oben
+        # Himmel (world/sky.py): Martins hellblauer Himmel wird ein Farbverlauf wie in Welt 1
+        "sky_color": (24, 209, 255),
+        "sky_gradient": ((0, 150, 236), (150, 232, 255)),  # oben, Horizont
+        "guard": "butterfly",  # Wächter mit babyblauen Schmetterlingsflügeln und Staub
+        "map": {"ground": (122, 255, 122), "cracked": (255, 170, 255), "back": (164, 109, 164)},
     },
 ]
 

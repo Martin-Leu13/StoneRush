@@ -25,8 +25,9 @@ ZOOM = 2  # ... doppelt so groß wie im Spiel
 GROUND = 22  # Spiel-Pixel: so hoch ist der Boden in der Vorschau
 DASH_FROM, DASH_TO = 40, 190  # Spiel-Pixel: zwischen hier und da dasht der Stein hin und her
 STAND_TIME = 0.7  # s steht er, dann dasht er (so lange wie im Spiel)
-TILE_SIZE = (210, 54)
+TILE_SIZE = (210, 54)  # so groß ist eine Kachel höchstens ...
 TILE_GAP = 20
+TILE_ROW_WIDTH = 760  # ... bei vielen Kacheln werden sie schmaler: eine Reihe wird höchstens so breit
 ROWS = [("SKIN", skins.SKINS, "skin", 342), ("DASH TRAIL", skins.TRAILS, "trail", 438)]
 BACK_ROW = len(ROWS)
 PANEL_THEME = ((70, 70, 70), (62, 62, 62), (255, 126, 0), None)  # dunkler Stein mit orangem Rand
@@ -44,10 +45,12 @@ class SkinScreen(BaseScreen):
         self.back_button = Button("BACK", (config.WINDOW_WIDTH // 2, 545), size=(201, 54), scale=4)
         self.tiles = []  # pro Zeile: Rechtecke der Kacheln
         for _, items, _, y in ROWS:
-            width = len(items) * TILE_SIZE[0] + (len(items) - 1) * TILE_GAP
+            count = len(items)
+            tile_w = min(TILE_SIZE[0], (TILE_ROW_WIDTH - (count - 1) * TILE_GAP) // count)
+            width = count * tile_w + (count - 1) * TILE_GAP
             left = (config.WINDOW_WIDTH - width) // 2
-            self.tiles.append([pygame.Rect(left + i * (TILE_SIZE[0] + TILE_GAP), y - TILE_SIZE[1] // 2, *TILE_SIZE)
-                               for i in range(len(items))])
+            self.tiles.append([pygame.Rect(left + i * (tile_w + TILE_GAP), y - TILE_SIZE[1] // 2,
+                                           tile_w, TILE_SIZE[1]) for i in range(count)])
         chosen = skins.find(skins.SKINS, skins.chosen_skin())
         self.focus = (0, skins.SKINS.index(chosen))
         self.tile_anim = {}  # (Zeile, Spalte) -> ["press" oder "denied", Sekunden]
@@ -238,7 +241,7 @@ class SkinScreen(BaseScreen):
         item = self._item(row, col)
         what = "SKIN" if ROWS[row][2] == "skin" else "TRAIL"
         if not skins.is_unlocked(item, self._progress()):
-            return f"LOCKED - DEFEAT {skins.BOSS_NAMES[item['boss']]} TO UNLOCK"
+            return f"LOCKED - {skins.unlock_text(item)}"
         if self._is_chosen(row, col):
             return f"{item['name']} {what} - SELECTED"
         return f"{item['name']} {what} - {'TAP' if self.uses_touch() else 'PRESS ENTER'} TO SELECT"

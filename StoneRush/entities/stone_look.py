@@ -8,6 +8,8 @@ Spuren:
              und rote Funken
 - LEAVES     keine Linien - der Stein schießt Blätter nach hinten heraus (ganz normale Blätter, wie sie
              auch die Waldwächter und die Wild Empress verlieren), die dann zu Boden segeln
+- MAGIC DUST keine Linien - hinter dem Stein bleibt babyblauer, glitzernder Staub in der Luft hängen
+             (derselbe Staub, den die Wächter der Zauberberge verlieren) und sinkt langsam herab
 Der Blitz wird hier im Programm als Pixel-Art gezeichnet, in den Grafik-Pixeln des Steins.
 """
 import math
@@ -16,6 +18,7 @@ import pygame
 import skins
 from sprite_manager import SpriteManager
 from entities.forest_guard import _make_leaf_images, LEAF_GRAVITY, LEAF_MAX_FALL  # die Blätter des Waldwächters
+from entities.forest_guard import DustParticle, DUST_COLORS, DUST_WHITE  # der Staub der Wächter (Welt 5)
 import config
 
 RED = (255, 32, 32)  # wie die Kugeln und Blitze von Lord Slimer
@@ -71,6 +74,18 @@ class StoneLook:
         elif self.trail == "leaves":
             for _ in range(random.randint(2, 3)):
                 particles.add(ShotLeaf(x - direction * 12, y + random.uniform(-8, 4), direction))
+        elif self.trail == "magic_dust":
+            # der Staub bleibt fast stehen, wo der Stein war (so wird es eine Spur), und sinkt langsam
+            for _ in range(random.randint(4, 6)):
+                particles.add(DustParticle(x - direction * random.uniform(6, 22), y + random.uniform(-11, 9),
+                                           -direction * random.uniform(10, 60), random.uniform(-25, 15),
+                                           random.uniform(0.7, 1.3), drag=3.0))
+            for _ in range(2):  # dazu ein paar Funken, die schnell verglühen
+                particles.spawn_particle(x - direction * random.uniform(10, 18), y + random.uniform(-8, 6),
+                                         random.choice(DUST_COLORS + [DUST_WHITE]),
+                                         vx=-direction * random.uniform(20, 90), vy=random.uniform(-50, 30),
+                                         lifetime=random.uniform(0.15, 0.3), size=random.uniform(1.0, 2.0),
+                                         gravity=0.0)
         else:
             particles.spawn_ram_particles(x, y, direction)
 
@@ -141,7 +156,7 @@ def _make_images(skin_id, trail_id, size):
         trails = [pygame.transform.scale(_lightning_frame(k, height), (round(LIGHTNING_LENGTH * scale_x), size[1]))
                   for k in range(LIGHTNING_FRAMES)]
     else:
-        trails = [None]  # Blätter: nur der Stein (die Blätter sind Partikel)
+        trails = [None]  # Blätter und Staub: nur der Stein (die Blätter und der Staub sind Partikel)
     frames = []
     for trail in trails:
         width = trail.get_width() if trail is not None else 0

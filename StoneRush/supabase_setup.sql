@@ -28,16 +28,29 @@ create table if not exists public.levels (
   name       text not null
              check (char_length(name) between 1 and 18 and name ~ '^[A-Z0-9!?.-]([A-Z0-9 !?.-]*[A-Z0-9!?.-])?$'),
   creator    text not null references public.players (name) on update cascade on delete cascade,
-  biome      text not null default 'stone' check (biome in ('stone', 'forest', 'ruins', 'desert')),
-  width      integer not null check (width between 100 and 400),
+  biome      text not null default 'stone' check (biome in ('stone', 'forest', 'ruins', 'desert', 'magic')),
+  width      integer not null check (width between 100 and 2000),
   difficulty text not null check (difficulty in ('EASY', 'NORMAL', 'HARD', 'INSANE', 'DEMON')),
-  layout     jsonb not null check (octet_length(layout::text) <= 150000),
+  layout     jsonb not null check (octet_length(layout::text) <= 600000),
   likes      integer not null default 0,
   plays      integer not null default 0,
   created    timestamptz not null default now()
 );
 create index if not exists levels_newest on public.levels (created desc);
+-- Wer die Tabelle schon früher angelegt hat: Welt 5 (magic) und Level bis 2000 Blöcke erlauben.
+-- (Läuft auch bei einer neuen Datenbank einfach durch.)
+alter table public.levels drop constraint if exists levels_biome_check;
+alter table public.levels add constraint levels_biome_check
+  check (biome in ('stone', 'forest', 'ruins', 'desert', 'magic'));
+alter table public.levels drop constraint if exists levels_width_check;
+alter table public.levels add constraint levels_width_check check (width between 100 and 2000);
+alter table public.levels drop constraint if exists levels_layout_check;
+alter table public.levels add constraint levels_layout_check check (octet_length(layout::text) <= 600000);
 create index if not exists levels_by_creator on public.levels (creator);
+-- für MOST PLAYED, MOST LIKED und NEW CREATORS (CUSTOM LEVELS)
+create index if not exists levels_most_played on public.levels (plays desc);
+create index if not exists levels_most_liked on public.levels (likes desc);
+create index if not exists players_newest on public.players (joined desc);
 
 -- Likes (ein Spieler liked ein Level)
 create table if not exists public.likes (

@@ -49,6 +49,9 @@ Nachnamen als Spielernamen verwenden.
 4. Unten sollte **Success. No rows returned** stehen.
 5. Zur Kontrolle links **Table Editor** öffnen. Dort stehen jetzt die vier Tabellen `players`,
    `levels`, `likes` und `follows`.
+6. Habt ihr die Datenbank schon früher eingerichtet? Dann macht Schritt 3 nach einem Update des
+   Spiels einfach nochmal (z. B. für Welt 5 und Level bis 2000 Blöcke). Gespeicherte Spieler und
+   Level bleiben dabei erhalten.
 
 ## Schritt 4: Anmeldung ohne E-Mail erlauben
 

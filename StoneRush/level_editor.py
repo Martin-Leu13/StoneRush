@@ -398,6 +398,16 @@ class LevelEditor:
                 faded.set_alpha(90)
                 self.faded[name] = faded
         self.biome_icon = self._fit(self.img["ground"], 30)
+        # Wächter: in den Zauberbergen mit Schmetterlingsflügeln (entities/forest_guard.py)
+        guard = load_guard_art(BIOMES[biome].get("guard"))
+        if guard["frames"] is not None:
+            self.guard_frames = guard["frames"][False]
+            self.guard_body = guard["body_center"]
+            self.img["guard"] = self.guard_frames[0]
+            ghost = self.img["guard"].copy()
+            ghost.set_alpha(130)
+            self.ghost["guard"] = ghost
+            self.icons["guard"] = self._fit(self.img["guard"], 40)
 
     def _load_boss_images(self):
         """Bilder beider Bosse (flattern / flackern auch im Editor)"""

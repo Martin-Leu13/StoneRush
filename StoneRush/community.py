@@ -14,6 +14,10 @@ Bildschirme fragen jedes Bild nach (request.done) und zeigen solange "LOADING".
 Ein veröffentlichtes Level (dict):
   id, name, creator, biome ("stone"...), width, layout (wie eine Level-Datei, world/level_file.py),
   created (Zeit), likes, plays, difficulty ("EASY" ... "DEMON")
+Ein Creator (Spieler) in Listen (dict): name, skin, trail, levels (Zahl), followers (Zahl),
+  joined (Zeit, seit er dabei ist - zum Anzeigen: time_ago)
+
+Listen: NEWEST, MOST PLAYED, MOST LIKED (Level) - MOST FOLLOWED, NEW CREATORS (Creator) - Suche.
 
 Freischalten (unlocks): CUSTOM LEVELS gibt es ab dem geschafften Level 10. In CREATE kann man nur die
 Stile benutzen, deren Welt man im normalen Spiel geschafft hat (WORLD_TOOLS).
@@ -148,6 +152,30 @@ def layout_from(level):
     return LevelLayout.from_dict(level["layout"])
 
 
+# ------------------------------------------------------------------ Wie lange her
+
+# (so viele Sekunden, Name): die größte Einheit, die passt, wird genommen
+TIME_UNITS = [(365 * 86400, "YEAR"), (30 * 86400, "MONTH"), (7 * 86400, "WEEK"), (86400, "DAY"),
+              (3600, "HOUR"), (60, "MINUTE")]
+
+
+def time_ago(then, now=None):
+    """Wie lange etwas her ist, zum Anzeigen: "JUST NOW" (unter einer Minute), "1 MINUTE AGO",
+    "5 MINUTES AGO" - dann Stunden, Tage, Wochen, Monate und Jahre ("2 YEARS AGO").
+    then, now: Sekunden wie time.time(). Ohne then: "" """
+    if then is None:
+        return ""
+    try:
+        seconds = (time.time() if now is None else float(now)) - float(then)
+    except (TypeError, ValueError):
+        return ""
+    for size, unit in TIME_UNITS:
+        if seconds >= size:
+            count = int(seconds // size)
+            return f"{count} {unit}{'' if count == 1 else 'S'} AGO"
+    return "JUST NOW"
+
+
 # ------------------------------------------------------------------ Anfragen
 
 
@@ -245,10 +273,14 @@ class LocalBackend:
         return dict(level)  # (auf dem Gerät: alles - der Server schickt später vielleicht weniger)
 
     def _player_card(self, name):
-        """Kurz-Steckbrief für Listen: Name, Skin, Dash-Spur, Zahl der Level"""
+        """Kurz-Steckbrief für Listen: Name, Skin, Dash-Spur, Zahl der Level und Follower, seit wann dabei"""
         player = self.data["players"].get(name, {})
         return {"name": name, "skin": player.get("skin", "standard"), "trail": player.get("trail", "standard"),
-                "levels": sum(1 for l in self.data["levels"] if l["creator"] == name)}
+                "levels": sum(1 for l in self.data["levels"] if l["creator"] == name),
+                "followers": self._followers_of(name), "joined": player.get("joined")}
+
+    def _followers_of(self, name):
+        return sum(1 for a, b in self.data["follows"] if b == name)
 
     def _sorted(self, levels):
         return [self._summary(l) for l in sorted(levels, key=lambda l: l["created"], reverse=True)]
@@ -308,8 +340,9 @@ class LocalBackend:
         return {
             "name": name, "skin": player.get("skin", "standard"), "trail": player.get("trail", "standard"),
             "levels": len(levels), "likes": sum(l["likes"] for l in levels),
-            "followers": sum(1 for a, b in self.data["follows"] if b == name),
+            "followers": self._followers_of(name),
             "following": sum(1 for a, b in self.data["follows"] if a == name),
+            "joined": player.get("joined"),  # seit wann er dabei ist (Zeit)
         }
 
     def creator(self, name):
@@ -357,6 +390,28 @@ class LocalBackend:
 
     def newest(self, page=0, size=PAGE_SIZE):
         return Request.now(lambda: self._page(self._sorted(self.data["levels"]), page, size))
+
+    def most_played(self, page=0, size=PAGE_SIZE):
+        """Die meistgespielten Level (gleich oft gespielt: mehr Likes zuerst, dann das neuere)"""
+        levels = sorted(self.data["levels"], key=lambda l: (-l["plays"], -l["likes"], -l["created"]))
+        return Request.now(lambda: self._page([self._summary(l) for l in levels], page, size))
+
+    def most_liked(self, page=0, size=PAGE_SIZE):
+        """Die Level mit den meisten Likes (gleich viele: öfter gespielt zuerst, dann das neuere)"""
+        levels = sorted(self.data["levels"], key=lambda l: (-l["likes"], -l["plays"], -l["created"]))
+        return Request.now(lambda: self._page([self._summary(l) for l in levels], page, size))
+
+    def most_followed(self, page=0, size=PAGE_SIZE):
+        """Die Creator mit den meisten Followern (gleich viele: mehr Level zuerst, dann nach Namen)"""
+        cards = sorted((self._player_card(n) for n in self.data["players"]),
+                       key=lambda c: (-c["followers"], -c["levels"], c["name"]))
+        return Request.now(lambda: self._page(cards, page, size))
+
+    def new_creators(self, page=0, size=PAGE_SIZE):
+        """Wer zuletzt dazugekommen ist (der neueste zuerst)"""
+        players = self.data["players"]
+        names = sorted(players, key=lambda n: -float(players[n].get("joined") or 0))
+        return Request.now(lambda: self._page([self._player_card(n) for n in names], page, size))
 
     @staticmethod
     def _page(levels, page, size=PAGE_SIZE):

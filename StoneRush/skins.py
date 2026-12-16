@@ -11,6 +11,8 @@ Spuren (was der Stein beim Dash hinter sich lässt):
 - STANDARD   weiße Speed-Linien und Steinstaub
 - LIGHTNING  rote Blitz-Laser-Spur (animiert) - erst, wenn der 1. Boss (Lord Slimer) besiegt ist
 - LEAVES     schießt nur Blätter heraus - erst, wenn der 2. Boss (Wild Empress) besiegt ist
+- MAGIC DUST babyblauer, glitzernder Staub (wie bei den Wächtern der Zauberberge) - erst, wenn
+             Level 50 geschafft ist ("level")
 
 Was man gewählt hat, steht im Spielstand (progress.py: "skin" und "trail"). Das Spiel merkt es sich
 hier, sobald es startet (choose_from) - jeder neue Stein (entities/player.py) sieht dann so aus.
@@ -26,6 +28,7 @@ TRAILS = [
     {"id": "standard", "name": "STANDARD", "boss": None},
     {"id": "lightning", "name": "LIGHTNING", "boss": "slimer"},
     {"id": "leaves", "name": "LEAVES", "boss": "empress"},
+    {"id": "magic_dust", "name": "MAGIC DUST", "boss": None, "level": 50},
 ]
 
 BOSS_NAMES = {"slimer": "LORD SLIMER", "empress": "WILD EMPRESS", "demon": "WALL DEMON",
@@ -45,12 +48,23 @@ def find(items, item_id):
 
 
 def is_unlocked(item, progress):
-    """Freigeschaltet? (ohne Boss immer, sonst muss er besiegt sein)"""
+    """Freigeschaltet? Mit "level": dieses Level muss geschafft sein. Mit Boss: er muss besiegt sein.
+    Sonst immer."""
+    level = item.get("level")
+    if level is not None:
+        return level in getattr(progress, "completed", ())
     boss = item["boss"]
     if boss is None:
         return True
     has_defeated = getattr(progress, "has_defeated", None)
     return has_defeated is not None and has_defeated(boss)
+
+
+def unlock_text(item):
+    """Was man tun muss, damit es freigeschaltet wird (für das Skin-Menü)"""
+    if item.get("level") is not None:
+        return f"BEAT LEVEL {item['level']} TO UNLOCK"
+    return f"DEFEAT {BOSS_NAMES[item['boss']]} TO UNLOCK"
 
 
 def chosen_skin():

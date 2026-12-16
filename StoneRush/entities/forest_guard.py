@@ -22,6 +22,11 @@ So jagt er den Stein:
 Beim Fliegen wechselt er ständig zwischen den beiden Bildern (Flügelschlag) und verliert Blätter
 (und ab und zu ein rosa Blütenblatt), die langsam hin und her pendelnd zu Boden segeln. Beim
 Herabstoßen legt er den Flügel an. Er leuchtet sanft - kurz vor dem Herabstoßen hell (Warnung!).
+
+In den Zauberbergen (Welt 5, "guard": "butterfly" in world/biome.py) hat er statt des Blatt-Flügels
+babyblaue Schmetterlingsflügel, die aus seinem Rücken wachsen, Fühler, eine lila Kapuze und eine weiße
+Blüte (hier im Programm als Pixel-Art gezeichnet). Er leuchtet babyblau und verliert babyblauen Staub
+statt Blättern - beim Rammen zerfällt er in eine Staubwolke.
 """
 import math
 import random
@@ -30,6 +35,7 @@ import pygame
 from entities.game_object import GameObject
 from sprite_manager import SpriteManager
 from systems import enemy_bodies
+from world.biome import BIOMES
 import config
 
 
@@ -57,12 +63,15 @@ def make_light(radius, scale, color, strength):
     return pygame.transform.scale(image, (size * scale, size * scale))
 
 
-def load_art():
+def load_art(style=None):
     """Die Bilder des Wächters in Blockgröße (14 x 14 Pixel -> 32 x 32, wie Blöcke und Lotus):
     {"frames": {False: [nach links schauend], True: [nach rechts]}, "body_center": (x, y),
     "body_size": (Breite, Höhe), "light": {Name: Licht}} - "frames" ist None, wenn die Bilder fehlen.
     Der Körper ist das schmalste Bild (Flügel angelegt): Seine Mitte bleibt beim Umdrehen an
-    derselben Stelle, nur der Flügel wechselt die Seite."""
+    derselben Stelle, nur der Flügel wechselt die Seite.
+    style "butterfly": der Wächter der Zauberberge (Schmetterlingsflügel, babyblaues Licht)"""
+    if style == "butterfly":
+        return _load_butterfly_art()
     if _art:
         return _art
     _art["light"] = {name: make_light(LIGHT_RADIUS, 4, GLOW, strength) for name, strength in LIGHT_STRENGTH.items()}
@@ -81,6 +90,186 @@ def load_art():
                 body_center=((body.x + body.width / 2) * scale, (body.y + body.height / 2) * scale),
                 body_size=(body.width * scale, body.height * scale))
     return _art
+
+
+# ---------------------------------------------------------------- Schmetterlings-Wächter (Welt 5)
+
+_butterfly_art = {}
+
+# Die Flügel als Pixel-Art in denselben Grafik-Pixeln wie forest_guard1.png / 2.png: Der Körper ist
+# links (Spalte 0-8), der Wächter schaut nach links, die Flügel sind hinten rechts. Sie wachsen aus
+# seinem Rücken: Spalte 7-8 wird über den Körper gezeichnet (dort war der angelegte Blatt-Flügel),
+# so sitzen sie fest am Körper. Das Bild ist dafür 20 statt 14 Pixel breit.
+# o = Umriss, D = dunkler Rand, L = Babyblau, P = hell (am Körper), W = weiße Punkte am Rand
+BUTTERFLY_WINGS = [
+    # ausgebreitet (statt forest_guard1.png): oben der große runde Vorderflügel, unten der Hinterflügel
+    """
+.............oooo...
+...........ooDWDDo..
+..........oDLLLLWDo.
+.........oDLLLLLLDo.
+........oPLLLLLLWDo.
+.......oPPLLLLLLDo..
+.......PPPPLLLLDDo..
+.......PPPLLDDoo....
+.......PPPLLLLDo....
+.......oPPLLLLWDo...
+........oPLLLLDDo...
+.........ooDWDDo....
+...........ooo......""",
+    # zusammengeklappt nach oben (statt forest_guard2.png - auch beim Herabstoßen)
+    """
+...........ooo......
+..........oDWDo.....
+.........oDLLDo.....
+.........oLLLDo.....
+........oPLLLWo.....
+.......oPPLLDo......
+.......PPPLDo.......
+.......PPPDo........
+.......oPPo.........
+........oo..........""",
+]
+BUTTERFLY_WIDTH = 20
+BUTTERFLY_TOP = 3  # Pixel über dem Kopf: dort sind die Fühler
+BUTTERFLY_COLORS = {"o": (58, 120, 190), "D": (70, 140, 215), "L": (150, 215, 250), "P": (200, 236, 255),
+                    "W": (250, 253, 255)}
+# Zwei Fühler auf der Kapuze (x, y über dem Kopf, Farbe): dunkel, an der Spitze ein babyblauer Punkt
+BUTTERFLY_ANTENNAE = [(3, -1, (40, 60, 110)), (2, -2, (40, 60, 110)), (1, -3, (150, 215, 250)),
+                      (5, -1, (40, 60, 110)), (5, -2, (40, 60, 110)), (4, -3, (150, 215, 250))]
+# Farben am Körper, die sich ändern: der angelegte Blatt-Flügel und das grüne Auge werden babyblau,
+# Kapuze und Beine lila (wie die rosa Zauberberge), die rote Blüte weiß
+BUTTERFLY_RECOLOR = {
+    (0, 110, 29): (58, 120, 190), (60, 200, 40): (137, 207, 240), (170, 230, 30): (205, 238, 255),
+    (0, 230, 110): (110, 200, 255),  # Flügel, Auge
+    (0, 69, 17): (104, 52, 128), (0, 135, 38): (196, 120, 222), (0, 179, 51): (232, 166, 246),
+    (15, 74, 31): (96, 48, 120), (25, 126, 52): (150, 86, 180), (0, 150, 40): (196, 120, 222),  # Kapuze, Beine
+    (255, 0, 85): (255, 255, 255), (196, 0, 65): (150, 215, 250), (255, 100, 120): (255, 150, 200),  # Blüte
+}
+BUTTERFLY_GLOW = (70, 165, 255)  # sein Leuchten: babyblau
+
+
+def _load_butterfly_art():
+    """Wie load_art(), nur mit Schmetterlingsflügeln, Fühlern, lila Kapuze und babyblauem Licht.
+    Der Körper (Größe, Hitbox) ist wie beim normalen Wächter - seine Mitte liegt nur um die Fühler
+    tiefer im Bild."""
+    if _butterfly_art:
+        return _butterfly_art
+    base = load_art()
+    _butterfly_art.update(base)
+    _butterfly_art["light"] = {name: make_light(LIGHT_RADIUS, 4, BUTTERFLY_GLOW, strength)
+                               for name, strength in LIGHT_STRENGTH.items()}
+    frames = SpriteManager().get_sprite("guard_frames") or []
+    if base["frames"] is None or len(frames) < 2:
+        return _butterfly_art
+    body = frames[1].copy()  # Flügel angelegt: der Körper
+    width, height = body.get_size()
+    for y in range(height):
+        for x in range(width):
+            color = body.get_at((x, y))
+            if color.a and tuple(color)[:3] in BUTTERFLY_RECOLOR:
+                body.set_at((x, y), (*BUTTERFLY_RECOLOR[tuple(color)[:3]], color.a))
+    scale = config.BLOCK_SIZE / max(width, height)  # genau wie beim normalen Wächter
+    top = BUTTERFLY_TOP
+    size = (max(BUTTERFLY_WIDTH, width), height + top)
+    left = []
+    for wing in BUTTERFLY_WINGS:
+        image = pygame.Surface(size, pygame.SRCALPHA)
+        image.blit(body, (0, top))
+        for y, row in enumerate(wing.strip("\n").split("\n")):  # die Flügel vor dem Rücken
+            for x, char in enumerate(row):
+                if char in BUTTERFLY_COLORS and x < size[0] and y < height:
+                    image.set_at((x, y + top), BUTTERFLY_COLORS[char])
+        for x, y, color in BUTTERFLY_ANTENNAE:
+            image.set_at((x, y + top), color)
+        left.append(pygame.transform.scale(image, (round(size[0] * scale), round(size[1] * scale))))
+    _butterfly_art["frames"] = {False: left, True: [pygame.transform.flip(f, True, False) for f in left]}
+    body_x, body_y = base["body_center"]
+    _butterfly_art["body_center"] = (body_x, body_y + top * scale)  # die Fühler sind über dem Kopf
+    return _butterfly_art
+
+
+def guard_style(level):
+    """Wie der Wächter in diesem Level aussieht: "butterfly" in den Zauberbergen, sonst None"""
+    index = getattr(level, "biome", None)
+    if not isinstance(index, int) or not 0 <= index < len(BIOMES):
+        return None
+    return BIOMES[index].get("guard")
+
+
+# ---------------------------------------------------------------- Staub (Schmetterlings-Wächter)
+
+DUST_PIXEL = 2  # ein Staub-Pixel ist 2x2 Bildschirm-Pixel groß (wie die Blätter)
+# (Form, Gewicht): meist winzige Körner, ab und zu ein glitzerndes Kreuz. L = Farbe, W = weiß
+DUST_SHAPES = [("L", 5), ("LL\nLL", 2), (".L.\nLWL\n.L.", 1)]
+DUST_COLORS = [(137, 207, 240), (168, 222, 250), (200, 236, 255), (112, 190, 236)]  # babyblau
+DUST_WHITE = (245, 252, 255)
+DUST_GRAVITY = 40.0  # px/s²: Staub sinkt ganz langsam ...
+DUST_MAX_FALL = 20.0  # ... und höchstens so schnell (px/s)
+_dust_images = []
+
+
+def make_dust_images():
+    """Die babyblauen Staubkörner (einmal gezeichnet) - auch für die Spur MAGIC DUST des Steins
+    (entities/stone_look.py)"""
+    if _dust_images:
+        return _dust_images
+    for shape, weight in DUST_SHAPES:
+        rows = shape.split("\n")
+        for color in DUST_COLORS:
+            image = pygame.Surface((len(rows[0]) * DUST_PIXEL, len(rows) * DUST_PIXEL), pygame.SRCALPHA)
+            for y, row in enumerate(rows):
+                for x, char in enumerate(row):
+                    if char in "LW":
+                        image.fill(color if char == "L" else DUST_WHITE,
+                                   (x * DUST_PIXEL, y * DUST_PIXEL, DUST_PIXEL, DUST_PIXEL))
+            _dust_images.extend([image] * weight)  # häufige Formen öfter in der Liste
+    return _dust_images
+
+
+class DustParticle:
+    """Ein babyblaues Staubkorn: Die Luft bremst es, dann schwebt es ganz langsam nach unten, zittert
+    dabei leicht hin und her, glitzert (wird heller und dunkler) und verblasst am Ende.
+    Passt in jedes ParticleSystem."""
+
+    FADE = 0.4  # die letzten 40 % seiner Zeit verblasst es
+
+    def __init__(self, x, y, vx, vy, lifetime, drag=2.5):
+        self.image = random.choice(make_dust_images())
+        self.x, self.y = x, y
+        self.vx, self.vy = vx, vy
+        self.drag = drag  # so stark bremst die Luft
+        self.lifetime = self.max_lifetime = lifetime
+        self.wobble = random.uniform(1.5, 4.0)  # so weit zittert es hin und her (px)
+        self.wobble_speed = random.uniform(2.0, 4.0)
+        self.twinkle_speed = random.uniform(7.0, 13.0)
+        self.phase = random.uniform(0, 2 * math.pi)
+        self.time = 0.0
+
+    def update(self, delta):
+        self.time += delta
+        self.lifetime -= delta
+        brake = min(1.0, self.drag * delta)
+        self.vx -= self.vx * brake
+        self.vy -= self.vy * brake
+        self.vy = min(self.vy + DUST_GRAVITY * delta, DUST_MAX_FALL)
+        self.x += self.vx * delta
+        self.y += self.vy * delta
+
+    def is_dead(self):
+        return self.lifetime <= 0
+
+    def render(self, surface, camera_offset):
+        width, height = self.image.get_size()
+        x = self.x + math.sin(self.time * self.wobble_speed + self.phase) * self.wobble - camera_offset[0]
+        y = self.y - camera_offset[1]
+        if not (-width < x < surface.get_width() + width and -height < y < surface.get_height() + height):
+            return  # außerhalb des Bildes
+        fade = self.lifetime / self.max_lifetime
+        alpha = 1.0 if fade > self.FADE else max(0.0, fade / self.FADE)
+        alpha *= 0.55 + 0.45 * (0.5 + 0.5 * math.sin(self.time * self.twinkle_speed + self.phase))  # glitzern
+        self.image.set_alpha(int(255 * alpha))
+        surface.blit(self.image, (int(x) - width // 2, int(y) - height // 2))
 
 
 # ---------------------------------------------------------------- Blätter
@@ -221,6 +410,7 @@ class ForestGuard(GameObject):
         self.center = pygame.Vector2(self.home)
         super().__init__(self.center.x - width / 2, self.center.y - height / 2, width, height)
         self.level = level
+        self.style = guard_style(level)  # "butterfly" in den Zauberbergen
         self.is_dead = False
         self.state = "home"
         self.state_time = 0.0
@@ -394,19 +584,21 @@ class ForestGuard(GameObject):
         return self.bounds.inflate(-2 * self.HITBOX_INSET, -2 * self.HITBOX_INSET)
 
     def die(self):
-        """Gerammt: Er zerfällt in einen Wirbel aus Blättern"""
+        """Gerammt: Er zerfällt in einen Wirbel aus Blättern (in den Zauberbergen: eine Staubwolke)"""
         if self.is_dead:
             return
         self.is_dead = True
         if self.particle_system is None:
             return
-        for _ in range(18):
+        butterfly = self.style == "butterfly"
+        for _ in range(34 if butterfly else 18):
             self._spawn_leaf(self.center.x + random.uniform(-10, 10), self.center.y + random.uniform(-12, 12),
                              random.uniform(-150, 150), random.uniform(-190, -30), random.uniform(1.0, 1.8))
+        colors = DUST_COLORS + [DUST_WHITE] if butterfly else [color[1] for color in LEAF_COLORS]
         for _ in range(10):
-            color = random.choice(LEAF_COLORS)
             self.particle_system.spawn_particle(
-                self.center.x + random.uniform(-8, 8), self.center.y + random.uniform(-10, 10), color[1],
+                self.center.x + random.uniform(-8, 8), self.center.y + random.uniform(-10, 10),
+                random.choice(colors),
                 vx=random.uniform(-110, 110), vy=random.uniform(-150, -20),
                 lifetime=random.uniform(0.25, 0.45), size=random.uniform(2, 3.5), gravity=300.0)
 
@@ -641,19 +833,25 @@ class ForestGuard(GameObject):
             self.frame += 1
 
     def _drop_leaves(self, delta):
-        """Ab und zu fällt ein Blatt von seinem Flügel - beim schnellen Fliegen viele"""
+        """Ab und zu fällt ein Blatt (in den Zauberbergen: Staub) von seinem Flügel - beim schnellen
+        Fliegen viele"""
         self.leaf_timer -= delta
         if self.leaf_timer > 0 or self.particle_system is None:
             return
         self.leaf_timer = random.uniform(*self.LEAF_INTERVAL[self.state])
         wing = 12 if not self.facing_right else -12  # der Flügel ist hinten
-        self._spawn_leaf(self.center.x + wing + random.uniform(-5, 5), self.center.y + random.uniform(-2, 8),
-                         -self.velocity.x * 0.15 + random.uniform(-25, 25),
-                         -self.velocity.y * 0.1 + random.uniform(-25, 5), random.uniform(1.1, 1.9))
+        for _ in range(2 if self.style == "butterfly" else 1):  # Staub: immer zwei Körner auf einmal
+            self._spawn_leaf(self.center.x + wing + random.uniform(-5, 5), self.center.y + random.uniform(-2, 8),
+                             -self.velocity.x * 0.15 + random.uniform(-25, 25),
+                             -self.velocity.y * 0.1 + random.uniform(-25, 5), random.uniform(1.1, 1.9))
 
     def _spawn_leaf(self, x, y, vx, vy, lifetime):
+        """Ein Blatt - in den Zauberbergen ein babyblaues Staubkorn"""
         particles = self.particle_system
-        leaf = LeafParticle(self.level, x, y, vx, vy, lifetime)
+        if self.style == "butterfly":
+            leaf = DustParticle(x, y - 4, vx, vy, lifetime)  # (die Flügel sind etwas höher)
+        else:
+            leaf = LeafParticle(self.level, x, y, vx, vy, lifetime)
         if hasattr(particles, "add"):
             particles.add(leaf)
         else:
@@ -662,7 +860,7 @@ class ForestGuard(GameObject):
     def render(self, surface, camera_offset):
         if self.is_dead:
             return
-        art = load_art()
+        art = load_art(self.style)
         x = self.center.x - camera_offset[0]
         y = self.center.y - camera_offset[1]
         if self.state == "windup":

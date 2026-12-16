@@ -510,6 +510,8 @@ def draw_level_card(surface, rect, level, hover=False, done=False, time=0.0):
 
 
 def draw_creator_card(surface, rect, creator, hover=False):
+    """Steckbrief eines Creators: sein Stein, Name, wie viele Level und Follower - rechts, seit wann er
+    dabei ist ("JOINED 5 MINUTES AGO")"""
     if hover:
         add_halo(surface, rect, GLOW_GOLD, 0.45, spread=12)
     surface.blit(panel(rect.width, rect.height, CARD_HOVER if hover else CARD_THEME, depth=2), rect.topleft)
@@ -518,8 +520,16 @@ def draw_creator_card(surface, rect, creator, hover=False):
     draw_text(surface, creator["name"], (rect.x + 96, rect.centery - 12), 4,
               COLOR_HIGHLIGHT if hover else (255, 255, 255), anchor="midleft")
     count = creator.get("levels", 0)
-    draw_text(surface, f"{count} LEVEL{'' if count == 1 else 'S'}", (rect.x + 96, rect.centery + 20), 2, GRAY,
-              anchor="midleft")
+    line = f"{count} LEVEL{'' if count == 1 else 'S'}"
+    followers = creator.get("followers")
+    if followers is not None:
+        line += f" - {followers} FOLLOWER{'' if followers == 1 else 'S'}"
+    draw_text(surface, line, (rect.x + 96, rect.centery + 20), 2, GRAY, anchor="midleft")
+    joined = community.time_ago(creator.get("joined"))
+    if joined:
+        right = rect.right - 56
+        draw_text(surface, "JOINED", (right, rect.centery - 11), 2, DIM, anchor="midright")
+        draw_text(surface, joined, (right, rect.centery + 11), 2, (255, 255, 255), anchor="midright")
     draw_icon(surface, "arrow_right", (rect.right - 30, rect.centery), 2)
 
 

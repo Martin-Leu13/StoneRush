@@ -68,7 +68,7 @@ BOSS_MARGIN_ROWS = 2
 
 
 MIN_WIDTH = config.LEVEL_WIDTH_BLOCKS  # kürzer als 100 Blöcke wird kein Level
-MAX_WIDTH = 400
+MAX_WIDTH = 2000  # länger wird kein Level
 
 
 class LevelLayout:

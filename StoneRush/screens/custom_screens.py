@@ -2,12 +2,13 @@
 CUSTOM LEVELS - Level, die Spieler selbst bauen (wie in Geometry Dash). Gibt es ab dem geschafften
 Level 10 (Titelbildschirm). Daten: community.py, Bausteine: screens/custom_ui.py.
 
-CustomHubScreen   NEWEST: die neuesten Level - SEARCH: Level oder Creator suchen -
+CustomHubScreen   LEVELS: NEWEST, MOST PLAYED, MOST LIKED - CREATORS: MOST FOLLOWED, NEW CREATORS
+                  (mit "JOINED 5 MINUTES AGO") - SEARCH: Level oder Creator suchen -
                   CREATE: NEW LEVEL und die eigenen Entwürfe (Editor: screens/level_maker.py)
 LevelPageScreen   ein Level: Bild, Schwierigkeit, Länge, Welt, Likes, wie oft gespielt - PLAY, LIKE,
                   der Creator; eigene Level kann man löschen
-CreatorScreen     ein Spieler: sein Stein mit Skin und Dash-Spur, seine Zahlen, FOLLOW - darunter seine
-                  Level, was er liked, wer ihm folgt und wem er folgt.
+CreatorScreen     ein Spieler: sein Stein mit Skin und Dash-Spur, seine Zahlen, seit wann er dabei ist,
+                  FOLLOW - darunter seine Level, was er liked, wer ihm folgt und wem er folgt.
                   Als ACCOUNT (Titelbildschirm, statt SKINS): man selbst, mit SKINS und PLAYER.
 
 Jeder Bildschirm kennt den, von dem man kam (back) - BACK führt genau dorthin zurück (mit derselben
@@ -24,6 +25,7 @@ from screens.custom_ui import (Backdrop, Keyboard, ListView, Tabs, StonePreview,
 from screens.level_maker import LevelMakerScreen
 from screens.game_screen import GameScreen
 from community import Request
+from screens.pixel_font import text_width as pixel_width
 from world.biome import BIOMES
 import community
 import skins
@@ -187,24 +189,40 @@ class _CustomScreen(BaseScreen):
 
 
 class CustomHubScreen(_CustomScreen):
-    """CUSTOM LEVELS: NEWEST / SEARCH / CREATE"""
+    """CUSTOM LEVELS: LEVELS (NEWEST / MOST PLAYED / MOST LIKED), CREATORS (MOST FOLLOWED / NEW CREATORS),
+    SEARCH, CREATE"""
 
+    TABS = ["LEVELS", "CREATORS", "SEARCH", "CREATE"]
+    LEVELS, CREATORS, SEARCH, CREATE = range(4)
     DRAFTS_PER_PAGE = 3
+    LIST_RECT = (40, 186, 720, 338)  # die Listen unter den Reitern: 4 Karten pro Seite
 
     def __init__(self, game, tab=0):
         super().__init__(game, back=None)
-        self.tabs = Tabs(["NEWEST", "SEARCH", "CREATE"], center_y=100, width=190, height=42)
-        self.tabs.selected = tab
+        self.tabs = Tabs(self.TABS, center_y=100, width=176, height=42, gap=8)
+        self.tabs.selected = self.TABS.index(tab) if isinstance(tab, str) else tab
         self.account_button = Button("ACCOUNT", (712, 40), size=(156, 48), scale=3)
         self.query = ""
         self.search_tabs = Tabs(["LEVELS", "CREATORS"], center_y=151, width=116, height=42, gap=6, center_x=642)
         self.search_box = pygame.Rect(40, 128, 470, 46)
         self.keyboard = None
         self.new_button = Button("NEW LEVEL", (CENTER_X, 162), size=(330, 57), scale=4)
-        self.newest = ListView((40, 132, 720, 376), "level", lambda page: self.community.newest(page, 4),
-                               self.open_level, "NO LEVELS YET - BE THE FIRST! (CREATE)", card_height=88, gap=8,
-                               is_done=self.is_done)
-        self.found = ListView((40, 186, 720, 338), "level", self._search, self._open_found,
+        no_levels = "NO LEVELS YET - BE THE FIRST! (CREATE)"
+
+        def levels(name):  # Liste von Leveln (name: Funktion des Speichers, z.B. "most_played")
+            return ListView(self.LIST_RECT, "level", lambda page: getattr(self.community, name)(page, 4),
+                            self.open_level, no_levels, card_height=80, gap=6, is_done=self.is_done)
+
+        def creators(name):
+            return ListView(self.LIST_RECT, "creator", lambda page: getattr(self.community, name)(page, 4),
+                            self.open_creator, "NO CREATORS YET", card_height=80, gap=6)
+        self.level_tabs = Tabs(["NEWEST", "MOST PLAYED", "MOST LIKED"], center_y=151, width=210, height=40, gap=8)
+        self.newest, self.most_played, self.most_liked = levels("newest"), levels("most_played"), levels("most_liked")
+        self.level_lists = [self.newest, self.most_played, self.most_liked]
+        self.creator_tabs = Tabs(["MOST FOLLOWED", "NEW CREATORS"], center_y=151, width=260, height=40, gap=8)
+        self.most_followed, self.new_creators = creators("most_followed"), creators("new_creators")
+        self.creator_lists = [self.most_followed, self.new_creators]
+        self.found = ListView(self.LIST_RECT, "level", self._search, self._open_found,
                               "TYPE A LEVEL NAME OR A CREATOR", card_height=80, gap=6, is_done=self.is_done)
         self.drafts = ListView((40, 204, 720, 280), "draft", self._load_drafts, self._open_draft,
                                "NO LEVELS YET - TAP NEW LEVEL", card_height=88, gap=8, on_delete=self._ask_delete_draft)
@@ -214,7 +232,25 @@ class CustomHubScreen(_CustomScreen):
         self._reload()
 
     def _list(self):
-        return (self.newest, self.found, self.drafts)[self.tabs.selected]
+        tab = self.tabs.selected
+        if tab == self.LEVELS:
+            return self.level_lists[self.level_tabs.selected]
+        if tab == self.CREATORS:
+            return self.creator_lists[self.creator_tabs.selected]
+        return self.found if tab == self.SEARCH else self.drafts
+
+    def _sub_tabs(self):
+        """Die kleinen Reiter unter dem gewählten großen (CREATE hat keine)"""
+        return {self.LEVELS: self.level_tabs, self.CREATORS: self.creator_tabs,
+                self.SEARCH: self.search_tabs}.get(self.tabs.selected)
+
+    def _choose_sub_tab(self, sub, choice):
+        sub.selected = choice
+        if sub is self.search_tabs:
+            self.found.kind = "level" if choice == 0 else "creator"
+            self.found.reload(0)
+        else:
+            self._list().reload(0)
 
     def _reload(self):
         self._list().reload()
@@ -269,32 +305,37 @@ class CustomHubScreen(_CustomScreen):
             self.tabs.selected = tab
             self._reload()
             return
+        sub = self._sub_tabs()
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             if self.account_button.contains(event.pos):
                 self.press(self.account_button, self.game.show_account)
                 return
-            if self.tabs.selected == 1:
-                if self.search_box.collidepoint(event.pos):
-                    self._open_keyboard()
+            if self.tabs.selected == self.SEARCH and self.search_box.collidepoint(event.pos):
+                self._open_keyboard()
+                return
+            if sub is not None:
+                choice = sub.handle_event(event)
+                if choice is not None:
+                    if choice != sub.selected:
+                        self._choose_sub_tab(sub, choice)
                     return
-                mode = self.search_tabs.handle_event(event)
-                if mode is not None and mode != self.search_tabs.selected:
-                    self.search_tabs.selected = mode
-                    self.found.kind = "level" if mode == 0 else "creator"
-                    self.found.reload(0)
-                    return
-            if self.tabs.selected == 2 and self.new_button.contains(event.pos):
+            if self.tabs.selected == self.CREATE and self.new_button.contains(event.pos):
                 self.press(self.new_button, lambda: self.game.open_screen(LevelMakerScreen(self.game, back=self)))
                 return
-        elif event.type == pygame.MOUSEMOTION and self.tabs.selected == 1:
-            self.search_tabs.handle_event(event)
+        elif event.type == pygame.MOUSEMOTION and sub is not None:
+            sub.handle_event(event)
         elif event.type == pygame.KEYDOWN:
             if event.key == pygame.K_TAB:
-                self.tabs.selected = (self.tabs.selected + 1) % 3
+                self.tabs.selected = (self.tabs.selected + 1) % len(self.TABS)
                 self._reload()
                 return
+            if event.key in (pygame.K_LEFT, pygame.K_RIGHT) and sub in (self.level_tabs, self.creator_tabs):
+                step = 1 if event.key == pygame.K_RIGHT else -1  # Pfeiltasten: die kleinen Reiter
+                self._choose_sub_tab(sub, (sub.selected + step) % len(sub.labels))
+                return
             char = getattr(event, "unicode", "") or ""
-            if self.tabs.selected == 1 and (event.key in (pygame.K_RETURN, pygame.K_KP_ENTER) or char.isalnum()):
+            if self.tabs.selected == self.SEARCH and (event.key in (pygame.K_RETURN, pygame.K_KP_ENTER)
+                                                      or char.isalnum()):
                 self._open_keyboard(char.upper() if char.isalnum() else None)  # gleich lostippen
                 return
         self._list().handle_event(event)
@@ -323,7 +364,9 @@ class CustomHubScreen(_CustomScreen):
         self.account_button.render(surface)
         self.tabs.render(surface)
         tab = self.tabs.selected
-        if tab == 1:
+        if tab in (self.LEVELS, self.CREATORS):
+            self._sub_tabs().render(surface)
+        elif tab == self.SEARCH:
             hover = self.search_box.collidepoint(self.mouse)
             if hover:
                 add_halo(surface, self.search_box, GLOW_GOLD, 0.35, spread=10)
@@ -335,7 +378,7 @@ class CustomHubScreen(_CustomScreen):
                       fit_scale(text, self.search_box.width - 60, 3), (255, 255, 255) if self.query else DIM,
                       anchor="midleft")
             self.search_tabs.render(surface)
-        elif tab == 2:
+        elif tab == self.CREATE:
             self.new_button.render(surface)
             draw_icon(surface, "plus", (self.new_button.rect.x + 34,
                                         self.new_button.rect.centery + (6 if self.new_button.pressed else 0) - 1), 4)
@@ -679,7 +722,15 @@ class CreatorScreen(_CustomScreen):
         trail = skins.find(skins.TRAILS, self.info.get("trail"))["name"]
         draw_text(surface, f"{skin} + {trail}", (self.preview.rect.centerx, 236), 2, GRAY)
 
-        draw_text(surface, self.name, (300, 96), fit_scale(self.name, 460, 5), COLOR_HIGHLIGHT, anchor="midleft")
+        # seit wann er dabei ist (rechts neben dem Namen): "JOINED" / "3 DAYS AGO"
+        joined = community.time_ago(self.info.get("joined"))
+        name_width = 460
+        if joined:
+            draw_text(surface, "JOINED", (760, 86), 2, DIM, anchor="midright")
+            draw_text(surface, joined, (760, 106), 2, (255, 255, 255), anchor="midright")
+            name_width = 760 - 300 - 16 - max(pixel_width(joined, 2), pixel_width("JOINED", 2))
+        draw_text(surface, self.name, (300, 96), fit_scale(self.name, name_width, 5), COLOR_HIGHLIGHT,
+                  anchor="midleft")
         stats = [("LEVELS", self.info.get("levels", 0)), ("LIKES", self.info.get("likes", 0)),
                  ("FOLLOWERS", self.info.get("followers", 0)), ("FOLLOWING", self.info.get("following", 0))]
         for i, (label, value) in enumerate(stats):

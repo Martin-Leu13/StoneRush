@@ -7,7 +7,7 @@ Mitte:  das Level - Werkzeug wählen, dann antippen oder darüber ziehen. Rechte
         Mit MOVE (oder Mausrad, Pfeiltasten, A / D) schiebt man das Level hin und her.
 Rechts: die Werkzeuge. Was zu einer Welt gehört, gibt es erst, wenn man diese Welt im normalen
         Spiel geschafft hat (community.WORLD_TOOLS) - sonst ist ein Schloss darauf.
-Unten:  Welt (Aussehen und Musik), Länge (100 bis 400 Blöcke: mit - / + in Zehnerschritten, oder die
+Unten:  Welt (Aussehen und Musik), Länge (100 bis 2000 Blöcke: mit - / + in Zehnerschritten, oder die
         Zahl antippen und genau eintippen) und die Mini-Karte (antippen/ziehen).
 
 Veröffentlichen geht erst, wenn man sein Level im TEST geschafft hat (VERIFIED) - jede Änderung
@@ -230,6 +230,11 @@ class LevelMakerScreen(BaseScreen):
             faded = self.img[name].copy()
             faded.set_alpha(80)
             self.faded[name] = faded
+        guard = load_guard_art(BIOMES[biome].get("guard"))  # Zauberberge: Schmetterlingsflügel
+        if guard["frames"] is not None:
+            self.guard_frames = [self._zoom(f) for f in guard["frames"][False]]
+            self.guard_body = (guard["body_center"][0] * ZOOM, guard["body_center"][1] * ZOOM)
+            self.img["guard"] = self.guard_frames[0]
         self.icons = {}
         for tool, _ in TOOLS:
             if tool in self.img:
@@ -545,7 +550,7 @@ class LevelMakerScreen(BaseScreen):
         if self.back is not None:
             self.game.open_screen(self.back)
         else:
-            self.game.show_custom(2)
+            self.game.show_custom("CREATE")
 
     # Umbenennen
     def _open_keyboard(self):
@@ -561,7 +566,7 @@ class LevelMakerScreen(BaseScreen):
     def _open_length_keyboard(self):
         def digits(text):
             return "".join(c for c in text if c.isdigit())
-        self.keyboard = Keyboard("LEVEL LENGTH", text=str(self.layout.width), max_length=3, char_filter=digits,
+        self.keyboard = Keyboard("LEVEL LENGTH", text=str(self.layout.width), max_length=len(str(MAX_WIDTH)), char_filter=digits,
                                  hint=f"{MIN_WIDTH} TO {MAX_WIDTH} BLOCKS - SHORTER CUTS OFF THE RIGHT END",
                                  shade_alpha=225)
         self.keyboard_for = "length"
