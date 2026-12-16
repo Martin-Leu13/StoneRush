@@ -160,12 +160,13 @@ TYPEABLE = "".join(chars for chars, _ in KEY_ROWS) + " "
 class Keyboard:
     """Text eintippen - mit der Tastatur oder mit den Tasten auf dem Bildschirm (wie am PC). Füllt den
     ganzen Bildschirm (als Fenster über dem, was dahinter ist). handle_event gibt "ok" oder "cancel"
-    zurück, sobald man fertig ist; der Text steht in .text"""
+    zurück, sobald man fertig ist; der Text steht in .text (shown: so wird er angezeigt, z.B. mit Strichen)"""
 
     def __init__(self, title, text="", max_length=10, char_filter=None, hint="", ok_label="OK",
-                 can_cancel=True, shade_alpha=170):
+                 can_cancel=True, shade_alpha=170, shown=None):
         self.title = title
         self.text = text
+        self.shown = shown or (lambda text: text)
         self.max_length = max_length
         self.char_filter = char_filter or (lambda c: c.upper() if c and c.upper() in TYPEABLE else "")
         self.hint = hint
@@ -284,7 +285,7 @@ class Keyboard:
         surface.blit(panel(box.width, box.height, BOX_THEME, depth=2), box.topleft)
         blink = int(self.time * 2.5) % 2 == 0
         cursor = "_" if blink and len(self.text) < self.max_length else ""
-        text = self.text + cursor
+        text = self.shown(self.text) + cursor
         if text:
             draw_text(surface, text, (box.centerx, box.centery - 2), fit_scale(text, box.width - 30, 5), (255, 255, 255))
 
@@ -447,6 +448,8 @@ def level_picture(layout, cell, key=None):
         fill((255, 242, 0) if layout.is_desert_slime((col, row)) else (255, 0, 85), col, row)
     for col, row in layout.guards:
         fill((255, 170, 60), col, row)
+    for col, row in layout.powerups:
+        fill((255, 150, 255), col, row)  # Power-up: rosa
     for col, row in layout.sliders:
         fill((146, 107, 183) if layout.is_alpha_slider((col, row)) else (110, 130, 160), col, row)
     if layout.boss is not None:

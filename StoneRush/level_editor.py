@@ -14,6 +14,8 @@ Mit der Biom-Auswahl unten links (Taste B) bekommt ein Level das Aussehen einer 
 Taste W setzt Waldwächter (fliegen dem Stein hinterher) - die gibt es in jeder Welt.
 Taste G setzt Gleitsteine, Taste L Alpha-Gleitsteine (schneller, gleiten erst los, wenn sie den Stein sehen).
 Taste U setzt Wüstenschleime (ihr Treffer lässt den Bildschirm 5 Sekunden lang schief stehen).
+Taste I setzt das Power-up INVINCIBLE: einen rosa Smiley, der vor dem Stein davonläuft - wer ihn rammt,
+ist unschlagbar, solange invincible.wav läuft.
 Taste T (oder F5) testet das Level.
 Auf "LEVEL 9" unten klicken (oder Taste N): Level-Nummer eintippen, Enter öffnet das Level.
 Bosse: 0 = Lord Slimer, E = Wild Empress, M = Wall Demon - jeder Boss geht in jedem Biom.
@@ -28,6 +30,7 @@ from entities.lotus import Lotus
 from entities.forest_guard import load_art as load_guard_art
 from entities.sliding_block import make_images as make_slider_images, next_direction, FALLBACK_COLOR as SLIDER_COLOR
 from entities.sliding_block import ALPHA_DUST_COLORS
+from entities import power_up
 from entities.sliding_block import DIRECTIONS as SLIDER_DIRECTIONS
 from screens.game_screen import GameScreen
 from world.level import portal_frame, BOSS_TYPES, boss_id, layout_biome
@@ -35,7 +38,7 @@ from world import level_file
 from world.level_file import EMPTY, GROUND, CRACKED, BACK_ROCK, WATER, SUSPICIOUS_WATER, WATER_CHARS
 from world.water import water_frame
 from world.biome import BIOMES, biome_of
-from main import LEVEL_MUSIC, BOSS_MUSIC  # dieselbe Level-Musik wie im Spiel
+from main import LEVEL_MUSIC, BOSS_MUSIC, INVINCIBLE_MUSIC  # dieselbe Musik wie im Spiel
 from music_fix import loop_safe  # WAV ohne Knacken beim Wiederholen (der Editor läuft nur am PC)
 
 CELL = int(config.BLOCK_SIZE)
@@ -74,6 +77,7 @@ TOOLS = [
     ("alpha", "Alpha-Gleitstein", pygame.K_l),  # schneller, gleitet erst los, wenn er den Stein sieht
     ("desert", "Wüstenschleim", pygame.K_u),  # wie der Schleim - sein Treffer dreht den Bildschirm
     ("sphere", "Mumien-Sphere", pygame.K_x),  # Boss von Welt 4
+    ("invincible", "Unschlagbar", pygame.K_i),  # Power-up: rosa Smiley - rammen = unschlagbar
 ]
 # Zu lange Wörter dürfen in der Werkzeug-Liste hier umbrochen werden ("Wüsten-" / "schleim")
 WORD_BREAKS = {"Wüstenschleim": "Wüsten-schleim"}
@@ -97,6 +101,7 @@ PALETTE_GROUPS = [
     ("Figuren", ["player", "goal", "enemy", "desert", "guard", "slider", "alpha"]),
     ("Ebenen ohne Hitbox", ["background", "water", "suspicious"]),
     ("Bosse", ["boss", "empress", "demon", "sphere"]),
+    ("Power-ups", ["invincible"]),
 ]
 PALETTE_TOP = 30  # darüber steht "WERKZEUGE"
 PALETTE_HEADING = 26  # Höhe einer Überschrift
@@ -141,6 +146,7 @@ HELP_LINES = [
     "   zerbricht rissige Blöcke, schiebt Schleime und zerquetscht sie (nochmal anklicken = drehen)",
     "L: Alpha-Gleitstein - wie G, aber schneller: gleitet erst los, wenn er den Stein sieht",
     "U: Wüstenschleim - wie der Schleim, aber sein Treffer dreht den Bildschirm 5 Sekunden lang",
+    "I: Power-up Unschlagbar - rosa Smiley, läuft davon; rammen = unschlagbar (so lang wie invincible.wav)",
     "Mausrad / Pfeiltasten: scrollen            Pos1 / Ende: Anfang / Ende",
     "+ / -: Level 10 Blöcke länger / kürzer (rechts)",
     "Bild auf / Bild ab: anderes Level   N (oder Klick auf LEVEL): Nummer eintippen   Strg+S: speichern",
@@ -188,6 +194,15 @@ class _TestHost:
     def show_game_over(self, level_number):
         self.editor.end_test("Game Over im Test.")
 
+    def play_level_music(self, boss, biome=0):
+        """Vom GameScreen: Level-Musik (läuft sie schon, läuft sie einfach weiter)"""
+        self.editor._play_test_music()
+
+    def play_invincible_music(self):
+        """Vom GameScreen: Power-up INVINCIBLE gerammt - invincible.wav von vorne"""
+        self.editor.test_music = None
+        self.editor._play_test_music(INVINCIBLE_MUSIC)
+
     def show_title(self):
         self.editor.end_test("Test beendet.")
 
@@ -217,6 +232,7 @@ class LevelEditor:
         self.tool = tool
         self.scroll_x = 0.0
         self.show_help = True
+        self.test_music = None  # welches Stück beim Testen gerade läuft
         self.message = ""
         self.message_timer = 0.0
         self.confirm = None  # (Aktion, Beschreibung) während eine Rückfrage offen ist
@@ -296,6 +312,13 @@ class LevelEditor:
                 ghost.set_alpha(130)
                 self.slider_ghosts[tool][direction] = ghost
             self.img[tool] = self.slider_imgs[tool]["right"]
+
+        # Power-up INVINCIBLE: der rosa Smiley (wie im Spiel etwas kleiner als ein Feld)
+        smiley = power_up.smiley_image()
+        if smiley is None:
+            smiley = pygame.Surface((power_up.SIZE, power_up.SIZE))
+            smiley.fill(power_up.COLOR)
+        self.img["invincible"] = smiley
 
         # Halbdurchsichtige Vorschau unter dem Mauszeiger
         self.ghost = {}
@@ -686,6 +709,7 @@ class LevelEditor:
             layout.guards.discard(cell)
             layout.sliders.pop(cell, None)
             layout.alpha_sliders.discard(cell)
+            layout.powerups.pop(cell, None)
             return True
         if tool in SLIME_TOOLS:
             desert = tool == "desert"
@@ -696,7 +720,7 @@ class LevelEditor:
                 self._set_desert(cell, desert)
                 return True
             if (layout.get(col, row) != EMPTY or cell == layout.player
-                    or cell in layout.guards or cell in layout.sliders):
+                    or cell in layout.guards or cell in layout.sliders or cell in layout.powerups):
                 return False
             layout.enemies.add(cell)
             self._set_desert(cell, desert)
@@ -704,9 +728,18 @@ class LevelEditor:
         if tool == "guard":
             # schwebt in der Mitte des Felds: nicht in einem Block, nicht auf Start oder Schleim
             if (layout.get(col, row) != EMPTY or cell == layout.player or cell in layout.enemies
-                    or cell in layout.guards or cell in layout.sliders):
+                    or cell in layout.guards or cell in layout.sliders or cell in layout.powerups):
                 return False
             layout.guards.add(cell)
+            return True
+        if tool == "invincible":
+            # steht unten mittig im Feld (wie ein Schleim): nicht in einem Block, nicht auf anderen Figuren
+            if cell in layout.powerups:
+                return False
+            if (layout.get(col, row) != EMPTY or cell == layout.player or cell in layout.enemies
+                    or cell in layout.guards or cell in layout.sliders):
+                return False
+            layout.powerups[cell] = "invincible"
             return True
         if tool in SLIDER_TOOLS:
             alpha = tool == "alpha"
@@ -721,7 +754,7 @@ class LevelEditor:
                 layout.sliders[cell] = self.slider_direction = next_direction(layout.sliders[cell])
                 return True
             if (layout.get(col, row) != EMPTY or cell == layout.player or cell in layout.enemies
-                    or cell in layout.guards):
+                    or cell in layout.guards or cell in layout.powerups):
                 return False
             layout.sliders[cell] = self.slider_direction
             self._set_alpha(cell, alpha)
@@ -734,6 +767,7 @@ class LevelEditor:
             layout.guards.discard(cell)
             layout.sliders.pop(cell, None)
             layout.alpha_sliders.discard(cell)
+            layout.powerups.pop(cell, None)
             layout.player = cell
             return True
         if tool == "goal":
@@ -775,7 +809,8 @@ class LevelEditor:
         if self.erase_layer == "boss":
             return False
         has_front = (layout.get(col, row) != EMPTY or (col, row) in layout.enemies
-                     or (col, row) in layout.guards or (col, row) in layout.sliders)
+                     or (col, row) in layout.guards or (col, row) in layout.sliders
+                     or (col, row) in layout.powerups)
         has_water = layout.get_water(col, row) != EMPTY
         has_back = layout.get_back(col, row) != EMPTY
         if self.erase_layer is None:  # noch nicht entschieden: das vorderste Ding zählt
@@ -811,6 +846,9 @@ class LevelEditor:
         if (col, row) in layout.sliders:
             del layout.sliders[(col, row)]
             layout.alpha_sliders.discard((col, row))
+            return True
+        if (col, row) in layout.powerups:
+            del layout.powerups[(col, row)]
             return True
         return False
 
@@ -1046,6 +1084,7 @@ class LevelEditor:
     def _start_test(self):
         self.stroke_mode = None
         self.test_end_message = None
+        self.test_music = None  # (jeder Test fängt die Musik von vorne an)
         self.test_screen = GameScreen(_TestHost(self), self.level_number, layout=self.layout.copy())
         self.test_screen.show()
         self._play_test_music()
@@ -1061,10 +1100,15 @@ class LevelEditor:
             self.test_end_message = None
             self._stop_test_music()
 
-    def _play_test_music(self):
-        """Beim Testen läuft die Level-Musik (jedes Mal von vorne), im Editor ist es still"""
+    def _play_test_music(self, path=None):
+        """Beim Testen läuft die Level-Musik (jedes Mal von vorne), im Editor ist es still.
+        path: ein anderes Stück (invincible.wav nach dem Power-up) - läuft es schon, passiert nichts"""
+        path = path or (BOSS_MUSIC if self.layout.boss is not None else LEVEL_MUSIC[self.biome])
+        if path == getattr(self, "test_music", None):
+            return
+        self.test_music = path
         try:
-            music = loop_safe(BOSS_MUSIC if self.layout.boss is not None else LEVEL_MUSIC[self.biome])
+            music = loop_safe(path)
             self._music_source = music  # aufheben: pygame liest beim Spielen daraus
             if isinstance(music, str):
                 pygame.mixer.music.load(music)
@@ -1074,8 +1118,8 @@ class LevelEditor:
         except (pygame.error, OSError) as e:
             print(f"[WARNUNG] Musik konnte nicht gestartet werden: {e}")
 
-    @staticmethod
-    def _stop_test_music():
+    def _stop_test_music(self):
+        self.test_music = None
         try:
             pygame.mixer.music.fadeout(400)  # kurz ausblenden statt hart abschneiden
         except pygame.error:
@@ -1151,6 +1195,13 @@ class LevelEditor:
         for col, row in layout.guards:
             if first_col - 1 <= col <= last_col + 1:
                 surface.blit(guard, self._guard_screen_pos(col, row, scroll))
+        for (col, row), kind in layout.powerups.items():  # Power-ups: leuchten wie im Spiel
+            if first_col - 1 <= col <= last_col + 1:
+                x, y = self._power_up_screen_pos(col, row, scroll)
+                glow = power_up.glow_image(0.7)
+                center = (x + power_up.SIZE // 2, y + power_up.SIZE // 2)
+                surface.blit(glow, glow.get_rect(center=center), special_flags=pygame.BLEND_RGB_ADD)
+                surface.blit(self.img[kind if kind in self.img else "invincible"], (x, y))
         for (col, row), direction in layout.sliders.items():  # erst die Wege, dann die Gleitsteine
             self._render_slider_path(surface, col, row, direction, scroll)
         for (col, row), direction in layout.sliders.items():
@@ -1187,6 +1238,10 @@ class LevelEditor:
         body_x, body_y = self.guard_body
         return int((col + 0.5) * CELL - body_x) - scroll, int((row + 0.5) * CELL - body_y)
 
+    def _power_up_screen_pos(self, col, row, scroll):
+        """Wie im Spiel: unten mittig im Feld"""
+        return col * CELL - scroll + (CELL - power_up.SIZE) // 2, (row + 1) * CELL - power_up.SIZE
+
     def _enemy_screen_pos(self, col, row, scroll):
         image = self.img["enemy"]
         return col * CELL - scroll + (CELL - image.get_width()) // 2, (row + 1) * CELL - image.get_height()
@@ -1221,6 +1276,8 @@ class LevelEditor:
             surface.blit(self.ghost[tool], self._enemy_screen_pos(col, row, scroll))
         elif tool == "guard":
             surface.blit(self.ghost["guard"], self._guard_screen_pos(col, row, scroll))
+        elif tool == "invincible":
+            surface.blit(self.ghost[tool], self._power_up_screen_pos(col, row, scroll))
         elif tool in SLIDER_TOOLS:
             # Vorschau: so gleitet er (auf einem Gleitstein derselben Art: so gleitet er nach dem Drehen)
             existing = self.layout.sliders.get((col, row))
@@ -1410,6 +1467,8 @@ class LevelEditor:
                 image.fill(DESERT_SLIME_COLOR if layout.is_desert_slime((col, row)) else (255, 0, 85), cell(col, row))
             for col, row in layout.guards:
                 image.fill((255, 170, 60), cell(col, row))  # Waldwächter: orange
+            for col, row in layout.powerups:
+                image.fill((255, 150, 255), cell(col, row))  # Power-ups: rosa
             for col, row in layout.sliders:
                 # Gleitsteine: blaugrau, Alpha-Gleitsteine: lila
                 image.fill(ALPHA_SLIDER_COLOR if layout.is_alpha_slider((col, row)) else SLIDER_COLOR, cell(col, row))

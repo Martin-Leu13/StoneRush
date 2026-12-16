@@ -45,5 +45,8 @@ StoneRush/save.json
 StoneRush/profiles.json
 StoneRush/community.json
 
+# StoneRush: Martins geheimer VEXTAIL-Schlüssel (gifts.py) - niemals hochladen
+StoneRush/GEHEIM_*
+
 # StoneRush Browser-Version (build_web.py)
 StoneRush/build/

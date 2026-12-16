@@ -54,6 +54,7 @@ TITLE_MUSIC = _music_file("title.wav")  # Titelbildschirm + Levelauswahl
 LEVEL_MUSIC = [_music_file(biome["music"]) for biome in BIOMES]  # im Level, je Welt eine (W1 ... W5)
 GAME_MUSIC = LEVEL_MUSIC[0]  # Welt 1
 BOSS_MUSIC = _music_file("boss.wav")  # im Level mit Boss
+INVINCIBLE_MUSIC = _music_file("invincible.wav")  # Power-up INVINCIBLE: so lange ist der Stein unschlagbar
 MUSIC_CHECK_INTERVAL = 0.5  # so oft (Sekunden) schauen, ob der Browser die Musik abspielen kann
 
 
@@ -300,6 +301,12 @@ class StoneRushGame:
         """Vom Spielbildschirm aufgerufen: Musik der Welt (biome, siehe world/biome.py),
         im Level mit Boss die Boss-Musik"""
         self.play_music(BOSS_MUSIC if boss else LEVEL_MUSIC[max(0, min(len(LEVEL_MUSIC) - 1, biome))])
+
+    def play_invincible_music(self):
+        """Vom Spielbildschirm aufgerufen: Power-up INVINCIBLE gerammt - invincible.wav von vorne
+        (auch wenn sie schon läuft: dann hat er ein zweites erwischt)"""
+        self.current_music = None
+        self.play_music(INVINCIBLE_MUSIC)
 
     def _check_web_music(self, delta):
         """Konnte der Browser die Musik nicht abspielen (z.B. ein altes iPhone ohne OGG)? Dann pygame"""

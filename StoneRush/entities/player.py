@@ -9,6 +9,7 @@ from entities.game_object import GameObject
 from enums import PlayerState, Direction
 from sprite_manager import SpriteManager
 from entities.stone_look import StoneLook
+from entities import power_up
 import config
 
 
@@ -62,6 +63,12 @@ class Player(GameObject):
         self.is_invulnerable = False
         self.invulnerability_timer = 0
         self.dizzy_hit = False  # ein Wüstenschleim hat getroffen -> der GameScreen kippt den Bildschirm
+        # Unschlagbar (Power-up INVINCIBLE, entities/power_up.py): so viele Sekunden noch - Gegner, die er
+        # berührt, sind erledigt, nichts kostet ein Leben. Er flackert rosa, leuchtet und glitzert.
+        self.invincible_timer = 0.0
+        self.invincible_glitter = 0.0
+        self.heal_timer = 0.0  # unschlagbar: bis zum nächsten Herz, das zurückkommt
+        self.new_power_up = False  # gerade eins eingesammelt -> der GameScreen spielt invincible.wav
         self.animation_controller = AnimationController()
         self.particle_system = None  # Will be set by game screen
         self.ram_particle_timer = 0  # Timer for spawning particles while ramming
@@ -106,6 +113,11 @@ class Player(GameObject):
     def update(self, delta):
         """Update player state and timers"""
         self.look_time += delta
+        if self.invincible_timer > 0:  # (zählt auch beim kurzen Einfrieren weiter - die Musik läuft ja auch)
+            self.invincible_timer = max(0.0, self.invincible_timer - delta)
+            self._emit_glitter(delta)
+            self.dash_energy = self.max_dash_energy  # Ausdauer ohne Ende
+            self._heal(delta)
         # Update impact freeze timer
         if self.is_impact_frozen:
             self.impact_freeze_timer -= delta
@@ -132,8 +144,10 @@ class Player(GameObject):
             if self.invulnerability_timer <= 0:
                 self.is_invulnerable = False
 
-        # Drain dash energy while ramming
-        if self.state == PlayerState.RAMMING:
+        # Drain dash energy while ramming (unschlagbar: Ausdauer ohne Ende)
+        if self.is_invincible():
+            self.dash_energy = self.max_dash_energy
+        elif self.state == PlayerState.RAMMING:
             self.dash_energy -= self.dash_drain_rate * delta
             if self.dash_energy <= 0:
                 self.dash_energy = 0
@@ -361,8 +375,44 @@ class Player(GameObject):
         """Check if player is in impact freeze state"""
         return self.is_impact_frozen
 
+    def start_invincible(self, seconds):
+        """Power-up INVINCIBLE gerammt: so lange unschlagbar (ein zweites fängt von vorne an)"""
+        self.invincible_timer = seconds
+        self.new_power_up = True
+
+    def is_invincible(self):
+        return self.invincible_timer > 0
+
+    def _heal(self, delta):
+        """Unschlagbar: verlorene Herzen kommen nach und nach zurück"""
+        if self.lives >= config.PLAYER_MAX_LIVES:
+            self.heal_timer = 0.0
+            return
+        self.heal_timer += delta
+        if self.heal_timer >= power_up.HEAL_SECONDS:
+            self.heal_timer = 0.0
+            self.lives += 1
+
+    def _emit_glitter(self, delta):
+        """Der unschlagbare Stein lässt rosa Glitzer hinter sich"""
+        still, moving = power_up.PLAYER_GLITTER_RATE
+        speed = min(1.0, abs(self.velocity.x) / config.PLAYER_SPEED)
+        self.invincible_glitter += delta * (still + (moving - still) * speed)
+        count = int(self.invincible_glitter)
+        if count:
+            self.invincible_glitter -= count
+            area = self.get_bounds().inflate(-8, -8)
+            if self.velocity.x > 1:  # hinter ihm (die hintere Hälfte)
+                area.width //= 2
+            elif self.velocity.x < -1:
+                area.x += area.width // 2
+                area.width //= 2
+            power_up.spawn_glitter(self.particle_system, area, count, speed=25.0, lifetime=(0.4, 0.9))
+
     def take_damage(self):
         """Take damage (lose a life) - True, wenn es wirklich ein Leben gekostet hat"""
+        if self.is_invincible():
+            return False  # unschlagbar (Power-up)
         if not self.is_invulnerable:
             self.lives -= 1
             self.is_invulnerable = True
@@ -440,6 +490,10 @@ class Player(GameObject):
             if direction == Direction.LEFT:
                 current_sprite = pygame.transform.flip(current_sprite, True, False)
 
+            if self.is_invincible():
+                self._render_invincible(surface, current_sprite, screen_x, screen_y, camera_offset)
+                return
+
             # Apply flashing effect if invulnerable
             if self.is_invulnerable and int(self.invulnerability_timer * 10) % 2 == 0:
                 # Create white tinted version for flash effect
@@ -448,3 +502,23 @@ class Player(GameObject):
 
             # Draw the sprite (die Spur beim Dash ist im Dash-Bild, siehe entities/stone_look.py)
             surface.blit(current_sprite, (int(screen_x), int(screen_y)))
+
+    def _render_invincible(self, surface, sprite, x, y, camera_offset):
+        """Unschlagbar: rosa Leuchten dahinter, der Stein flackert in der Farbe des Power-ups
+        (kurz vor dem Ende schneller - gleich ist es vorbei, das Leuchten wird schwächer)"""
+        left = self.invincible_timer
+        ending = left < power_up.WARNING_SECONDS
+        strength = 0.6 + 0.4 * math.sin(self.look_time * 6.0)
+        if ending:
+            strength *= 0.35 + 0.65 * left / power_up.WARNING_SECONDS
+        glow = power_up.glow_image(strength)
+        cx = self.position.x - camera_offset[0] + self.width / 2  # Mitte des Steins (ohne die Dash-Spur)
+        cy = self.position.y - camera_offset[1] + self.height / 2
+        surface.blit(glow, (int(cx - glow.get_width() / 2), int(cy - glow.get_height() / 2)),
+                     special_flags=pygame.BLEND_RGB_ADD)
+        period = 0.05 if ending else 0.09
+        if int(self.look_time / period) % 2 == 0:
+            r, g, b = power_up.COLOR
+            sprite.fill((150, 150, 150), special_flags=pygame.BLEND_RGB_MULT)
+            sprite.fill((r // 2, g // 2, b // 2), special_flags=pygame.BLEND_RGB_ADD)
+        surface.blit(sprite, (int(x), int(y)))

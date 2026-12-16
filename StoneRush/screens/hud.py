@@ -7,6 +7,8 @@ Animationen:
 - Ausdauer leer: die Leiste wackelt, der Rand blinkt rot, bis sie wieder etwas voller ist, "EMPTY!"
 - Boss verliert Leben: das Stück blitzt weiß und zerspringt in Splitter, die Leiste wackelt,
   dahinter schrumpft eine helle "Schadensspur" langsam nach. Beim Erscheinen füllt sich die Leiste.
+- Unschlagbar (Power-up INVINCIBLE, entities/power_up.py): Herzen und Ausdauer-Leiste sind pink,
+  ein Herz, das zurückkommt, ploppt mit pinken Funken auf.
 """
 import math
 import random
@@ -24,6 +26,13 @@ TRACK_DARK = (34, 34, 34)
 SEGMENT = 6  # UI-Pixel pro Stück (das letzte ist der dunkle Spalt)
 
 HEART_EMPTY = {"r": (70, 70, 70), "h": (115, 115, 115), "d": (46, 46, 46)}  # leeres Herz: Stein-Grau
+
+# Unschlagbar: alles pink
+PINK = (255, 110, 220)
+HEART_PINK = {"r": PINK, "h": (255, 205, 248), "d": (196, 60, 170)}
+ENERGY_ROWS_PINK = ((255, 214, 250), (255, 170, 240), (255, 120, 225), (255, 120, 225), (220, 80, 190))
+ENERGY_GLOW_PINK = (255, 80, 210)
+BOLT_PINK = {"y": (255, 170, 240), "b": (255, 225, 252)}
 
 
 class _FloatText:
@@ -50,6 +59,8 @@ class Hud:
         self.floats = []
         self.lives = None
         self.heart_anim = {}  # Nummer des Herzens -> Sekunden seit dem Verlust
+        self.heart_pop = {}  # Nummer des Herzens -> Sekunden, seit es zurückgekommen ist
+        self.pink = False  # unschlagbar (Power-up): Herzen und Leiste pink
         self.energy = None  # 0..1
         self.full_time = None  # Sekunden seit "voll"
         self.empty_time = None  # Sekunden seit "leer"
@@ -71,6 +82,13 @@ class Hud:
         for f in self.floats:
             f.time += delta
         self.floats = [f for f in self.floats if f.time < f.life]
+        pink = bool(getattr(player, "is_invincible", lambda: False)())
+        if pink and not self.pink:  # gerade unschlagbar geworden: alles blitzt pink auf
+            for i in range(config.PLAYER_MAX_LIVES):
+                self.sparks.burst(self._heart_rect(i), [PINK, (255, 255, 255)], count=8, speed=(60, 180), up=60)
+            self.sparks.burst(self.ENERGY_RECT, [PINK, ENERGY_ROWS_PINK[0], (255, 255, 255)], count=22,
+                              speed=(80, 240), up=60)
+        self.pink = pink
         self._update_hearts(delta, player.get_lives())
         self._update_energy(delta, player.get_dash_energy() / max(1e-6, player.get_max_dash_energy()))
         self._update_boss(delta, boss)
@@ -82,11 +100,21 @@ class Hud:
                 rect = self._heart_rect(i)
                 self.sparks.burst(rect, [(255, 0, 85), (196, 0, 65), (255, 255, 255)], count=22,
                                   speed=(80, 240), up=80)
+        if self.lives is not None and lives > self.lives:  # Herz zurück (unschlagbar)
+            for i in range(self.lives, lives):
+                self.heart_pop[i] = 0.0
+                self.heart_anim.pop(i, None)
+                self.sparks.burst(self._heart_rect(i), [PINK, (255, 205, 248), (255, 255, 255)], count=18,
+                                  speed=(60, 200), up=70)
         self.lives = lives
         for i in list(self.heart_anim):
             self.heart_anim[i] += delta
             if self.heart_anim[i] > 0.8:
                 del self.heart_anim[i]
+        for i in list(self.heart_pop):
+            self.heart_pop[i] += delta
+            if self.heart_pop[i] > 0.4:
+                del self.heart_pop[i]
 
     def _update_energy(self, delta, energy):
         energy = max(0.0, min(1.0, energy))
@@ -95,11 +123,12 @@ class Hud:
             if self.energy < 1.0 <= energy:
                 # voll: Glanz, Leuchten, Funken und "MAX!"
                 self.full_time = 0.0
-                self.sparks.burst(bar, [ENERGY_ROWS[1], ENERGY_ROWS[0], (255, 255, 255)], count=26,
+                rows, glow = (ENERGY_ROWS_PINK, ENERGY_GLOW_PINK) if self.pink else (ENERGY_ROWS, ENERGY_GLOW)
+                self.sparks.burst(bar, [rows[1], rows[0], (255, 255, 255)], count=26,
                                   speed=(80, 260), up=60)
                 self.floats = []  # (nicht über "EMPTY!" schreiben)
-                self.floats.append(_FloatText("MAX!", (bar.right + 26, bar.centery), (255, 194, 14),
-                                              ENERGY_GLOW))
+                self.floats.append(_FloatText("MAX!", (bar.right + 26, bar.centery), rows[0] if self.pink
+                                              else (255, 194, 14), glow))
             if self.energy > 0.0 >= energy:
                 # leer: wackeln, rot blinken, "EMPTY!"
                 self.empty_time = 0.0
@@ -188,14 +217,21 @@ class Hud:
             else:
                 full = i < lives
             if full:
-                add_halo(surface, rect.inflate(-8, -8), (255, 0, 85), 0.3 + 0.35 * beat, spread=10)
-                draw_icon(surface, "heart", rect.center, 3)
+                pop = self.heart_pop.get(i)
+                scale = 4 if pop is not None and pop < 0.2 else 3  # zurückgekommen: ploppt kurz auf
+                if self.pink:
+                    add_halo(surface, rect.inflate(-8, -8), PINK, 0.45 + 0.35 * beat, spread=12)
+                    draw_icon(surface, "heart", rect.center, scale, HEART_PINK)
+                else:
+                    add_halo(surface, rect.inflate(-8, -8), (255, 0, 85), 0.3 + 0.35 * beat, spread=10)
+                    draw_icon(surface, "heart", rect.center, scale)
             else:
                 draw_icon(surface, "heart", rect.center, 3, HEART_EMPTY)
 
     def _render_energy(self, surface):
         bar = self.ENERGY_RECT
         energy = self.energy if self.energy is not None else 1.0
+        rows, glow_color = (ENERGY_ROWS_PINK, ENERGY_GLOW_PINK) if self.pink else (ENERGY_ROWS, ENERGY_GLOW)
         shake_x = 0
         if self.empty_time is not None:
             shake_x = int(math.sin(self.empty_time * 55) * 5 * max(0.0, 1 - self.empty_time / 0.6))
@@ -207,9 +243,10 @@ class Hud:
         # Blitz-Symbol davor (leuchtet, wenn die Leiste voll ist)
         bolt = (self.BOLT_CENTER[0] + shake_x, self.BOLT_CENTER[1] + pop)
         if energy >= 1.0:
-            add_halo(surface, pygame.Rect(bolt[0] - 8, bolt[1] - 12, 16, 24), ENERGY_GLOW,
+            add_halo(surface, pygame.Rect(bolt[0] - 8, bolt[1] - 12, 16, 24), glow_color,
                      0.45 + 0.2 * math.sin(self.time * 5), spread=10)
-        draw_icon(surface, "bolt", bolt, 3, None if energy > 0 else {"y": (115, 115, 115), "b": (180, 180, 180)})
+        bolt_colors = BOLT_PINK if self.pink else None
+        draw_icon(surface, "bolt", bolt, 3, bolt_colors if energy > 0 else {"y": (115, 115, 115), "b": (180, 180, 180)})
 
         aw, ah = rect.width // U, rect.height // U
         inner_w = aw - 2
@@ -222,10 +259,10 @@ class Hud:
         small.fill(TRACK, (1, 1, inner_w, ah - 2))
         small.fill(TRACK_DARK, (1, ah - 2, inner_w, 1))
         for row in range(ah - 2):
-            small.fill(ENERGY_ROWS[min(row, len(ENERGY_ROWS) - 1)], (1, 1 + row, filled, 1))
+            small.fill(rows[min(row, len(rows) - 1)], (1, 1 + row, filled, 1))
         for col in range(SEGMENT - 1, inner_w, SEGMENT):  # dunkle Spalten zwischen den Stücken
             if col < filled:
-                small.fill(shade(ENERGY_ROWS[3], 0.55), (1 + col, 1, 1, ah - 2))
+                small.fill(shade(rows[3], 0.55), (1 + col, 1, 1, ah - 2))
         # Glanz, der über die volle Leiste läuft (nach dem Vollwerden und dann ab und zu)
         if energy >= 1.0:
             cycle = self.full_time / 0.5 if self.full_time is not None and self.full_time < 0.5 \
@@ -234,7 +271,7 @@ class Hud:
                 x = 1 + int(cycle * (inner_w + 6)) - 3
                 for dx in range(3):
                     if 1 <= x + dx <= inner_w:
-                        small.fill((255, 236, 90), (x + dx, 1, 1, ah - 2))
+                        small.fill((255, 240, 252) if self.pink else (255, 236, 90), (x + dx, 1, 1, ah - 2))
         if warning and energy <= 0:
             small.fill((120, 0, 10), (1, 1, inner_w, ah - 2))
         image = pygame.transform.scale(small, (aw * U, ah * U))
@@ -244,7 +281,7 @@ class Hud:
             if self.full_time is not None:
                 strength += max(0.0, 1.0 - self.full_time) * 0.9
             add_halo(surface, pygame.Rect(rect.x + U, rect.y + U, filled * U, rect.height - 2 * U),
-                     ENERGY_GLOW, strength, spread=12)
+                     glow_color, strength, spread=12)
         surface.blit(image, rect.topleft)
 
     def _boss_rect(self):

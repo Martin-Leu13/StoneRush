@@ -24,6 +24,9 @@ class CollisionSystem:
         # Player vs Blocks
         self._handle_player_block_collisions(player)
 
+        # Player vs Power-ups (fest wie ein Block - Rammen zerbricht sie)
+        self._handle_player_power_ups(player)
+
         # Player vs Enemies
         self._handle_player_enemy_collisions(player)
 
@@ -126,6 +129,13 @@ class CollisionSystem:
         # Find the minimum overlap - this tells us which direction to push
         min_overlap = min(overlap_left, overlap_right, overlap_top, overlap_bottom)
 
+        # Unschlagbar (Power-up): rissige Blöcke zerbrechen, wenn er dagegen läuft oder mit dem Kopf
+        # dagegen springt - nicht die, auf denen er steht (sonst fiele er vielleicht in einen Abgrund)
+        if (player.is_invincible() and block.get_type() == BlockType.CRACKED
+                and min_overlap != overlap_top):
+            self.level.destroy_block(block)
+            return
+
         # Resolve based on minimum overlap
         if min_overlap == overlap_top:
             # Push player UP (landing on block)
@@ -166,9 +176,45 @@ class CollisionSystem:
                 else:
                     player.stop_ram()
 
+    def _handle_player_power_ups(self, player):
+        """Power-ups (entities/power_up.py): Der Stein kommt nicht durch sie hindurch (wie bei einem
+        Block: auf der Seite mit der kleinsten Überlappung hinaus, man kann auch darauf stehen) -
+        im Dash zerbricht er sie und bekommt ihre Kraft"""
+        for power_up in self.level.get_power_ups():
+            if power_up.collected or power_up.lost:
+                continue
+            p_bounds, b_bounds = player.get_bounds(), power_up.get_bounds()
+            if not p_bounds.colliderect(b_bounds):
+                continue
+            if player.is_ramming():
+                power_up.collect(player)
+                player.trigger_impact_freeze()
+                continue
+            pos, vel = player.get_position(), player.get_velocity()
+            overlap = {"top": p_bounds.bottom - b_bounds.top, "bottom": b_bounds.bottom - p_bounds.top,
+                       "left": p_bounds.right - b_bounds.left, "right": b_bounds.right - p_bounds.left}
+            side = min(overlap, key=overlap.get)
+            if side == "top" and vel.y >= 0:
+                pos.y = b_bounds.top - p_bounds.height  # steht darauf
+                vel.y = 0
+                player.set_grounded(True)
+            elif side == "bottom" and vel.y < 0:
+                pos.y = b_bounds.bottom
+                vel.y = 0
+            elif side in ("left", "top", "bottom") and p_bounds.centerx < b_bounds.centerx:
+                pos.x = b_bounds.left - p_bounds.width
+                vel.x = min(vel.x, 0)
+            else:
+                pos.x = b_bounds.right
+                vel.x = max(vel.x, 0)
+            player.update_bounds()
+        self.level.remove_used_power_ups()
+
     def _handle_player_enemy_collisions(self, player):
-        """Handle collisions between player and enemies"""
+        """Handle collisions between player and enemies (unschlagbar nach einem Power-up: Berühren
+        erledigt Schleime, Lotusse und Waldwächter wie Rammen)"""
         player_bounds = player.get_bounds()
+        mighty = player.is_invincible()
 
         for enemy in self.level.get_enemies():
             if enemy.is_dead:
@@ -176,9 +222,12 @@ class CollisionSystem:
 
             if player_bounds.colliderect(enemy.get_bounds()):
                 if player.is_ramming():
-                    # Destroy enemy and trigger impact freeze
+                    # Destroy enemy and trigger impact freeze (unschlagbar: ohne zu stocken)
                     enemy.die()
-                    player.trigger_impact_freeze()
+                    if not mighty:
+                        player.trigger_impact_freeze()
+                elif mighty:
+                    enemy.die()
                 elif player.take_damage() and enemy.MAKES_DIZZY:
                     player.dizzy_hit = True  # Wüstenschleim: der Bildschirm kippt (GameScreen)
 
@@ -190,7 +239,10 @@ class CollisionSystem:
             if lotus.is_dangerous() and player_bounds.colliderect(lotus.get_hitbox()):
                 if player.is_ramming():
                     lotus.die()
-                    player.trigger_impact_freeze()
+                    if not mighty:
+                        player.trigger_impact_freeze()
+                elif mighty:
+                    lotus.die()
                 else:
                     player.take_damage()
         self.level.remove_dead_lotuses()
@@ -201,7 +253,10 @@ class CollisionSystem:
                 continue
             if player.is_ramming():
                 guard.die()
-                player.trigger_impact_freeze()
+                if not mighty:
+                    player.trigger_impact_freeze()
+            elif mighty:
+                guard.die()
             elif guard.can_hurt():
                 player.take_damage()
                 guard.bounce_off(player)

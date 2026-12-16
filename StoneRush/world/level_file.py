@@ -24,6 +24,10 @@ Format (Zeile 0 = oben, Spalte 0 = links, ein Feld = ein 32x32-Block):
                                   (siehe entities/sliding_block.py). Steht dahinter "alpha"
                                   ([spalte, zeile, "right", "alpha"]), ist es ein Alpha-Gleitstein
                                   (schneller, gleitet erst los, wenn er den Stein sieht).
+  "powerups": [[spalte, zeile, "invincible"]]
+                                  optional: ein Power-up pro Feld mit seiner Art (steht unten mittig im
+                                  Feld, siehe entities/power_up.py) - "invincible": rosa Smiley, macht
+                                  den Stein unschlagbar, wenn er ihn rammt
   "boss": [spalte, zeile]         optional: Feld, auf dem die Mitte des Bosses liegt. Mit Boss gibt es
                                   kein Ziel - das Level ist geschafft, wenn der Boss besiegt ist.
                                   ("goal" bleibt trotzdem gespeichert.)
@@ -43,6 +47,7 @@ from entities.sliding_block import DIRECTIONS as SLIDER_DIRECTIONS
 import config
 
 BIOME_IDS = [entry["id"] for entry in BIOMES]
+POWERUP_KINDS = ("invincible",)  # Arten von Power-ups (entities/power_up.py: KINDS)
 
 LEVELS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "levels")
 
@@ -88,6 +93,7 @@ class LevelLayout:
         # Felder der Gleitsteine, die Alpha-Gleitsteine sind (zählt nur, wo auch in sliders einer steht)
         self.alpha_sliders = set()
         self.desert_slimes = set()  # Felder aus enemies, auf denen ein Wüstenschleim sitzt
+        self.powerups = {}  # Power-ups: (Spalte, Zeile) -> Art ("invincible")
         self.boss = None  # (Spalte, Zeile) der Mitte des Bosses - mit Boss gibt es kein Ziel
         self.boss_type = None  # "slimer" / "empress" / "demon" / "sphere" - None: der Boss des Bioms
         self.biome = None  # "stone" / "forest" - None: die Welt des Levels
@@ -104,6 +110,7 @@ class LevelLayout:
         other.sliders = dict(self.sliders)
         other.alpha_sliders = set(self.alpha_sliders)
         other.desert_slimes = set(self.desert_slimes)
+        other.powerups = dict(self.powerups)
         other.boss = self.boss
         other.boss_type = self.boss_type
         other.biome = self.biome
@@ -122,6 +129,7 @@ class LevelLayout:
         self.guards = {(c, r) for c, r in self.guards if c < width}
         self.sliders = {(c, r): d for (c, r), d in self.sliders.items() if c < width}
         self.alpha_sliders = {cell for cell in self.alpha_sliders if cell in self.sliders}
+        self.powerups = {(c, r): kind for (c, r), kind in self.powerups.items() if c < width}
         self.player = (min(self.player[0], width - 1), self.player[1])
         self.goal = self.clamp_goal(*self.goal)
         if self.boss is not None:
@@ -195,6 +203,8 @@ class LevelLayout:
         if self.sliders:  # (genauso)
             data["sliders"] = [[col, row, direction] + (["alpha"] if self.is_alpha_slider((col, row)) else [])
                                for (col, row), direction in sorted(self.sliders.items())]
+        if self.powerups:  # (genauso)
+            data["powerups"] = [[col, row, kind] for (col, row), kind in sorted(self.powerups.items())]
         if self.boss is not None:
             data["boss"] = list(self.boss)
             if self.boss_type is not None:
@@ -245,6 +255,11 @@ class LevelLayout:
                 layout.sliders[(col, row)] = direction
                 if len(entry) > 3 and entry[3] == "alpha":
                     layout.alpha_sliders.add((col, row))  # Alpha-Gleitstein
+        for entry in data.get("powerups", []):  # (ältere Level-Dateien haben keine Power-ups)
+            col, row = int(entry[0]), int(entry[1])
+            kind = entry[2] if len(entry) > 2 else POWERUP_KINDS[0]
+            if layout.in_bounds(col, row) and kind in POWERUP_KINDS:
+                layout.powerups[(col, row)] = kind
         if data.get("boss") is not None:
             layout.boss = layout.clamp_boss(*(int(v) for v in data["boss"]))
         if data.get("boss_type") in BOSS_IDS:

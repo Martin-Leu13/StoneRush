@@ -6,6 +6,8 @@ Pause: P, ESC oder der Pixel-Knopf oben rechts (auch mit dem Finger) öffnen das
 (screens/pause_menu.py). Die Anzeige (Herzen, Leisten) zeichnet screens/hud.py.
 Trifft ein Wüstenschleim, steht die Spielwelt ein paar Sekunden schief (systems/screen_spin.py) -
 die Anzeige bleibt gerade.
+Rammt der Stein ein Power-up INVINCIBLE (entities/power_up.py), läuft invincible.wav statt der
+Level-Musik - so lange ist er unschlagbar, danach kommt die Level-Musik wieder.
 
 Custom Levels (screens/custom_screens.py) und der Test im Level-Maker spielen auch hier: mit dem
 Level (layout) und seinem Namen (title) - "game" ist dann ein Stellvertreter, der weiß, wohin es danach geht.
@@ -37,6 +39,9 @@ class GameScreen(BaseScreen):
     def __init__(self, game, level_number, layout=None, title=None):
         super().__init__(game)
         self.layout = layout  # LevelLayout zum Testen aus dem Editor (sonst Datei bzw. erzeugtes Level)
+        # Belohnungen (Skins, Dash-Spuren für besiegte Bosse) gibt es nur in den normalen Leveln -
+        # nicht in Custom Levels und nicht beim Testen in einem Editor (dann ist layout gesetzt)
+        self.rewards = layout is None
         self.title = title  # Name eines Custom Levels (oben links statt "LEVEL 3")
         self.level = None
         self.player = None
@@ -58,6 +63,7 @@ class GameScreen(BaseScreen):
         self.pause_button = Button("", (config.WINDOW_WIDTH - 36, 36), size=(48, 48), scale=3, icon_name="pause")
         self.ui_sparks = Sparks()  # Funken des Pause-Knopfs (laufen auch in der Pause)
         self.spin = ScreenSpin()  # schiefer Bildschirm nach einem Treffer vom Wüstenschleim
+        self.power_music = False  # läuft gerade invincible.wav? (dann ist der Stein unschlagbar)
 
     def show(self):
         """Initialize the game screen"""
@@ -94,19 +100,38 @@ class GameScreen(BaseScreen):
             guard.set_particle_system(self.enemy_particle_system)  # Blätter hinter den Gegnern
         for slider in self.level.get_sliders():
             slider.set_particle_system(self.particle_system)  # Brocken und Spritzer vor allem
+        for power_up in self.level.get_power_ups():
+            power_up.set_particle_system(self.particle_system)  # Glitzer
         if self.level.boss is not None:
             self.level.boss.set_particle_system(self.particle_system, self.enemy_particle_system)
 
         # Musik: im Level mit Boss die Boss-Musik (läuft beim Neustart nach einem Absturz einfach weiter)
-        play_level_music = getattr(self.game, "play_level_music", None)
-        if play_level_music is not None:
-            play_level_music(self.level.boss is not None, self.level.biome)
+        self.power_music = False
+        self._play_level_music()
 
         # Initialize camera (sofort beim Spieler, auch wenn er weit rechts startet)
         self.camera = Camera(self.player, self.level.pixel_width)
         self._camera_offset_x = self.camera.offset_x  # Abstand ohne Touch-Knöpfe
         self._adjust_camera_for_touch()
         self.camera.snap_to_target()
+
+    def _play_level_music(self):
+        play_level_music = getattr(self.game, "play_level_music", None)
+        if play_level_music is not None:
+            play_level_music(self.level.boss is not None, self.level.biome)
+
+    def _update_power_music(self):
+        """Power-up eingesammelt: invincible.wav (von vorne) - ist die Kraft vorbei: wieder die Level-Musik"""
+        player = self.player
+        if player.new_power_up:
+            player.new_power_up = False
+            play = getattr(self.game, "play_invincible_music", None)
+            if play is not None:
+                play()
+            self.power_music = True
+        elif self.power_music and not player.is_invincible():
+            self.power_music = False
+            self._play_level_music()
 
     def _touch(self):
         """Touch-Knöpfe des Spiels (fehlen z.B. beim Testen im Level-Editor)"""
@@ -214,6 +239,10 @@ class GameScreen(BaseScreen):
             guard.update(delta)  # Waldwächter fliegen selbst (ohne Schwerkraft)
         for slider in self.level.get_sliders():
             slider.update(delta)  # Gleitsteine schieben die Schleime vor der Physik
+        for power_up in self.level.get_power_ups():
+            power_up.update(delta, self.player)  # läuft vor dem Stein davon
+            for slider in self.level.get_sliders():
+                power_up.push_out_of(slider.get_hitbox())  # Gleitsteine schieben ihn
         self.level.remove_dead_enemies()  # (zerquetschte Schleime)
         if self.level.boss is not None:
             self.level.boss.update(delta)
@@ -228,6 +257,7 @@ class GameScreen(BaseScreen):
         if self.player.dizzy_hit:  # ein Wüstenschleim hat getroffen: der Bildschirm kippt
             self.player.dizzy_hit = False
             self.spin.start()
+        self._update_power_music()
 
         # Update camera
         self._adjust_camera_for_touch()
@@ -282,7 +312,7 @@ class GameScreen(BaseScreen):
                                    and not progress.is_unlocked(self.current_level + 1))
             progress.complete_level(self.current_level)  # schaltet das nächste Level frei
             defeat_boss = getattr(progress, "defeat_boss", None)
-            if boss is not None and boss.finished and defeat_boss is not None:
+            if boss is not None and boss.finished and defeat_boss is not None and self.rewards:
                 defeat_boss(boss.ID)  # schaltet Skins und Dash-Spuren frei (skins.py)
             return
 
@@ -341,6 +371,10 @@ class GameScreen(BaseScreen):
         # Verdächtige Lotusse (vor dem Wasser gezeichnet: unten sieht man sie nur durchs Wasser)
         for lotus in self.level.get_lotuses():
             lotus.render(surface, camera_offset)
+
+        # Power-ups (leuchten)
+        for power_up in self.level.get_power_ups():
+            power_up.render(surface, camera_offset)
 
         if boss is not None:
             boss.render(surface, camera_offset)

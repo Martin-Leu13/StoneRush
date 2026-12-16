@@ -13,7 +13,8 @@ Bildschirme fragen jedes Bild nach (request.done) und zeigen solange "LOADING".
 
 Ein veröffentlichtes Level (dict):
   id, name, creator, biome ("stone"...), width, layout (wie eine Level-Datei, world/level_file.py),
-  created (Zeit), likes, plays, difficulty ("EASY" ... "DEMON")
+  created (Zeit), likes, plays, difficulty ("EASY" ... "DEMON" - sucht der Ersteller beim Veröffentlichen
+  aus, das Spiel schlägt eine vor: difficulty)
 Ein Creator (Spieler) in Listen (dict): name, skin, trail, levels (Zahl), followers (Zahl),
   joined (Zeit, seit er dabei ist - zum Anzeigen: time_ago)
 
@@ -29,6 +30,7 @@ import config
 from progress import _browser_storage
 from world.biome import BIOMES
 from world.level_file import LevelLayout, SUSPICIOUS_WATER
+from world.jump_danger import jump_danger
 import os
 
 COMMUNITY_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "community.json")
@@ -46,6 +48,7 @@ WORLD_TOOLS = {
     "guard": 1, "water": 1, "suspicious": 1, "empress": 1,  # Welt 2 FOREST: Fee, Wasser, Lotus, Wild Empress
     "slider": 2, "demon": 2,  # Welt 3 MOSSY RUINS: Gleitstein, Wall Demon
     "alpha": 3, "desert": 3, "sphere": 3,  # Welt 4 HOT DESERT: Alpha-Gleitstein, Wüstenschleim, Mumien-Sphere
+    "invincible": None,  # Power-up INVINCIBLE: gibt es gleich
 }
 
 
@@ -103,20 +106,30 @@ DIFFICULTIES = [  # (Name, ab wie viel Gefahr, Farbe)
 ]
 
 
-def difficulty(layout):
-    """Wie gefährlich ein Level ist - gezählt werden die Gegner pro 100 Blöcke, ein Boss macht es
-    mindestens HARD"""
+def danger_points(layout):
+    """Wie gefährlich ein Level ist, pro 100 Blöcke: die Gegner und die Sprünge über Abgründe und hoch
+    hinauf auf dem leichtesten Weg zum Ziel (world/jump_danger.py) - ein Boss macht es mindestens HARD"""
     lotuses = sum(row.count(SUSPICIOUS_WATER) for row in layout.water)
-    danger = (len(layout.enemies) + 0.5 * len(layout.desert_slimes) + 1.5 * len(layout.guards)
-              + len(layout.sliders) + 0.5 * len(layout.alpha_sliders) + lotuses)
-    danger = danger * 100.0 / max(1, layout.width)
+    enemies = (len(layout.enemies) + 0.5 * len(layout.desert_slimes) + 1.5 * len(layout.guards)
+               + len(layout.sliders) + 0.5 * len(layout.alpha_sliders) + lotuses)
+    danger = (enemies + jump_danger(layout)) * 100.0 / max(1, layout.width)
     if layout.boss is not None:
         danger = max(danger + 4.0, DIFFICULTIES[2][1])
+    return danger
+
+
+def difficulty(layout):
+    """Die Schwierigkeit, die das Spiel für ein Level vorschlägt ("EASY" ... "DEMON")"""
+    danger = danger_points(layout)
     name = DIFFICULTIES[0][0]
     for entry_name, threshold, _ in DIFFICULTIES:
         if danger >= threshold:
             name = entry_name
     return name
+
+
+def is_difficulty(name):
+    return any(entry == name for entry, _, _ in DIFFICULTIES)
 
 
 def difficulty_color(name):
@@ -349,20 +362,23 @@ class LocalBackend:
         return Request.now(self._creator, name)
 
     # Level
-    def _publish(self, name, layout_dict, level_name):
+    def _publish(self, name, layout_dict, level_name, difficulty_name=None):
         layout = LevelLayout.from_dict(layout_dict)
+        if not is_difficulty(difficulty_name):
+            difficulty_name = difficulty(layout)  # nichts ausgesucht: der Vorschlag des Spiels
         level = {
             "id": f"L{self.data['next_id']}", "name": clean_level_name(level_name) or generated_name(layout.biome),
             "creator": name, "biome": layout.biome or "stone", "width": layout.width, "layout": layout_dict,
-            "created": time.time(), "likes": 0, "plays": 0, "difficulty": difficulty(layout),
+            "created": time.time(), "likes": 0, "plays": 0, "difficulty": difficulty_name,
         }
         self.data["next_id"] += 1
         self.data["levels"].append(level)
         self._save()
         return self._summary(level)
 
-    def publish(self, name, layout_dict, level_name):
-        return Request.now(self._publish, name, layout_dict, level_name)
+    def publish(self, name, layout_dict, level_name, difficulty_name=None):
+        """difficulty_name: die Schwierigkeit, die der Ersteller ausgesucht hat (sonst der Vorschlag)"""
+        return Request.now(self._publish, name, layout_dict, level_name, difficulty_name)
 
     def _delete_level(self, name, level_id):
         level = self._level(level_id)

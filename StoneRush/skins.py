@@ -6,6 +6,8 @@ Skins (wie der Stein aussieht):
 - MOSSY     der Stein mit Moos (mossy.png) - erst, wenn der 3. Boss (Wall Demon) besiegt ist
 - PAINTED   der Stein blau-gelb angemalt (painted.png) - erst, wenn der 4. Boss (Mumien-Sphere)
             besiegt ist (oder Level 40 geschafft, siehe progress.py: has_defeated)
+- VEXTAIL   der Stein gelb-orange (vextail.png) - gehört Martin (Spieler VEXTAIL), nur er kann ihn
+            verschenken: mit einem Geschenk-Code ("gift", siehe gifts.py)
 
 Spuren (was der Stein beim Dash hinter sich lässt):
 - STANDARD   weiße Speed-Linien und Steinstaub
@@ -17,11 +19,13 @@ Spuren (was der Stein beim Dash hinter sich lässt):
 Was man gewählt hat, steht im Spielstand (progress.py: "skin" und "trail"). Das Spiel merkt es sich
 hier, sobald es startet (choose_from) - jeder neue Stein (entities/player.py) sieht dann so aus.
 """
+import gifts
 
 SKINS = [
     {"id": "standard", "name": "STANDARD", "image": None, "boss": None},
     {"id": "mossy", "name": "MOSSY", "image": "mossy.png", "boss": "demon"},
     {"id": "painted", "name": "PAINTED", "image": "painted.png", "boss": "sphere"},
+    {"id": "vextail", "name": "VEXTAIL", "image": "vextail.png", "boss": None, "gift": True},
 ]
 
 TRAILS = [
@@ -35,6 +39,7 @@ BOSS_NAMES = {"slimer": "LORD SLIMER", "empress": "WILD EMPRESS", "demon": "WALL
               "sphere": "MUMMIFIED SPHERE"}
 
 DEFAULT = "standard"
+GIFT_OWNER = "VEXTAIL"  # nur er verschenkt Skins mit "gift"
 
 _chosen = {"skin": DEFAULT, "trail": DEFAULT}
 
@@ -49,7 +54,9 @@ def find(items, item_id):
 
 def is_unlocked(item, progress):
     """Freigeschaltet? Mit "level": dieses Level muss geschafft sein. Mit Boss: er muss besiegt sein.
-    Sonst immer."""
+    Mit "gift": nur mit einem Geschenk-Code (gifts.py). Sonst immer."""
+    if item.get("gift"):
+        return gifts.has_skin(progress)
     level = item.get("level")
     if level is not None:
         return level in getattr(progress, "completed", ())
@@ -62,6 +69,8 @@ def is_unlocked(item, progress):
 
 def unlock_text(item):
     """Was man tun muss, damit es freigeschaltet wird (für das Skin-Menü)"""
+    if item.get("gift"):
+        return f"ONLY {GIFT_OWNER} CAN GIVE IT AWAY - TYPE A GIFT CODE"
     if item.get("level") is not None:
         return f"BEAT LEVEL {item['level']} TO UNLOCK"
     return f"DEFEAT {BOSS_NAMES[item['boss']]} TO UNLOCK"

@@ -1,6 +1,7 @@
 """
 Spielfortschritt: welche Level freigeschaltet und abgeschlossen sind, welche Bosse besiegt sind
-und welchen Skin / welche Dash-Spur man gewählt hat (skins.py).
+und welchen Skin / welche Dash-Spur man gewählt hat (skins.py). Dazu Geschenk-Codes für den Skin
+VEXTAIL (gifts.py: "gift_codes", bei Martin auch "gifts_given" - wie viele er verschenkt hat).
 Jeder Spieler hat seinen eigenen (profiles.py: alle stehen in profiles.json). Ohne Profil steht er
 wie früher in save.json - in der Browser-Version jeweils im localStorage des Browsers. Er bleibt
 auch nach Game Over und Neustart erhalten.
@@ -12,6 +13,7 @@ freigeschaltet eingetragen sind (es zählen nur die wirklich geschafften Level).
 import json
 import os
 import config
+import gifts
 from world.biome import BIOMES
 
 SAVE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "save.json")
@@ -41,6 +43,8 @@ class Progress:
         self.bosses = set()  # besiegte Bosse ("slimer", "empress", "demon", "sphere")
         self.skin = "standard"  # gewählter Skin und gewählte Dash-Spur (skins.py)
         self.trail = "standard"
+        self.gift_codes = []  # eingelöste Geschenk-Codes (gifts.py)
+        self.gifts_given = 0  # nur Martin: so viele Codes hat er schon verschenkt
         self.load()
 
     def _read_text(self):
@@ -75,11 +79,16 @@ class Progress:
             self.bosses = {str(b) for b in data.get("bosses", [])}
             self.skin = str(data.get("skin", "standard"))
             self.trail = str(data.get("trail", "standard"))
+            self.gift_codes = [gifts.clean(c) for c in data.get("gift_codes", []) if gifts.is_valid(c)]
+            self.gifts_given = max(0, int(data.get("gifts_given", 0)))
         except Exception:
             self.unlocked_level = 1
             self.completed = set()
             self.bosses = set()
             self.skin = self.trail = "standard"
+            self.gift_codes = []
+            self.gifts_given = 0
+        gifts.claim(self)  # Martins Spieler auf seinem PC: sein eigener VEXTAIL-Code
 
     def _unlock_in_order(self):
         """Ab Level 1 der Reihe nach: jedes geschaffte Level schaltet das nächste frei - auch wenn
@@ -92,8 +101,13 @@ class Progress:
         self.completed = {n for n in self.completed if n <= level}
 
     def to_dict(self):
-        return {"unlocked_level": self.unlocked_level, "completed": sorted(self.completed),
+        data = {"unlocked_level": self.unlocked_level, "completed": sorted(self.completed),
                 "bosses": sorted(self.bosses), "skin": self.skin, "trail": self.trail}
+        if self.gift_codes:
+            data["gift_codes"] = list(self.gift_codes)
+        if self.gifts_given:
+            data["gifts_given"] = self.gifts_given
+        return data
 
     def save(self):
         data = self.to_dict()

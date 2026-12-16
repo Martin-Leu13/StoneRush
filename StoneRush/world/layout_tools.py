@@ -14,6 +14,7 @@ Werkzeuge (ids wie in community.WORLD_TOOLS):
   sphere
   background               Hintergrund-Stein
   water, suspicious        Wasser, verdächtiges Wasser (mit Lotus)
+  invincible               Power-up INVINCIBLE (rosa Smiley, macht unschlagbar)
   eraser                   Radierer
 """
 from world.level_file import EMPTY, GROUND, CRACKED, BACK_ROCK, WATER, SUSPICIOUS_WATER
@@ -25,6 +26,7 @@ SLIDER_TOOLS = ("slider", "alpha")
 BOSS_TOOLS = {"slimer": "slimer", "empress": "empress", "demon": "demon", "sphere": "sphere"}
 BACK_TOOLS = {"background": BACK_ROCK}
 WATER_TOOLS = {"water": WATER, "suspicious": SUSPICIOUS_WATER}
+POWERUP_TOOLS = {"invincible": "invincible"}  # Werkzeug -> Art des Power-ups (entities/power_up.py)
 
 
 def boss_cells(center):
@@ -56,11 +58,12 @@ class Placer:
         layout.guards.discard(cell)
         layout.sliders.pop(cell, None)
         layout.alpha_sliders.discard(cell)
+        layout.powerups.pop(cell, None)
 
     def _occupied(self, cell):
         layout = self.layout
         return (layout.get(*cell) != EMPTY or cell == layout.player or cell in layout.enemies
-                or cell in layout.guards or cell in layout.sliders)
+                or cell in layout.guards or cell in layout.sliders or cell in layout.powerups)
 
     def apply(self, tool, col, row):
         """Werkzeug auf ein Feld anwenden. Gibt True zurück, wenn sich etwas geändert hat"""
@@ -110,6 +113,17 @@ class Placer:
             if alpha:
                 layout.alpha_sliders.add(cell)
             return True
+        if tool in POWERUP_TOOLS:
+            kind = POWERUP_TOOLS[tool]
+            if cell in layout.powerups:  # ein anderes Power-up wird zu diesem
+                if layout.powerups[cell] == kind:
+                    return False
+                layout.powerups[cell] = kind
+                return True
+            if self._occupied(cell):
+                return False
+            layout.powerups[cell] = kind
+            return True
         if tool == "player":
             if layout.get(col, row) != EMPTY or cell == layout.player:
                 return False
@@ -158,7 +172,7 @@ class Placer:
         if self.erase_layer == "boss":
             return False
         has_front = layout.get(col, row) != EMPTY or cell in layout.enemies or cell in layout.guards \
-            or cell in layout.sliders
+            or cell in layout.sliders or cell in layout.powerups
         has_water = layout.get_water(col, row) != EMPTY
         has_back = layout.get_back(col, row) != EMPTY
         if self.erase_layer is None:
@@ -178,7 +192,7 @@ class Placer:
         if layout.get(col, row) != EMPTY:
             layout.set(col, row, EMPTY)
             return True
-        if cell in layout.enemies or cell in layout.guards or cell in layout.sliders:
+        if cell in layout.enemies or cell in layout.guards or cell in layout.sliders or cell in layout.powerups:
             self._clear_figures(cell)
             return True
         return False

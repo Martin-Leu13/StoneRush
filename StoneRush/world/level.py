@@ -12,6 +12,7 @@ from entities.wall_demon import WallDemon
 from entities.mummified_sphere import MummifiedSphere
 from entities.forest_guard import ForestGuard
 from entities.sliding_block import SlidingBlock, AlphaSlidingBlock
+from entities.power_up import POWER_UPS
 from entities.player import Player
 from enums import BlockType
 from world.level_data import LevelData
@@ -116,6 +117,7 @@ class Level:
         self.awake_enemies = None
         self.awake_guards = None
         self.sliders = []  # Gleitsteine (gleiten hin und zurück, schieben Schleime, zerbrechen rissige Blöcke)
+        self.power_ups = []  # Power-ups (entities/power_up.py) - noch nicht eingesammelt
         self.frame = 0  # zählt der GameScreen hoch (für systems/enemy_bodies.py)
         self.player = None
         self.goal_bounds = None  # Ziel (None, wenn es einen Boss gibt)
@@ -191,6 +193,10 @@ class Level:
         for (col, row), direction in sorted(layout.sliders.items()):
             kind = AlphaSlidingBlock if layout.is_alpha_slider((col, row)) else SlidingBlock
             self.sliders.append(kind(col, row, direction, self))
+
+        # Power-ups stehen unten mittig in ihrem Feld (der rosa Smiley läuft vor dem Stein davon)
+        for (col, row), kind in sorted(layout.powerups.items()):
+            self.power_ups.append(POWER_UPS[kind](col, row, self))
 
         # Boss: ersetzt das Ziel (besiegt = Level geschafft) - jede Welt hat ihren eigenen
         if layout.boss is not None:
@@ -535,6 +541,13 @@ class Level:
 
     def remove_dead_guards(self):
         self.guards = [guard for guard in self.guards if not guard.is_dead]
+
+    def get_power_ups(self):
+        return self.power_ups
+
+    def remove_used_power_ups(self):
+        """Eingesammelte (und aus dem Level gefallene) Power-ups weg"""
+        self.power_ups = [power_up for power_up in self.power_ups if not (power_up.collected or power_up.lost)]
 
     def get_player(self):
         return self.player

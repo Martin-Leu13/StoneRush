@@ -20,20 +20,22 @@ import math
 import time
 import pygame
 from screens.base_screen import BaseScreen
+from screens import pixel_font
 from screens.ui import (Button, Sparks, draw_text, draw_icon, draw_popped_text, icon, panel, add_halo, fit_scale,
                         lighten, U, COLOR_HIGHLIGHT, GLOW_GOLD)
-from screens.custom_ui import (Keyboard, PlayHost, stone_icon, level_picture, draw_picture,
-                               GRAY, DIM, ERROR_COLOR, GOOD_COLOR, BOX_THEME, CARD_THEME, TAB_THEME)
+from screens.custom_ui import (Keyboard, PlayHost, stone_icon, level_picture, draw_picture, draw_face,
+                               GRAY, DIM, ERROR_COLOR, GOOD_COLOR, BOX_THEME, CARD_THEME, CARD_HOVER, TAB_THEME)
 from screens.game_screen import GameScreen
 from sprite_manager import SpriteManager
 from entities.enemy import Enemy
 from entities.lotus import Lotus
 from entities.forest_guard import load_art as load_guard_art
 from entities.sliding_block import make_images as make_slider_images, DIRECTIONS as SLIDER_DIRECTIONS
+from entities import power_up
 from world.level import portal_frame, BOSS_TYPES
 from world.level_file import (LevelLayout, MIN_WIDTH, MAX_WIDTH, EMPTY, GROUND, CRACKED, BACK_ROCK, WATER,
                               SUSPICIOUS_WATER, GOAL_WIDTH_CELLS, GOAL_HEIGHT_CELLS)
-from world.layout_tools import Placer, BOSS_TOOLS, BACK_TOOLS, WATER_TOOLS, boss_cells
+from world.layout_tools import Placer, BOSS_TOOLS, BACK_TOOLS, WATER_TOOLS, POWERUP_TOOLS, boss_cells
 from world.water import water_frame
 from world.biome import BIOMES
 import community
@@ -49,12 +51,27 @@ BOTTOM = pygame.Rect(0, VIEW.bottom, VIEW.width, config.WINDOW_HEIGHT - VIEW.bot
 MINIMAP = pygame.Rect(428, BOTTOM.y + 8, 244, BOTTOM.height - 16)
 NAME_BOX = pygame.Rect(102, 6, 270, 40)
 LENGTH_BOX = pygame.Rect(301, BOTTOM.y + 31, 76, 30)  # die Länge (antippen = genau eintippen)
-TILE, TILE_STEP = 54, (58, 60)  # Werkzeug-Kacheln rechts (2 Spalten)
+TILE, TILE_STEP = 54, (58, 60)  # Werkzeug-Kacheln rechts (2 Spalten) - passen sie nicht alle, scrollt man
+PALETTE_WHEEL_STEP = 40  # px pro Mausrad-Raste in der Werkzeug-Liste
+PALETTE_DRAG = 8  # px: so weit muss man in der Werkzeug-Liste ziehen, dann scrollt sie (statt zu wählen)
 SCROLL_SPEED = 600  # px/s mit Pfeiltasten
 WHEEL_STEP = 3 * CELL
 LENGTH_STEP = 10
 UNDO_LIMIT = 60
 AUTOSAVE_DELAY = 1.0  # so lange nach der letzten Änderung wird der Entwurf gespeichert
+PUBLISH_BOX = pygame.Rect(config.WINDOW_WIDTH // 2 - 320, 40, 640, 520)  # Kasten "PUBLISH LEVEL?"
+PUBLISH_BUTTON_Y = PUBLISH_BOX.bottom - 46
+DIFFICULTY_ROW = 2  # Fokus auf der Reihe mit den Schwierigkeiten (0, 1 = Knöpfe)
+DIFFICULTY_NAMES = [entry[0] for entry in community.DIFFICULTIES]
+
+
+def difficulty_tiles():
+    """Die 5 Kacheln zum Aussuchen der Schwierigkeit (Rechtecke)"""
+    width, height, gap = 110, 70, 8
+    left = config.WINDOW_WIDTH // 2 - (len(DIFFICULTY_NAMES) * (width + gap) - gap) // 2
+    return [pygame.Rect(left + i * (width + gap), 336, width, height) for i in range(len(DIFFICULTY_NAMES))]
+
+
 DARK_BAR = ((34, 32, 42), (28, 26, 34), (70, 66, 84), None)
 
 TOOLS = [  # (id, Name) - zwei nebeneinander, in der Reihenfolge der Welten
@@ -67,6 +84,7 @@ TOOLS = [  # (id, Name) - zwei nebeneinander, in der Reihenfolge der Welten
     ("empress", "WILD EMPRESS"), ("slider", "SLIDING STONE"),
     ("demon", "WALL DEMON"), ("alpha", "ALPHA SLIDER"),
     ("desert", "DESERT SLIME"), ("sphere", "MUMMIFIED SPHERE"),
+    ("invincible", "INVINCIBLE"),
 ]
 TOOL_NAMES = dict(TOOLS)
 LAYER_TOOLS = set(BACK_TOOLS) | set(WATER_TOOLS)  # damit werden die Blöcke durchsichtig
@@ -80,6 +98,7 @@ SPARK_COLORS = {  # Funken beim Setzen
     "slimer": [(255, 126, 0), (255, 194, 14)], "empress": [(255, 90, 160), (60, 200, 90)],
     "demon": [(255, 60, 30), (120, 0, 0)],
     "sphere": [(255, 126, 0), (255, 249, 189)],
+    "invincible": [power_up.COLOR, (255, 140, 230), (255, 255, 255)],
 }
 
 
@@ -111,6 +130,8 @@ class LevelMakerScreen(BaseScreen):
         self.drag = None  # (Maus-x, scroll_x) beim Schieben
         self.hover_cell = None
         self.hover_tool = None
+        self.palette_scroll = 0.0  # so weit (px) ist die Werkzeug-Liste nach unten gescrollt
+        self.palette_press = None  # (Maus-y, palette_scroll, Werkzeug) beim Drücken in der Liste
         self.mouse = (0, 0)
         self.save_timer = None  # läuft nach einer Änderung (dann wird gespeichert)
         self.changed = False  # wurde überhaupt etwas geändert (ein neuer, leerer Entwurf wird nicht gespeichert)
@@ -119,7 +140,7 @@ class LevelMakerScreen(BaseScreen):
         self.minimap_timer = 0.0
         self.keyboard = None  # Tastatur: Namen oder Länge eintippen
         self.keyboard_for = None  # "name" oder "length"
-        self.confirm = None  # Veröffentlichen: {"name", "request", "pan"}
+        self.confirm = None  # Veröffentlichen: {"name", "request", "pan", "focus", "suggested", "chosen", ...}
         self.message, self.message_color, self.message_timer = "", GRAY, 0.0
         self.celebrate = None  # Sekunden seit "VERIFIED!"
         self.time = 0.0
@@ -138,8 +159,9 @@ class LevelMakerScreen(BaseScreen):
         self.longer = Button("+", (400, y), size=(36, 42), scale=3)
         self.top_buttons = [self.back_button, self.undo_button, self.test_button, self.publish_button]
         self.bottom_buttons = [self.world_prev, self.world_next, self.shorter, self.longer]
-        self.publish_buttons = [Button("CANCEL", (config.WINDOW_WIDTH // 2 - 120, 470), size=(204, 54), scale=4),
-                                Button("PUBLISH", (config.WINDOW_WIDTH // 2 + 120, 470), size=(204, 54), scale=4)]
+        self.publish_buttons = [Button("CANCEL", (config.WINDOW_WIDTH // 2 - 120, PUBLISH_BUTTON_Y), size=(204, 54), scale=4),
+                                Button("PUBLISH", (config.WINDOW_WIDTH // 2 + 120, PUBLISH_BUTTON_Y), size=(204, 54),
+                                       scale=4)]
 
     # ------------------------------------------------------------------ Bilder
 
@@ -203,6 +225,12 @@ class LevelMakerScreen(BaseScreen):
         for name in ("slimer", "empress", "demon", "sphere"):
             frame = self.boss_art[name][0][0]
             self.img[name] = frame.subsurface(frame.get_bounding_rect()).copy()
+        for tool in POWERUP_TOOLS:
+            image = power_up.smiley_image()
+            if image is None:
+                image = pygame.Surface((power_up.SIZE, power_up.SIZE))
+                image.fill(power_up.COLOR)
+            self.img[tool] = self._zoom(image)
 
         self.grid = pygame.Surface((VIEW.width + CELL, VIEW.height), pygame.SRCALPHA)
         for x in range(0, VIEW.width + CELL, CELL):
@@ -354,7 +382,10 @@ class LevelMakerScreen(BaseScreen):
         elif event.type == pygame.MOUSEBUTTONUP and event.button in (1, 2, 3):
             self._mouse_up()
         elif event.type == pygame.MOUSEWHEEL:
-            self._scroll_to(self.scroll_target - (event.y - event.x) * WHEEL_STEP)
+            if PALETTE.collidepoint(self.mouse):
+                self._scroll_palette(self.palette_scroll - event.y * PALETTE_WHEEL_STEP)
+            else:
+                self._scroll_to(self.scroll_target - (event.y - event.x) * WHEEL_STEP)
         elif event.type == pygame.KEYDOWN:
             ctrl = event.mod & pygame.KMOD_CTRL if hasattr(event, "mod") else False
             if event.key == pygame.K_z and ctrl:
@@ -393,9 +424,9 @@ class LevelMakerScreen(BaseScreen):
             self._open_length_keyboard()
             return
         if PALETTE.collidepoint(pos):
-            tool = self._tool_at(pos)
-            if tool is not None and button == 1:
-                self._select_tool(tool)
+            if button == 1:  # Werkzeug wählen beim Loslassen - zieht man, scrollt die Liste
+                self.stroke = "palette"
+                self.palette_press = (pos[1], self.palette_scroll, self._tool_at(pos), False)
             return
         if MINIMAP.collidepoint(pos) and button == 1:
             self.stroke = "minimap"
@@ -417,7 +448,12 @@ class LevelMakerScreen(BaseScreen):
     def _motion(self, pos):
         self.hover_cell = self._cell_at(pos)
         self.hover_tool = self._tool_at(pos) if PALETTE.collidepoint(pos) else None
-        if self.stroke == "move" and self.drag is not None:
+        if self.stroke == "palette" and self.palette_press is not None:
+            start_y, start_scroll, tool, dragged = self.palette_press
+            if dragged or abs(pos[1] - start_y) > PALETTE_DRAG:
+                self.palette_press = (start_y, start_scroll, tool, True)
+                self._scroll_palette(start_scroll - (pos[1] - start_y))
+        elif self.stroke == "move" and self.drag is not None:
             self._scroll_to(self.drag[1] - (pos[0] - self.drag[0]), instant=True)
         elif self.stroke == "minimap":
             self._scroll_from_minimap(pos)
@@ -425,6 +461,11 @@ class LevelMakerScreen(BaseScreen):
             self._paint_to(self.hover_cell)
 
     def _mouse_up(self):
+        if self.stroke == "palette" and self.palette_press is not None:
+            _, _, tool, dragged = self.palette_press
+            if tool is not None and not dragged:
+                self._select_tool(tool)
+            self.palette_press = None
         if self.stroke in ("paint", "erase") and self.stroke_changed:
             self.undo_stack.append(self.stroke_snapshot)
             del self.undo_stack[:-UNDO_LIMIT]
@@ -470,9 +511,20 @@ class LevelMakerScreen(BaseScreen):
 
     def _tool_rect(self, index):
         col, row = index % 2, index // 2
-        return pygame.Rect(PALETTE.x + 4 + col * TILE_STEP[0], PALETTE.y + 8 + row * TILE_STEP[1], TILE, TILE)
+        return pygame.Rect(PALETTE.x + 4 + col * TILE_STEP[0], PALETTE.y + 8 + row * TILE_STEP[1] - int(self.palette_scroll),
+                           TILE, TILE)
+
+    @staticmethod
+    def _max_palette_scroll():
+        rows = (len(TOOLS) + 1) // 2
+        return max(0, 8 + rows * TILE_STEP[1] + 2 - PALETTE.height)
+
+    def _scroll_palette(self, value):
+        self.palette_scroll = max(0.0, min(float(self._max_palette_scroll()), value))
 
     def _tool_at(self, pos):
+        if not PALETTE.collidepoint(pos):
+            return None
         for i, (tool, _) in enumerate(TOOLS):
             if self._tool_rect(i).collidepoint(pos):
                 return tool
@@ -480,6 +532,10 @@ class LevelMakerScreen(BaseScreen):
 
     def _select_tool(self, tool):
         rect = self._tool_rect(next(i for i, (t, _) in enumerate(TOOLS) if t == tool))
+        if rect.bottom > PALETTE.bottom or rect.top < PALETTE.top:  # halb verdeckt: ganz ins Bild scrollen
+            self._scroll_palette(self.palette_scroll + (rect.bottom - PALETTE.bottom + 4 if rect.bottom > PALETTE.bottom
+                                                        else rect.top - PALETTE.top - 8))
+            rect = self._tool_rect(next(i for i, (t, _) in enumerate(TOOLS) if t == tool))
         if self.tool_locked(tool):
             world = BIOMES[self._unlock_world(tool) - 1]["name"]
             self._say(f"BEAT WORLD {self._unlock_world(tool)} ({world}) TO UNLOCK", ERROR_COLOR)
@@ -620,26 +676,62 @@ class LevelMakerScreen(BaseScreen):
             self.sparks.burst(self.test_button.rect, [GOOD_COLOR, (255, 255, 255)], count=16)
             return
         name = self.name or community.generated_name(self.layout.biome)
-        self.confirm = {"name": name, "request": None, "pan": 0.0, "focus": 1,
-                        "picture": level_picture(self.layout, 8)}
+        suggested = community.difficulty(self.layout)  # einmal ausrechnen (sucht Wege durchs ganze Level)
+        # focus: 0 = CANCEL, 1 = PUBLISH, DIFFICULTY_ROW = die Reihe mit den Schwierigkeiten
+        self.confirm = {"name": name, "request": None, "pan": 0.0, "focus": DIFFICULTY_ROW,
+                        "picture": level_picture(self.layout, 8), "suggested": suggested, "chosen": suggested,
+                        "hover": None}
+
+    def _choose_difficulty(self, name):
+        self.confirm["chosen"] = name
+        rect = difficulty_tiles()[DIFFICULTY_NAMES.index(name)]
+        self.sparks.burst(rect, [community.difficulty_color(name), (255, 255, 255)], count=12)
 
     def _handle_publish(self, event):
         confirm = self.confirm
         if confirm["request"] is not None:
             return  # wird gerade veröffentlicht
+        tiles = difficulty_tiles()
         if event.type == pygame.MOUSEMOTION:
+            confirm["hover"] = next((i for i, tile in enumerate(tiles) if tile.collidepoint(event.pos)), None)
+            if confirm["hover"] is not None:
+                confirm["focus"] = DIFFICULTY_ROW
             for i, button in enumerate(self.publish_buttons):
                 if button.contains(event.pos):
                     confirm["focus"] = i
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            for i, tile in enumerate(tiles):
+                if tile.collidepoint(event.pos):
+                    confirm["focus"] = DIFFICULTY_ROW
+                    self._choose_difficulty(DIFFICULTY_NAMES[i])
             for i, button in enumerate(self.publish_buttons):
                 if button.contains(event.pos):
                     self._answer_publish(i == 1)
         elif event.type == pygame.KEYDOWN:
-            if event.key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_TAB, pygame.K_a, pygame.K_d):
-                confirm["focus"] = 1 - confirm["focus"]
+            in_row = confirm["focus"] == DIFFICULTY_ROW
+            number = event.key - pygame.K_1
+            if 0 <= number < len(DIFFICULTY_NAMES):  # Tasten 1 bis 5
+                confirm["focus"] = DIFFICULTY_ROW
+                self._choose_difficulty(DIFFICULTY_NAMES[number])
+            elif event.key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_a, pygame.K_d):
+                step = 1 if event.key in (pygame.K_RIGHT, pygame.K_d) else -1
+                if in_row:
+                    i = DIFFICULTY_NAMES.index(confirm["chosen"]) + step
+                    if 0 <= i < len(DIFFICULTY_NAMES):
+                        self._choose_difficulty(DIFFICULTY_NAMES[i])
+                else:
+                    confirm["focus"] = 1 - confirm["focus"]
+            elif event.key in (pygame.K_UP, pygame.K_w):
+                confirm["focus"] = DIFFICULTY_ROW
+            elif event.key in (pygame.K_DOWN, pygame.K_s) and in_row:
+                confirm["focus"] = 1
+            elif event.key == pygame.K_TAB:  # Reihe -> CANCEL -> PUBLISH -> Reihe
+                confirm["focus"] = {DIFFICULTY_ROW: 0, 0: 1}.get(confirm["focus"], DIFFICULTY_ROW)
             elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE):
-                self._answer_publish(confirm["focus"] == 1)
+                if in_row:
+                    confirm["focus"] = 1  # ausgesucht - weiter zu PUBLISH
+                else:
+                    self._answer_publish(confirm["focus"] == 1)
             elif event.key == pygame.K_ESCAPE:
                 self._answer_publish(False)
 
@@ -650,7 +742,7 @@ class LevelMakerScreen(BaseScreen):
             return
         self.publish_buttons[1].press(self.sparks)
         self.confirm["request"] = self.game.community.publish(self._player(), self.layout.to_dict(),
-                                                              self.confirm["name"])
+                                                              self.confirm["name"], self.confirm["chosen"])
 
     def _check_publish(self):
         request = self.confirm["request"] if self.confirm is not None else None
@@ -770,6 +862,16 @@ class LevelMakerScreen(BaseScreen):
             if visible(col):
                 rect = self._cell_rect(col, row)
                 surface.blit(guard, (rect.centerx - self.guard_body[0], rect.centery - self.guard_body[1]))
+        for (col, row), kind in layout.powerups.items():
+            if visible(col):
+                image = self.img.get(kind, self.img["invincible"])
+                rect = self._cell_rect(col, row)
+                bob = round(math.sin(self.time * 3 + col) * 1.5)
+                glow = power_up.glow_image(0.5 + 0.15 * math.sin(self.time * 5))
+                glow = pygame.transform.scale(glow, (int(glow.get_width() * ZOOM), int(glow.get_height() * ZOOM)))
+                surface.blit(glow, glow.get_rect(center=(rect.centerx, rect.bottom - image.get_height() // 2 + bob)),
+                             special_flags=pygame.BLEND_RGB_ADD)
+                surface.blit(image, image.get_rect(midbottom=(rect.centerx, rect.bottom + bob)))
         col, row = layout.player
         surface.blit(self.img["player"], self._cell_rect(col, row))
         if layout.boss is not None:
@@ -843,7 +945,8 @@ class LevelMakerScreen(BaseScreen):
             image = self.img[self.tool]
         if image is not None:
             ghost = self._ghost(self.tool, image)
-            surface.blit(ghost, ghost.get_rect(midbottom=rect.midbottom) if self.tool in ("enemy", "desert")
+            surface.blit(ghost, ghost.get_rect(midbottom=rect.midbottom)
+                         if self.tool in ("enemy", "desert") or self.tool in POWERUP_TOOLS
                          else ghost.get_rect(center=rect.center))
         pygame.draw.rect(surface, color, rect.inflate(2, 2), 2)
 
@@ -867,8 +970,11 @@ class LevelMakerScreen(BaseScreen):
 
     def _render_palette(self, surface):
         surface.blit(panel(PALETTE.width, PALETTE.height, DARK_BAR, depth=1), PALETTE.topleft)
+        surface.set_clip(PALETTE.inflate(0, -4))
         for i, (tool, _) in enumerate(TOOLS):
             rect = self._tool_rect(i)
+            if rect.bottom < PALETTE.top or rect.top > PALETTE.bottom:
+                continue
             locked = self.tool_locked(tool)
             selected = tool == self.tool
             if selected:
@@ -883,6 +989,8 @@ class LevelMakerScreen(BaseScreen):
                 surface.blit(image, image.get_rect(center=rect.center))
             if locked:
                 surface.blit(self.lock_icon, self.lock_icon.get_rect(center=(rect.right - 12, rect.bottom - 13)))
+        surface.set_clip(None)
+        self._render_palette_scroll(surface)
         # Name des Werkzeugs unter der Maus (links neben der Liste)
         if self.hover_tool is not None:
             tool = self.hover_tool
@@ -896,6 +1004,28 @@ class LevelMakerScreen(BaseScreen):
             surface.blit(panel(tip.width, tip.height, CARD_THEME, depth=1), tip.topleft)
             draw_text(surface, text, (tip.centerx, tip.centery - 1), 2,
                       ERROR_COLOR if self.tool_locked(tool) else (255, 255, 255))
+
+    def _render_palette_scroll(self, surface):
+        """Scrollt die Werkzeug-Liste: dünner Balken am rechten Rand, Pfeile, wo es weitergeht"""
+        most = self._max_palette_scroll()
+        if most <= 0:
+            return
+        track = pygame.Rect(PALETTE.right - 4, PALETTE.y + 6, 3, PALETTE.height - 12)
+        thumb_h = max(24, int(track.height * PALETTE.height / (PALETTE.height + most)))
+        thumb_y = track.y + int((track.height - thumb_h) * self.palette_scroll / most)
+        surface.fill((60, 58, 70), track)
+        surface.fill(COLOR_HIGHLIGHT, (track.x, thumb_y, track.width, thumb_h))
+        blink = 0.6 + 0.4 * math.sin(self.time * 4)
+        color = tuple(int(c * blink) for c in COLOR_HIGHLIGHT)
+        cx = PALETTE.centerx - 2
+        if self.palette_scroll < most:  # unten geht es weiter
+            y = PALETTE.bottom - 4
+            pygame.draw.polygon(surface, (0, 0, 0), [(cx - 10, y - 9), (cx + 10, y - 9), (cx, y + 1)])
+            pygame.draw.polygon(surface, color, [(cx - 7, y - 7), (cx + 7, y - 7), (cx, y - 1)])
+        if self.palette_scroll > 0:  # oben auch
+            y = PALETTE.top + 4
+            pygame.draw.polygon(surface, (0, 0, 0), [(cx - 10, y + 9), (cx + 10, y + 9), (cx, y - 1)])
+            pygame.draw.polygon(surface, color, [(cx - 7, y + 7), (cx + 7, y + 7), (cx, y + 1)])
 
     def _render_bottom(self, surface):
         surface.blit(panel(BOTTOM.width, BOTTOM.height, DARK_BAR, depth=1), BOTTOM.topleft)
@@ -945,26 +1075,50 @@ class LevelMakerScreen(BaseScreen):
         shade = pygame.Surface(surface.get_size(), pygame.SRCALPHA)
         shade.fill((0, 0, 0, 175))
         surface.blit(shade, (0, 0))
-        box = pygame.Rect(0, 0, 640, 430)
-        box.center = (config.WINDOW_WIDTH // 2, 300)
+        box = PUBLISH_BOX
         add_halo(surface, box, GLOW_GOLD, 0.4, spread=18)
         surface.blit(panel(box.width, box.height, BOX_THEME, depth=2), box.topleft)
-        draw_text(surface, "PUBLISH LEVEL?", (box.centerx, box.y + 36), 4, COLOR_HIGHLIGHT, GLOW_GOLD, 0.5)
+        draw_text(surface, "PUBLISH LEVEL?", (box.centerx, box.y + 32), 4, COLOR_HIGHLIGHT, GLOW_GOLD, 0.5)
         name = self.confirm["name"]
-        draw_text(surface, name, (box.centerx, box.y + 80), fit_scale(name, box.width - 40, 4), (255, 255, 255))
+        draw_text(surface, name, (box.centerx, box.y + 72), fit_scale(name, box.width - 40, 4), (255, 255, 255))
         picture = self.confirm["picture"]
-        pic = pygame.Rect(box.x + 30, box.y + 110, box.width - 60, 160)
+        pic = pygame.Rect(box.x + 30, box.y + 96, box.width - 60, 120)
         span = max(1, picture.get_width() - int(pic.width * picture.get_height() / pic.height))
         t = (math.sin(self.confirm["pan"] * 0.5 - math.pi / 2) + 1) / 2
         draw_picture(surface, picture, pic, t * span)
-        difficulty = community.difficulty(self.layout)
-        info = f"{community.length_name(self.layout.width)} - {BIOMES[community.biome_index_of(self.layout.biome)]['name']} - {difficulty}"
-        draw_text(surface, info, (box.centerx, pic.bottom + 22), 2, community.difficulty_color(difficulty))
-        draw_text(surface, "EVERYONE CAN PLAY IT. YOU CAN'T CHANGE IT AFTERWARDS.", (box.centerx, pic.bottom + 48), 2,
-                  GRAY)
+        info = f"{community.length_name(self.layout.width)} - {BIOMES[community.biome_index_of(self.layout.biome)]['name']}"
+        draw_text(surface, info, (box.centerx, pic.bottom + 18), 2, GRAY)
+        self._render_difficulty_row(surface)
+        draw_text(surface, "EVERYONE CAN PLAY IT. YOU CAN'T CHANGE IT AFTERWARDS.",
+                  (box.centerx, PUBLISH_BUTTON_Y - 52), 2, GRAY)
         if self.confirm["request"] is not None:
             dots = "." * (1 + int(self.time * 3) % 3)
-            draw_text(surface, "PUBLISHING" + dots, (box.centerx, 470), 3, (255, 255, 255))
+            draw_text(surface, "PUBLISHING" + dots, (box.centerx, PUBLISH_BUTTON_Y), 3, (255, 255, 255))
         else:
             for button in self.publish_buttons:
                 button.render(surface)
+
+    def _render_difficulty_row(self, surface):
+        """Die 5 Schwierigkeiten zum Aussuchen - die gewählte leuchtet, die vorgeschlagene hat einen Stern"""
+        confirm = self.confirm
+        tiles = difficulty_tiles()
+        suggested = confirm["suggested"]
+        label_y = tiles[0].y - 14
+        draw_text(surface, "DIFFICULTY", (config.WINDOW_WIDTH // 2, label_y), 2,
+                  COLOR_HIGHLIGHT if confirm["focus"] == DIFFICULTY_ROW else DIM)
+        for i, (tile, name) in enumerate(zip(tiles, DIFFICULTY_NAMES)):
+            chosen = name == confirm["chosen"]
+            color = community.difficulty_color(name)
+            if chosen and confirm["focus"] == DIFFICULTY_ROW:
+                add_halo(surface, tile, GLOW_GOLD, 0.5 + 0.15 * math.sin(self.time * 5), spread=10)
+            theme = CARD_HOVER if chosen or i == confirm["hover"] else CARD_THEME
+            surface.blit(panel(tile.width, tile.height, theme, depth=2), tile.topleft)
+            draw_face(surface, name, (tile.centerx, tile.y + 26), 3)
+            draw_text(surface, name, (tile.centerx, tile.bottom - 13), 2, color if chosen else tuple(c * 3 // 4 for c in color))
+            if name == suggested:
+                draw_icon(surface, "star", (tile.right - 12, tile.y + 11), 2, colors={"w": COLOR_HIGHLIGHT})
+        hint = f"= SUGGESTED BY THE GAME: {suggested}"
+        star_x = config.WINDOW_WIDTH // 2 - (pixel_font.text_width(hint, 2) + 16) // 2 + 5
+        hint_y = tiles[0].bottom + 14
+        draw_icon(surface, "star", (star_x, hint_y), 2, colors={"w": COLOR_HIGHLIGHT})
+        draw_text(surface, hint, (star_x + 11, hint_y), 2, DIM, anchor="midleft")
