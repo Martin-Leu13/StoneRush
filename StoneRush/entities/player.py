@@ -78,6 +78,7 @@ class Player(GameObject):
 
         # Wasser (vom GameScreen gesetzt): langsamer laufen/rammen, langsam sinken, schwimmen
         self.in_water = False
+        self.in_space = False  # Raumstation (Welt 6): Physik wie im Wasser, aber ohne Schwimmen
         self.swim_cooldown = 0.0
 
         # Dash energy system
@@ -235,8 +236,10 @@ class Player(GameObject):
             return True
         return False
 
-    def set_in_water(self, in_water):
-        """Vom GameScreen jedes Bild gesetzt: steckt der Stein (mit seiner Mitte) im Wasser?"""
+    def set_in_water(self, in_water, space=False):
+        """Vom GameScreen jedes Bild gesetzt: steckt der Stein (mit seiner Mitte) im Wasser?
+        space: in der Raumstation (Welt 6) - dort ist die Physik überall wie im Wasser (langsamer,
+        langsam fallen), schwimmen kann er aber nur im echten Wasser (und das ist dort noch langsamer)"""
         if in_water and not self.in_water and self.velocity.y > 150 and self.particle_system:
             # Platsch! (beim Hineinfallen)
             x, y = self.position.x + self.width / 2, self.position.y + self.height / 2
@@ -247,10 +250,13 @@ class Player(GameObject):
                     vx=random.uniform(-90, 90), vy=random.uniform(-230, -90),
                     lifetime=random.uniform(0.3, 0.5), size=random.uniform(2, 3.5), gravity=700.0)
         self.in_water = in_water
+        self.in_space = space
 
     def _speed_factor(self):
-        """Im Wasser ist man langsamer"""
-        return config.WATER_SPEED_FACTOR if self.in_water else 1.0
+        """Im Wasser ist man langsamer - in der Raumstation überall (im Wasser dort noch langsamer)"""
+        if not self.in_water and not self.in_space:
+            return 1.0
+        return config.WATER_SPEED_FACTOR * (config.SPACE_WATER_FACTOR if self.in_water and self.in_space else 1.0)
 
     def move_left(self):
         """Move player left"""
@@ -274,7 +280,7 @@ class Player(GameObject):
         if self.in_water:
             # Im Wasser: Schwimmzug nach oben - geht auch ohne Boden (Taste halten = hochschwimmen)
             if self.swim_cooldown <= 0 and self.state != PlayerState.RAMMING:
-                self.velocity.y = config.WATER_SWIM_VELOCITY
+                self.velocity.y = config.WATER_SWIM_VELOCITY * (config.SPACE_WATER_FACTOR if self.in_space else 1.0)
                 self.swim_cooldown = config.WATER_SWIM_COOLDOWN
                 self.is_grounded = False
                 self.coyote_time = 0
@@ -282,7 +288,8 @@ class Player(GameObject):
         # Sprung erlaubt wenn am Boden ODER innerhalb Coyote Time
         can_jump = self._is_effectively_grounded() and self.state != PlayerState.RAMMING
         if can_jump:
-            self.velocity.y = config.PLAYER_JUMP_VELOCITY
+            # (Raumstation: genauso hoch, aber langsamer - wie im Wasser)
+            self.velocity.y = config.SPACE_JUMP_VELOCITY if self.in_space else config.PLAYER_JUMP_VELOCITY
             self.is_grounded = False
             self.coyote_time = 0  # Coyote Time sofort verbrauchen nach Sprung
 

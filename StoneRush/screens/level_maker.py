@@ -198,7 +198,7 @@ class LevelMakerScreen(BaseScreen):
         self.guard_body = (guard["body_center"][0] * ZOOM, guard["body_center"][1] * ZOOM)
         self.img["guard"] = self.guard_frames[0]
         small = killer_crystal.load_art()["small"]  # Killer Crystal: doppelt so groß (bleibt scharf)
-        self.img["killer"] = scale(small, (small.get_width() * 2, small.get_height() * 2))
+        self.img["killer"] = killer_crystal.outlined(scale(small, (small.get_width() * 2, small.get_height() * 2)))
         self.slider_imgs = {}
         for tool, sprite in (("slider", "sliding_block"), ("alpha", "alpha_sliding_block")):
             images = make_slider_images(CELL, sprite)
@@ -214,7 +214,8 @@ class LevelMakerScreen(BaseScreen):
             self.img[tool] = self.slider_imgs[tool]["right"]
         self.boss_art = {}
         for name, boss_type in BOSS_TYPES.items():
-            frames = [self._zoom(f) for f in boss_type._load_art()["frames"][False]]
+            art = boss_type._load_art()
+            frames = [self._zoom(f) for f in art.get("preview") or art["frames"][False]]  # (Super Crystal mit Rand)
             self.boss_art[name] = (frames, boss_type._cfg("FRAME_TIME"))
         goal_size = (GOAL_WIDTH_CELLS * CELL, GOAL_HEIGHT_CELLS * CELL)
         goal = portal_frame(goal_size, ticks=0)

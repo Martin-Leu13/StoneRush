@@ -30,11 +30,12 @@ ZIP_PATH = os.path.join(BUILD_DIR, "stonerush_web.zip")
 # Python-Dateien im Hauptordner, die NICHT ins Browser-Spiel gehören
 EXCLUDE_SCRIPTS = {"level_editor.py", "build_web.py", "extract_blocks.py", "process_sprites.py",
                    "level_extend.py", "make_portal.py", "make_empress.py", "make_background3.py",
+                   "make_space.py",  # braucht numpy (nur am PC: rechnet assets/space_sky.png aus)
                    "music_fix.py"}  # braucht 'wave' (gibt es im Browser nicht) - die .ogg sind schon korrigiert
 # Ordner mit Spiel-Code
 CODE_PACKAGES = ["entities", "screens", "systems", "world"]
 # Musik: wird für den Browser in das viel kleinere OGG-Format umgewandelt
-MUSIC_FILES = ["title.wav", "W1.wav", "boss.wav", "W2.wav", "W3.wav", "W4.wav", "W5.wav", "invincible.wav"]
+MUSIC_FILES = ["title.wav", "W1.wav", "boss.wav", "W2.wav", "W3.wav", "W4.wav", "W5.wav", "W6.wav", "invincible.wav"]
 # Die Stücke sind bis an die Grenze laut (Spitzen bei 100 %). Nach dem Umwandeln in OGG ragen
 # einzelne Spitzen sogar darüber (bis 105 %) - das Handy schneidet sie ab, das kratzt. Etwas
 # leiser (-1 dB, hört man kaum) bleibt alles darunter.

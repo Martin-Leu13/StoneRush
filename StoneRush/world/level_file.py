@@ -37,9 +37,10 @@ Format (Zeile 0 = oben, Spalte 0 = links, ein Feld = ein 32x32-Block):
                                   "sphere" = Mumien-Sphere, "crystal" = Super Crystal).
                                   Fehlt es, kommt der Boss des Bioms.
   "biome": "forest"               optional: Aussehen, Musik und Boss einer anderen Welt ("stone" = Steinberge,
-                                  "forest" = Wald, "ruins" = Ruinen, "desert" = Wüste, "magic" = Zauberberge).
+                                  "forest" = Wald, "ruins" = Ruinen, "desert" = Wüste, "magic" = Zauberberge,
+                                  "space" = Raumstation - dort bewegt sich alles wie im Wasser).
                                   Fehlt es, gilt die Welt des Levels (1-10 Steinberge, 11-20 Wald, 21-30 Ruinen,
-                                  31-40 Wüste, 41-50 Zauberberge).
+                                  31-40 Wüste, 41-50 Zauberberge, 51-60 Raumstation).
 }
 """
 import json

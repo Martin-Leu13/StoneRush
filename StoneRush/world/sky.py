@@ -14,8 +14,14 @@ und die heiße Luft flimmert (systems/effects.py: HeatHaze).
 
 In den Zauberbergen (Welt 5) hat der Himmel eine andere Farbe ("sky_color" in world/biome.py)
 und einen eigenen Farbverlauf ("sky_gradient"), sonst ist alles wie in Welt 1.
+
+In der Raumstation (Welt 6) gibt es keine Wolken und keine Blätter: Der Weltraum ist Martins Bild,
+schöner gestaltet (assets/space_sky.png aus make_space.py, 100 x 100 Pixel-Art: schwarz mit blau-lila
+Tönen, die Erde mit Wolken und leuchtender Atmosphäre). Martins weiße Sterne funkeln im selben
+Pixel-Raster, und ab und zu fliegt eine Sternschnuppe.
 """
 import math
+import os
 import random
 import pygame
 import config
@@ -139,6 +145,44 @@ class Leaf:
         return self.images[0 if math.cos(self.time * self.swing_speed + self.phase) > 0 else 1]
 
 
+class Star:
+    """Ein funkelnder weißer Stern im Weltraum (Welt 6) - Pixel-Art im Raster des Hintergrundbilds:
+    wird langsam heller und schwächer, und ab und zu blitzt er kurz mit Strahlen auf"""
+
+    def __init__(self, frames, x, y, rng):
+        self.frames = frames  # (Bild, Versatz): vom schwächsten zum hellsten, das letzte blitzt
+        self.x, self.y = x, y  # linke obere Ecke seines Pixels (Bildschirm)
+        self.speed = rng.uniform(0.8, 2.2)
+        self.phase = rng.uniform(0, 2 * math.pi)
+        self.sparkle = rng.uniform(4.0, 11.0)  # so oft (s) blitzt er auf
+
+    def image(self, time):
+        steady = len(self.frames) - 1
+        wave = 0.5 + 0.5 * math.sin(time * self.speed + self.phase)
+        index = min(steady - 1, int(wave * steady))
+        if (time + self.phase * 3) % self.sparkle < 0.3:
+            index = steady  # kurz aufblitzen
+        image, (dx, dy) = self.frames[index]
+        return image, (self.x + dx, self.y + dy)
+
+
+class Meteor:
+    """Sternschnuppe (Pixel-Art): ein weißer Kopf mit verblassendem Schweif, springt von Pixel zu Pixel"""
+
+    TAIL = [(255, 255, 255), (214, 214, 230), (164, 164, 188), (118, 118, 146), (80, 80, 108), (50, 50, 74),
+            (28, 28, 46)]  # weiß, nach hinten grau verblassend
+
+    def __init__(self, x, y, dx, dy, speed, life):
+        self.x, self.y = x, y  # Kopf (in Pixeln des Hintergrundbilds)
+        self.dx, self.dy = dx, dy  # Flugrichtung (Länge 1)
+        self.speed = speed  # Pixel des Hintergrundbilds pro Sekunde
+        self.life = self.total = life
+
+    def fade(self):
+        done = 1 - self.life / self.total  # 0 am Anfang, 1 am Ende
+        return max(0.0, min(1.0, done / 0.12, (1 - done) / 0.4))
+
+
 class Sky:
     """Hintergrundbild mit Farbverlauf im Himmel und ziehenden Wolken (im Wald: fallende Blätter)"""
 
@@ -164,6 +208,11 @@ class Sky:
         self._build_images(source)
         self.layers = []
         self.leaves = []
+        self.stars = []  # Weltraum: funkelnde Sterne (Welt 6)
+        self.meteor = None  # Weltraum: gerade fliegende Sternschnuppe
+        if BIOMES[biome].get("space_sky"):
+            self._make_stars(source)  # Weltraum: keine Wolken, keine Blätter - funkelnde Sterne
+            return
         if not BIOMES[biome]["clouds"] or self.front is None:
             self._make_leaves()
             return
@@ -184,6 +233,9 @@ class Sky:
     def _build_images(self, source):
         """Hintergrund mit Farbverlauf, Lichtstrahlen und Vignette (hinten) und derselbe ohne Himmel
         (vorne: wird nur dort, wo gerade Wolken sind, über die Wolken gezeichnet)"""
+        if BIOMES[self.biome].get("space_sky"):
+            self._build_space(source, BIOMES[self.biome]["space_sky"])  # Weltraum
+            return
         if "sky" in BIOMES[self.biome]:
             self._build_smooth_sky(source, BIOMES[self.biome]["sky"])  # Wüste
             return
@@ -314,6 +366,94 @@ class Sky:
             # flimmert ab einem Viertel der Höhe, am Horizont und darunter am stärksten
             self.heat = HeatHaze(self.background, self.height // 4, horizon, strength=4.0)
 
+    def _build_space(self, source, filename):
+        """Raumstation (Welt 6): Martins Weltraum, schöner gestaltet (assets/space_sky.png aus
+        make_space.py, 100 x 100 Pixel-Art wie alle Hintergründe): schwarz mit blau-lila Tönen,
+        die Erde mit Wolken und das Leuchten der Atmosphäre. Martins Sterne funkeln dazu
+        (siehe _make_stars). Fehlt das Bild, kommt Martins space.png."""
+        path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", filename)
+        image = pygame.image.load(path) if os.path.exists(path) else source
+        self.background = pygame.transform.scale(image.convert(), (self.width, self.height))
+        self.cloud_band = 0
+        self.front = None  # keine Wolken am Himmel (die Wolken sind auf der Erde)
+
+    # ---------------------------------------------------------------- Weltraum: Sterne
+
+    TWINKLE_STARS = 16  # schwache funkelnde Sterne zusätzlich zu Martins Sternen
+    METEOR_PAUSE = (4.0, 9.0)  # s zwischen zwei Sternschnuppen
+    STAR_WHITE = (255, 255, 255)
+
+    def _star_frames(self, shades, rays, flash):
+        """Bilder eines Sterns im Pixel-Raster des Hintergrunds. shades: Farben der Mitte (schwach ->
+        hell), rays: Farben der vier Strahlen daneben (None: keine), flash: Strahlen beim Aufblitzen
+        (zwei Pixel lang). Alles weiß / weißlich."""
+        pw, ph = self.pixel
+        frames = []
+
+        def image(center, near, far=None):
+            reach = 2 if far else 1 if near else 0
+            surf = pygame.Surface(((2 * reach + 1) * pw, (2 * reach + 1) * ph), pygame.SRCALPHA)
+            for (dx, dy), color in [((0, 0), center)] + [
+                    (d, near) for d in ((1, 0), (-1, 0), (0, 1), (0, -1)) if near] + [
+                    (d, far) for d in ((2, 0), (-2, 0), (0, 2), (0, -2)) if far]:
+                surf.fill(color, ((reach + dx) * pw, (reach + dy) * ph, pw, ph))
+            return surf, (-reach * pw, -reach * ph)
+
+        for i, center in enumerate(shades):
+            frames.append(image(center, rays[i] if rays else None))
+        frames.append(image(self.STAR_WHITE, *flash))
+        return frames
+
+    def _make_stars(self, source):
+        """Martins Sterne (die weißen Pixel in space.png) funkeln - dazu ein paar schwache"""
+        self.stars = []
+        self.meteor = None
+        self.meteor_timer = self.rng.uniform(1.5, 4.0)
+        src_w, src_h = source.get_size()
+        self.pixel = (self.width // src_w, self.height // src_h)  # 8 x 6
+        pw, ph = self.pixel
+        bright = self._star_frames([(196, 196, 214), (228, 228, 240), self.STAR_WHITE, self.STAR_WHITE],
+                                   None, [(200, 200, 222)])
+        big = self._star_frames([(220, 220, 236), self.STAR_WHITE, self.STAR_WHITE],
+                                [(78, 78, 98), (118, 118, 138), (160, 160, 180)],
+                                [(232, 232, 246), (128, 128, 150)])
+        faint = self._star_frames([(70, 70, 92), (104, 104, 128), (140, 140, 164)], None, [(100, 100, 126)])
+        spots = [(x, y) for y in range(src_h) for x in range(src_w) if tuple(source.get_at((x, y)))[:3] == (255, 255, 255)]
+        for i, (x, y) in enumerate(spots):
+            self.stars.append(Star(big if i % 3 == 0 else bright, x * pw, y * ph, self.rng))
+        taken = {(x + dx, y + dy) for x, y in spots for dx in (-2, -1, 0, 1, 2) for dy in (-2, -1, 0, 1, 2)}
+        while len(self.stars) < len(spots) + self.TWINKLE_STARS:
+            # schwache Sterne nur oben (weiter unten leuchtet die Atmosphäre, dann kommt die Erde)
+            x, y = self.rng.randrange(1, src_w - 1), self.rng.randrange(1, int(src_h * 0.55))
+            if (x, y) not in taken:
+                taken |= {(x + dx, y + dy) for dx in (-2, -1, 0, 1, 2) for dy in (-2, -1, 0, 1, 2)}
+                self.stars.append(Star(faint, x * pw, y * ph, self.rng))
+
+    def _new_meteor(self):
+        """Neue Sternschnuppe oben im Himmel - sie verglüht, bevor sie der Erde nahe kommt"""
+        rng = self.rng
+        cols, rows = self.width // self.pixel[0], self.height // self.pixel[1]
+        side = rng.choice((-1, 1))
+        angle = math.radians(rng.uniform(12, 28))
+        x, y = rng.uniform(cols * 0.15, cols * 0.85), rng.uniform(rows * 0.03, rows * 0.22)
+        speed = rng.uniform(40, 56)
+        dx, dy = side * math.cos(angle), math.sin(angle)
+        life = min(rng.uniform(0.5, 0.8), (rows * 0.42 - y) / (dy * speed))
+        return Meteor(x, y, dx, dy, speed, life)
+
+    def _render_meteor(self, surface):
+        meteor = self.meteor
+        pw, ph = self.pixel
+        fade = meteor.fade()
+        done = set()
+        for k, color in enumerate(Meteor.TAIL):
+            cell = (int(round(meteor.x - meteor.dx * k * 1.25)), int(round(meteor.y - meteor.dy * k * 1.25)))
+            if cell in done:
+                continue
+            done.add(cell)
+            surface.fill([int(c * fade) for c in color], (cell[0] * pw, cell[1] * ph, pw, ph),
+                         special_flags=pygame.BLEND_RGB_MAX)
+
     @staticmethod
     def _make_cloud_image(shape, colors, pixel=CLOUD_PIXEL):
         """Pixel-Bild (Wolke aus CLOUD_SHAPES oder ein Blatt-Muster) in den angegebenen Farben"""
@@ -366,6 +506,20 @@ class Sky:
             leaf.x += leaf.drift * delta
             if leaf.y > self.height + 10 or leaf.x < -60:
                 self.leaves[i] = self._new_leaf()  # unten oder links raus -> neues Blatt oben
+        if self.stars and config.EFFECTS:
+            # Weltraum: ab und zu eine Sternschnuppe
+            meteor = self.meteor
+            if meteor is not None:
+                meteor.x += meteor.dx * meteor.speed * delta
+                meteor.y += meteor.dy * meteor.speed * delta
+                meteor.life -= delta
+                if meteor.life <= 0:
+                    self.meteor = None
+            else:
+                self.meteor_timer -= delta
+                if self.meteor_timer <= 0:
+                    self.meteor = self._new_meteor()
+                    self.meteor_timer = self.rng.uniform(*self.METEOR_PAUSE)
 
     def render(self, surface):
         if self.heat is not None:
@@ -374,6 +528,10 @@ class Sky:
             surface.blit(self.background, (0, 0))
         for leaf in self.leaves:
             surface.blit(leaf.image(), leaf.screen_pos())
+        for star in self.stars:
+            surface.blit(*star.image(self.time))
+        if self.meteor is not None:
+            self._render_meteor(surface)
         band = self.cloud_band
         for _, clouds in self.layers:
             for cloud in clouds:

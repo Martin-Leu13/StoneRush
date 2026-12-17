@@ -8,7 +8,8 @@ neu gebauten Wald-Leveln wohnen schon ein paar.
 So jagt er den Stein:
 - Er schwebt an seinem Platz und flattert gemütlich, bis der Stein nah kommt (config.GUARD_WAKE_RANGE).
 - Dann fliegt er dem Stein hinterher - um Blöcke herum (er sucht sich einen Weg) - und stellt
-  sich ein paar Blöcke über ihn. Im Wasser ist er langsamer (wie der Stein: config.WATER_SPEED_FACTOR).
+  sich ein paar Blöcke über ihn. Im Wasser ist er langsamer (wie der Stein: config.WATER_SPEED_FACTOR),
+  in der Raumstation (Welt 6) überall - und im Wasser dort noch langsamer.
 - Dort schwebt er kurz, flattert hektisch (Achtung!) und stößt dann auf den Stein herab.
   Unten bleibt er einen Moment - jetzt kann man ihn rammen - und steigt dann wieder auf.
 - Berührt er den Stein, kostet das ein Leben, und er prallt zurück.
@@ -36,6 +37,7 @@ from entities.game_object import GameObject
 from sprite_manager import SpriteManager
 from systems import enemy_bodies
 from world.biome import BIOMES
+from systems.physics_system import speed_factor
 import config
 
 
@@ -716,9 +718,9 @@ class ForestGuard(GameObject):
 
     def _move(self, delta):
         """Erst waagrecht, dann senkrecht bewegen - an Blöcken und am Levelrand anhalten.
-        Im Wasser kommt er nur halb so schnell voran (wie der Stein)."""
+        Im Wasser kommt er nur halb so schnell voran (wie der Stein) - in der Raumstation überall."""
         self.blocked = False
-        slow = config.WATER_SPEED_FACTOR if self._in_water(self.center) else 1.0
+        slow = speed_factor(self.level, self._in_water(self.center))
         # In andere Gegner fliegt er nicht hinein (in denen er schon steckt, zählen nicht -
         # aus denen schiebt ihn das Kollisionssystem heraus)
         w, h = self.width / 2, self.height / 2

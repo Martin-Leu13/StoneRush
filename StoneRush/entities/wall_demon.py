@@ -29,6 +29,7 @@ import random
 import pygame
 from entities.boss import Boss, BossShot, make_ball_frames, make_bubble_frames, make_glow, SMOKE_COLORS
 from entities.sliding_block import SlidingBlock
+from systems.physics_system import speed_factor
 from sprite_manager import SpriteManager
 import config
 
@@ -120,7 +121,7 @@ class FallingBlock(SlidingBlock):
                 self.state, self.speed = "fall", self.START_SPEED
         elif self.state == "fall":
             self._check_water()
-            slow = config.WATER_SPEED_FACTOR if self.in_water else 1.0
+            slow = speed_factor(self.level, self.in_water)
             self.speed = min(self._rain("SPEED"), self.speed + self._rain("GRAVITY") * delta)
             if self._move(self.dir, self.speed * slow * delta):
                 self._bump()

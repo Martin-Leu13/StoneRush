@@ -33,6 +33,7 @@ from entities.sliding_block import AlphaSlidingBlock, ALPHA_DUST_COLORS
 from entities.wall_demon import FallingBlock
 from sprite_manager import SpriteManager
 from systems import enemy_bodies
+from systems.physics_system import speed_factor
 import config
 
 BLACK = (0, 0, 0)  # die Augenlöcher: nur hier sieht man die Pupillen
@@ -181,7 +182,7 @@ class AlphaRainBlock(FallingBlock):
             enemy.squeeze_rect = None
         self.squeezed = []
         self._check_water()
-        slow = config.WATER_SPEED_FACTOR if self.in_water else 1.0
+        slow = speed_factor(self.level, self.in_water)
         self.timer -= delta
         if self.state == "lurk":
             side = self.sees_player_beside()

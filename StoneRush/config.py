@@ -62,6 +62,14 @@ WATER_GRAVITY_FACTOR = 0.4  # im Wasser sinkt man langsamer ...
 WATER_MAX_SINK_SPEED = 110.0  # ... und höchstens so schnell (px/s)
 WATER_SWIM_VELOCITY = -270.0  # Sprungtaste im Wasser: Schwimmzug nach oben (geht auch ohne Boden)
 WATER_SWIM_COOLDOWN = 0.35  # s zwischen zwei Schwimmzügen
+# Raumstation (Welt 6): Dort ist die Physik überall wie im Wasser - langsamer laufen, schwache
+# Schwerkraft, langsam fallen. Schwimmen (Sprung in der Luft) geht aber nur im echten Wasser.
+# Ein Sprung ist so hoch wie sonst (100 px), dauert aber länger.
+SPACE_JUMP_VELOCITY = PLAYER_JUMP_VELOCITY * WATER_GRAVITY_FACTOR ** 0.5
+# Echtes Wasser bremst dort noch einmal: Laufen, Schwimmzüge und Sinken x 0.6
+# (systems/physics_system.py: speed_factor). Die Schleime sind in der Raumstation überall halb so
+# schnell (ihre Zeit läuft langsamer, screens/game_screen.py) - im Wasser kommt das Wasser dazu.
+SPACE_WATER_FACTOR = 0.6
 
 # Verdächtiger Lotus (springt aus verdächtigem Wasser, fliegt durch alle Blöcke)
 LOTUS_TRIGGER_RANGE_X = 150.0  # px: so nah muss der Stein (waagrecht) sein, damit er springt
@@ -235,9 +243,10 @@ LEVEL_WIDTH_BLOCKS = 100
 LEVEL_HEIGHT_BLOCKS = 20
 # Welten (Biome) mit eigenem Hintergrund und eigenen Blöcken, je 10 Level (siehe world/biome.py):
 # Welt 1 = Level 1-10 (Steinberge, am Ende der Boss), Welt 2 = Level 11-20 (Wald),
-# Welt 3 = Level 21-30 (Ruinen), Welt 4 = Level 31-40 (Wüste), Welt 5 = Level 41-50 (Zauberberge)
+# Welt 3 = Level 21-30 (Ruinen), Welt 4 = Level 31-40 (Wüste), Welt 5 = Level 41-50 (Zauberberge),
+# Welt 6 = Level 51-60 (Raumstation)
 LEVELS_PER_WORLD = 10
-WORLD_COUNT = 5
+WORLD_COUNT = 6
 LEVEL_COUNT = LEVELS_PER_WORLD * WORLD_COUNT
 
 # Colors (RGB format, 0-255)

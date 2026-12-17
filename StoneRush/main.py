@@ -52,7 +52,7 @@ def _music_file(*parts):
 
 
 TITLE_MUSIC = _music_file("title.wav")  # Titelbildschirm + Levelauswahl
-LEVEL_MUSIC = [_music_file(biome["music"]) for biome in BIOMES]  # im Level, je Welt eine (W1 ... W5)
+LEVEL_MUSIC = [_music_file(biome["music"]) for biome in BIOMES]  # im Level, je Welt eine (W1 ... W6)
 GAME_MUSIC = LEVEL_MUSIC[0]  # Welt 1
 BOSS_MUSIC = _music_file("boss.wav")  # im Level mit Boss
 INVINCIBLE_MUSIC = _music_file("invincible.wav")  # Power-up INVINCIBLE: so lange ist der Stein unschlagbar

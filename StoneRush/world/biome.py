@@ -21,7 +21,17 @@ Welt 5 (Level 41-50): Zauberberge - magic.png (Martins rosa Berge und grüne Hü
                                    Block, lila Fels als Hintergrund-Block, Musik W5.wav.
                                    Die Wächter haben hier babyblaue Schmetterlingsflügel und
                                    verlieren babyblauen Staub statt Blättern (entities/forest_guard.py).
-                                   Noch kein eigener Boss: die Mumien-Sphere
+                                   Boss: der Super Crystal
+Welt 6 (Level 51-60): Raumstation - space.png (Martins Weltraum mit der Erde) wird viel schöner
+                                   (world/sky.py, assets/space_sky.png aus make_space.py): weicher
+                                   Farbverlauf mit Nebel, funkelnde weiße Sterne, Sternschnuppen,
+                                   die Erde mit Meeren, Land und Wolken und leuchtender Atmosphäre.
+                                   Eisenplatten als Boden, Wandplatten als zerbrechlicher Block,
+                                   dunkle Wandplatten als Hintergrund-Block, Musik W6.wav.
+                                   Wie im Wasser: Der Stein und alle Gegner bewegen sich überall
+                                   wie im Wasser, echtes Wasser bremst dort noch mehr
+                                   ("space", config.SPACE_WATER_FACTOR).
+                                   Noch kein eigener Boss: der Super Crystal
 
 Im Level-Editor kann jedes Level auch das Aussehen (Biom) einer anderen Welt bekommen und jeden
 Boss haben ("biome" und "boss_type" in der Level-Datei, siehe world/level_file.py).
@@ -128,6 +138,26 @@ BIOMES = [
         "sky_gradient": ((0, 150, 236), (150, 232, 255)),  # oben, Horizont
         "guard": "butterfly",  # Wächter mit babyblauen Schmetterlingsflügeln und Staub
         "map": {"ground": (122, 255, 122), "cracked": (255, 170, 255), "back": (164, 109, 164)},
+    },
+    {
+        "id": "space",
+        "name": "SPACE STATION",
+        "editor_name": "Raumstation",
+        "background": "space.png",  # Martins Weltraum mit der Erde (world/sky.py macht ihn schöner)
+        "ground": "iron.png",  # Eisenplatte
+        "cracked": "wall.png",  # Wandplatte (zerbricht beim Rammen)
+        "back": "wallbg.png",  # dunkle Wandplatte (ohne Hitbox)
+        "music": "W6.wav",
+        "boss": "crystal",  # noch kein eigener Boss: der Super Crystal (entities/super_crystal.py)
+        "dark": True,  # dunkler Weltraum: weiße Schrift mit Umriss
+        "clouds": False,  # keine Wolken am Himmel (die Wolken sind auf der Erde)
+        "light_rays": False,
+        # Der Stein und alle Gegner bewegen sich überall wie im Wasser - echtes Wasser bremst noch
+        # mehr (world/level.py: Level.space, systems/physics_system.py, config.SPACE_WATER_FACTOR)
+        "space": True,
+        # Weltraum (world/sky.py): das schöne Bild, das make_space.py aus space.png rechnet
+        "space_sky": "space_sky.png",
+        "map": {"ground": (180, 180, 180), "cracked": (120, 124, 138), "back": (50, 50, 50)},
     },
 ]
 

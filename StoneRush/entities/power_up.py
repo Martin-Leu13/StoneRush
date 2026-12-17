@@ -27,6 +27,7 @@ import config
 from sprite_manager import SpriteManager
 from systems.effects import make_glow
 from entities.forest_guard import DustParticle
+from systems.physics_system import speed_factor
 
 INVINCIBLE = "invincible"
 KINDS = (INVINCIBLE,)  # alle Arten (Namen wie in der Level-Datei)
@@ -341,6 +342,10 @@ class InvinciblePowerUp:
         way = goal - self.position
         distance = way.length()
         travel = self.speed * delta
+        level = self.level
+        if getattr(level, "space", False):
+            # Raumstation: auch er ist langsamer, wie im Wasser (sonst holt ihn der Stein nie ein)
+            travel *= speed_factor(level, level.is_water_at_point(*self.bounds.center))
         if distance <= max(travel, 0.5):
             move = way
             self.path.pop(0)

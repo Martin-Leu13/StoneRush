@@ -215,8 +215,10 @@ class GameScreen(BaseScreen):
 
         # Steckt der Stein im Wasser? (dann ist er langsamer und kann schwimmen)
         player = self.player
+        # (Raumstation: überall Physik wie im Wasser, im echten Wasser noch langsamer)
         player.set_in_water(self.level.is_water_at_point(player.position.x + player.width / 2,
-                                                          player.position.y + player.height / 2))
+                                                          player.position.y + player.height / 2),
+                            self.level.space)
 
         # Update player
         self.player.update(delta)
@@ -228,11 +230,14 @@ class GameScreen(BaseScreen):
         self._wake_or_sleep()
         if self.level.slime_brain is not None:
             self.level.slime_brain.new_frame()
+        # Raumstation (Welt 6): Die Zeit der Schleime läuft halb so schnell - sie laufen und springen
+        # wie sonst (dieselben Bahnen, ihr Gehirn plant richtig), nur langsamer, wie im Wasser
+        enemy_delta = delta * config.WATER_SPEED_FACTOR if self.level.space else delta
         for enemy in self.level.get_awake_enemies():
             # auch die Schleime sind im Wasser langsamer und schwimmen
             enemy.set_in_water(self.level.is_water_at_point(enemy.position.x + enemy.width / 2,
                                                              enemy.position.y + enemy.height / 2))
-            enemy.update(delta)
+            enemy.update(enemy_delta)
         for lotus in self.level.get_lotuses():
             lotus.update(delta)
         for guard in self.level.get_awake_guards():
@@ -250,7 +255,7 @@ class GameScreen(BaseScreen):
         # Apply physics
         self.physics_system.update(delta, self.player)
         for enemy in self.level.get_awake_enemies():
-            self.physics_system.update(delta, enemy)
+            self.physics_system.update(enemy_delta, enemy)
 
         # Check collisions
         self.collision_system.update(delta)

@@ -30,6 +30,7 @@ import pygame
 from entities.enemy import Enemy
 from sprite_manager import SpriteManager
 from systems import enemy_bodies
+from systems.physics_system import speed_factor, hop
 import config
 
 PINK = (255, 0, 85)  # Farbe der Schleime (enemy.png)
@@ -484,8 +485,12 @@ class Boss:
         self.dropped_this_attack = False
 
     def _fly_to(self, x, y, delta, speed):
-        """Weich zum Ziel fliegen (x, y = wohin seine Mitte soll); er fliegt durch Blöcke hindurch"""
+        """Weich zum Ziel fliegen (x, y = wohin seine Mitte soll); er fliegt durch Blöcke hindurch.
+        In der Raumstation (Welt 6) fliegt er langsamer, wie im Wasser (im Wasser dort noch langsamer)."""
         level = self.level
+        if getattr(level, "space", False):
+            here = self.center()
+            speed *= speed_factor(level, level.is_water_at_point(here.x, here.y))
         x = min(max(x, self.width / 2), level.pixel_width - self.width / 2)
         y = min(max(y, self.height / 2 + 8), level.pixel_height - self.height / 2)
         to = pygame.Vector2(x, y) - self.center()
@@ -634,7 +639,7 @@ class Boss:
                 break
             player.position.x += side * 3
             player.update_bounds()
-        player.velocity.y = min(player.velocity.y, -240)
+        player.velocity.y = min(player.velocity.y, hop(player, -240))
 
     # ------------------------------------------------------------ Besiegt
 

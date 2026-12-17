@@ -78,7 +78,7 @@ class Lotus(GameObject):
         else:
             was_above = self.position.y + self.height / 2 < self.surface_y
             self._fly(self.velocity.y * delta)
-            self.velocity.y += config.GRAVITY * delta
+            self.velocity.y += self._gravity() * delta
             now_above = self.position.y + self.height / 2 < self.surface_y
             if was_above != now_above:
                 self._splash()  # aus dem Wasser raus / wieder rein
@@ -124,8 +124,15 @@ class Lotus(GameObject):
         _, cy = self._center()
         wanted = cy - (player.position.y + player.height / 2) + config.LOTUS_JUMP_ABOVE_PLAYER
         height = max(config.LOTUS_MIN_JUMP, min(config.LOTUS_MAX_JUMP, wanted))
-        self.velocity.y = -math.sqrt(2 * config.GRAVITY * height)
+        self.velocity.y = -math.sqrt(2 * self._gravity() * height)
         self.is_out = True
+
+    def _gravity(self):
+        """Raumstation (Welt 6): schwache Schwerkraft wie im Wasser - er springt genauso hoch,
+        aber langsamer (wie in Zeitlupe)"""
+        if getattr(self.level, "space", False):
+            return config.GRAVITY * config.WATER_GRAVITY_FACTOR
+        return config.GRAVITY
 
     def is_dangerous(self):
         """Nur draußen (beim Springen) tut er dem Stein weh - unter Wasser nicht"""

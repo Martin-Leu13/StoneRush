@@ -34,7 +34,7 @@ import pygame
 from entities.boss import Boss, BossShot, make_bubble_frames, make_glow
 from entities.killer_crystal import (KillerCrystal, pixel_art, make_shine_frames, white_copy, glitter_burst,
                                      add_particle, CrystalGlitter, load_art as crystal_art, outlined,
-                                     PINK, PEACH, YELLOW, CORAL, WHITE, COLORS)
+                                     PINK, PEACH, YELLOW, CORAL, WHITE, COLORS, OUTLINE)
 from sprite_manager import SpriteManager
 from systems.effects import make_glow as soft_glow
 import config
@@ -69,6 +69,19 @@ def _make_stars(pixel=STAR_PIXEL):
                     image.fill(STAR_COLORS[char], (x * pixel, y * pixel, pixel, pixel))
         images.append(image)
     return images
+
+
+def _outline_layer(small, scale, color=OUTLINE):
+    """Nur der dunkle Rand um den Kristall: ein Grafik-Pixel breit (links, rechts, oben, unten daneben) -
+    ringsum ein Grafik-Pixel größer als der Kristall"""
+    w, h = small.get_size()
+    filled = {(x, y) for x in range(w) for y in range(h) if small.get_at((x, y)).a}
+    layer = pygame.Surface((w + 2, h + 2), pygame.SRCALPHA)
+    for x, y in filled:
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            if (x + dx, y + dy) not in filled:
+                layer.set_at((x + dx + 1, y + dy + 1), (*color, 255))
+    return pygame.transform.scale(layer, ((w + 2) * scale, (h + 2) * scale))
 
 
 def _fallback_small():
@@ -199,6 +212,13 @@ class SuperCrystal(Boss):
         art["frames"] = {False: [base], True: [base]}
         white = white_copy(base)
         art["white"] = {False: [white], True: [white]}
+        # Mit dunklem Rand (wie der Killer Crystal) - so zeichnet ihn das Spiel: ringsum scale px größer
+        outline = _outline_layer(small, scale)
+        art["framed"] = outline.copy()
+        art["framed"].blit(base, (scale, scale))
+        art["framed_white"] = outline.copy()
+        art["framed_white"].blit(white, (scale, scale))
+        art["preview"] = [art["framed"]]  # (die Editoren zeigen ihn auch mit Rand)
         art["bubble"] = make_bubble_frames(int(max(size) + 2 * cls.BUBBLE_MARGIN), 2, palette=CRYSTAL_BUBBLE)
         art["charge"] = [make_glow(radius, 2, PALE, 230) for radius in range(2, 10)]
         art["shine"] = make_shine_frames(small, scale, cls.SHINE_FRAMES, width=4.0, strength=0.8)
@@ -524,23 +544,26 @@ class SuperCrystal(Boss):
         glitter_burst(self.particle_system, self.center(), 70, 330, lifetime=(0.8, 1.8))
 
     def _make_debris(self):
-        """Er zerspringt in Stücke (die fliegen in alle Richtungen davon)"""
-        image = self.base
+        """Er zerspringt in Stücke (die fliegen in alle Richtungen davon) - mit Rand"""
+        image = self._art["framed"]
+        border = self._cfg("SPRITE_SCALE")
+        width, height = image.get_size()
         columns, rows = 3, 4
-        w, h = self.width // columns, self.height // rows
-        middle = pygame.Vector2(self.width / 2, self.height / 2)
+        w, h = width // columns, height // rows
+        middle = pygame.Vector2(width / 2, height / 2)
         debris = []
         for i in range(columns):
             for j in range(rows):
-                rect = pygame.Rect(i * w, j * h, w if i < columns - 1 else self.width - i * w,
-                                   h if j < rows - 1 else self.height - j * h)
+                rect = pygame.Rect(i * w, j * h, w if i < columns - 1 else width - i * w,
+                                   h if j < rows - 1 else height - j * h)
                 piece = image.subsurface(rect).copy()
                 if piece.get_bounding_rect().width == 0:
                     continue
                 offset = pygame.Vector2(rect.center) - middle
                 direction = offset.normalize() if offset.length() > 1 else pygame.Vector2(0, -1)
                 velocity = direction * random.uniform(160, 360) + pygame.Vector2(0, -280)
-                debris.append({"image": piece, "position": self.position + pygame.Vector2(rect.center),
+                spot = self.position + pygame.Vector2(rect.center) - pygame.Vector2(border, border)
+                debris.append({"image": piece, "position": spot,
                                "velocity": velocity, "angle": 0.0, "spin": random.uniform(-520, 520),
                                "smoke": random.uniform(0, 0.05)})
         return debris
@@ -599,7 +622,7 @@ class SuperCrystal(Boss):
         if self.state == "defeated":
             progress = self.state_time / self.BREAK_TIME
             blink = math.sin(self.state_time * (12 + 40 * progress)) > 0.35  # immer schneller weiß
-            image = self.white[False][0] if blink else self.base
+            image = art["framed_white"] if blink else art["framed"]
             tilt = math.sin(self.state_time * 17) * (3 + 9 * progress)  # wackelt hin und her
             image = pygame.transform.rotate(image, tilt)
             surface.blit(image, (int(cx - image.get_width() / 2), int(cy - image.get_height() / 2)))
@@ -608,7 +631,8 @@ class SuperCrystal(Boss):
         prism = art["prism"][int(self.time * self.PRISM_SPEED) % len(art["prism"])]
         surface.blit(prism, (int(cx - prism.get_width() / 2), int(cy - prism.get_height() / 2)),
                      special_flags=pygame.BLEND_RGB_ADD)
-        surface.blit(self.base, (x, y))
+        border = self._cfg("SPRITE_SCALE")
+        surface.blit(art["framed"], (x - border, y - border))  # mit dunklem Rand
         if self.flash > 0:
             white = self.white[False][0]
             white.set_alpha(190)

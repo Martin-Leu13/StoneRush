@@ -6,6 +6,7 @@ Gleitstein (assets/slidingblock.png): ein Steinblock mit einem Auge, genau ein F
   Dann wackelt er kurz, gleitet langsam zurück an seinen Platz, wartet und gleitet wieder los.
 - Rissige Blöcke zerbricht er einfach (das bremst ihn kurz) und gleitet weiter.
 - Im Wasser gleitet er langsamer (wie der Stein: config.WATER_SPEED_FACTOR) - hin und zurück.
+  In der Raumstation (Welt 6) überall, im Wasser dort noch langsamer.
   Taucht er ein, spritzt es.
 - Schleime, die auf ihm stehen, trägt er mit. Stößt ein mitfahrender Schleim gegen eine Wand,
   bleibt er dort stehen und der Gleitstein rutscht unter ihm weg (gegen einen rissigen Block
@@ -42,6 +43,7 @@ from entities.game_object import GameObject
 from enums import BlockType
 from sprite_manager import SpriteManager
 from systems import enemy_bodies
+from systems.physics_system import speed_factor, hop
 import config
 
 # Richtung -> Schritt (Spalte, Zeile); ROTATION: Reihenfolge beim Drehen im Editor (im Uhrzeigersinn)
@@ -142,7 +144,7 @@ class SlidingBlock(GameObject):
             enemy.squeeze_rect = None
         self.squeezed = []
         self._check_water()
-        slow = config.WATER_SPEED_FACTOR if self.in_water else 1.0
+        slow = speed_factor(self.level, self.in_water)
         if self.state == "sleep":
             self.timer -= delta
             if self.timer <= 0 and self._should_wake():
@@ -576,8 +578,8 @@ class SlidingBlock(GameObject):
         for (dx, dy), _ in sorted(pushes.items(), key=lambda item: item[1]):
             if self._shift_player(player, dx, dy):
                 break
-        if player.velocity.y > -240:
-            player.velocity.y = -240  # kleiner Hüpfer weg vom Gleitstein
+        if player.velocity.y > hop(player, -240):
+            player.velocity.y = hop(player, -240)  # kleiner Hüpfer weg vom Gleitstein (gleich hoch, auch im Weltraum)
 
     def _shift_player(self, player, dx, dy):
         """Den Stein in Schritten von 2 px aus dem Gleitstein schieben. False, wenn ein Block im Weg ist."""

@@ -466,6 +466,12 @@ class Level:
         size = config.BLOCK_SIZE
         return (int(x // size), int(y // size)) in self.water_cells
 
+    @property
+    def space(self):
+        """Raumstation (Welt 6, "space" in world/biome.py): Der Stein und alle Gegner bewegen
+        sich überall wie im Wasser (nur die Physik - schwimmen kann man nur im echten Wasser)"""
+        return BIOMES[self.biome].get("space", False)
+
     def get_lotuses(self):
         return self.lotuses
 
