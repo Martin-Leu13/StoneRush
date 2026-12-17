@@ -38,7 +38,7 @@ BROWSER_KEY = "stonerush_community"
 UNLOCK_LEVEL = 10  # CUSTOM LEVELS gibt es, sobald dieses Level geschafft ist
 LEVEL_NAME_LENGTH = 18
 LEVEL_NAME_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-!?. "
-PAGE_SIZE = 4  # so viele Level zeigt eine Seite
+PAGE_SIZE = 12  # so viele Einträge schickt eine Anfrage (scrollt man weiter, kommen die nächsten)
 
 # Werkzeuge in CREATE und welche Welt sie freischaltet (None = immer da)
 WORLD_TOOLS = {
@@ -48,6 +48,7 @@ WORLD_TOOLS = {
     "guard": 1, "water": 1, "suspicious": 1, "empress": 1,  # Welt 2 FOREST: Fee, Wasser, Lotus, Wild Empress
     "slider": 2, "demon": 2,  # Welt 3 MOSSY RUINS: Gleitstein, Wall Demon
     "alpha": 3, "desert": 3, "sphere": 3,  # Welt 4 HOT DESERT: Alpha-Gleitstein, Wüstenschleim, Mumien-Sphere
+    "killer": 4, "crystal": 4,  # Welt 5 MAGIC MOUNTAINS: Killer Crystal, Super Crystal
     "invincible": None,  # Power-up INVINCIBLE: gibt es gleich
 }
 
@@ -110,7 +111,8 @@ def danger_points(layout):
     """Wie gefährlich ein Level ist, pro 100 Blöcke: die Gegner und die Sprünge über Abgründe und hoch
     hinauf auf dem leichtesten Weg zum Ziel (world/jump_danger.py) - ein Boss macht es mindestens HARD"""
     lotuses = sum(row.count(SUSPICIOUS_WATER) for row in layout.water)
-    enemies = (len(layout.enemies) + 0.5 * len(layout.desert_slimes) + 1.5 * len(layout.guards)
+    crystals = sum(1 for cell in layout.guards if layout.is_crystal(cell))  # (schlauer als ein Wächter)
+    enemies = (len(layout.enemies) + 0.5 * len(layout.desert_slimes) + 1.5 * len(layout.guards) + 0.5 * crystals
                + len(layout.sliders) + 0.5 * len(layout.alpha_sliders) + lotuses)
     danger = (enemies + jump_danger(layout)) * 100.0 / max(1, layout.width)
     if layout.boss is not None:

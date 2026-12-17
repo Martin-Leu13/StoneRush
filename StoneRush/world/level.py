@@ -11,6 +11,8 @@ from entities.wild_empress import WildEmpress
 from entities.wall_demon import WallDemon
 from entities.mummified_sphere import MummifiedSphere
 from entities.forest_guard import ForestGuard
+from entities.killer_crystal import KillerCrystal
+from entities.super_crystal import SuperCrystal
 from entities.sliding_block import SlidingBlock, AlphaSlidingBlock
 from entities.power_up import POWER_UPS
 from entities.player import Player
@@ -25,7 +27,8 @@ from world.biome import BIOMES, biome_of, biome_index
 import config
 
 # Die Bosse (Namen wie in der Level-Datei, siehe world/biome.py: BOSS_IDS)
-BOSS_TYPES = {"slimer": Boss, "empress": WildEmpress, "demon": WallDemon, "sphere": MummifiedSphere}
+BOSS_TYPES = {"slimer": Boss, "empress": WildEmpress, "demon": WallDemon, "sphere": MummifiedSphere,
+              "crystal": SuperCrystal}
 
 
 def boss_id(boss_type=None, biome=0):
@@ -185,9 +188,10 @@ class Level:
             enemy.update_bounds()
             self.enemies.append(enemy)
 
-        # Waldwächter schweben in der Mitte ihres Felds
+        # Waldwächter (und Killer Crystals) schweben in der Mitte ihres Felds
         for col, row in sorted(layout.guards):
-            self.guards.append(ForestGuard(col, row, self))
+            kind = KillerCrystal if layout.is_crystal((col, row)) else ForestGuard
+            self.guards.append(kind(col, row, self))
 
         # Gleitsteine liegen genau in ihrem Feld (Alpha-Gleitsteine: schneller, gleiten erst, wenn sie den Stein sehen)
         for (col, row), direction in sorted(layout.sliders.items()):

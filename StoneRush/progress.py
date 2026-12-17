@@ -40,7 +40,7 @@ class Progress:
         self.name = name
         self.unlocked_level = 1  # höchstes freigeschaltetes Level
         self.completed = set()
-        self.bosses = set()  # besiegte Bosse ("slimer", "empress", "demon", "sphere")
+        self.bosses = set()  # besiegte Bosse ("slimer", "empress", "demon", "sphere", "crystal")
         self.skin = "standard"  # gewählter Skin und gewählte Dash-Spur (skins.py)
         self.trail = "standard"
         self.owner = False  # Martin, der Besitzer des Spiels (gifts.py)

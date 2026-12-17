@@ -12,8 +12,9 @@ CreatorScreen     ein Spieler: sein Stein mit Skin und Dash-Spur, seine Zahlen, 
                   (der Besitzer, gifts.py) zu: wem er folgt, der hat seinen Skin VEXTAIL.
                   Als ACCOUNT (Titelbildschirm, statt SKINS): man selbst, mit SKINS und PLAYER.
 
-Jeder Bildschirm kennt den, von dem man kam (back) - BACK führt genau dorthin zurück (mit derselben
-Seite und demselben Reiter).
+Alle Listen zeigen alles (die neuesten Level zuerst) - sind es mehr, als hinpassen, scrollt man runter.
+Jeder Bildschirm kennt den, von dem man kam (back) - BACK führt genau dorthin zurück (an dieselbe
+Stelle der Liste und zum selben Reiter).
 """
 import math
 import pygame
@@ -196,8 +197,8 @@ class CustomHubScreen(_CustomScreen):
 
     TABS = ["LEVELS", "CREATORS", "SEARCH", "CREATE"]
     LEVELS, CREATORS, SEARCH, CREATE = range(4)
-    DRAFTS_PER_PAGE = 3
-    LIST_RECT = (40, 186, 720, 338)  # die Listen unter den Reitern: 4 Karten pro Seite
+    DRAFTS_PER_PAGE = community.PAGE_SIZE
+    LIST_RECT = (40, 186, 720, 396)  # die Listen unter den Reitern (zu viele Karten: runterscrollen)
 
     def __init__(self, game, tab=0):
         super().__init__(game, back=None)
@@ -212,11 +213,11 @@ class CustomHubScreen(_CustomScreen):
         no_levels = "NO LEVELS YET - BE THE FIRST! (CREATE)"
 
         def levels(name):  # Liste von Leveln (name: Funktion des Speichers, z.B. "most_played")
-            return ListView(self.LIST_RECT, "level", lambda page: getattr(self.community, name)(page, 4),
+            return ListView(self.LIST_RECT, "level", lambda page: getattr(self.community, name)(page),
                             self.open_level, no_levels, card_height=80, gap=6, is_done=self.is_done)
 
         def creators(name):
-            return ListView(self.LIST_RECT, "creator", lambda page: getattr(self.community, name)(page, 4),
+            return ListView(self.LIST_RECT, "creator", lambda page: getattr(self.community, name)(page),
                             self.open_creator, "NO CREATORS YET", card_height=80, gap=6)
         self.level_tabs = Tabs(["NEWEST", "MOST PLAYED", "MOST LIKED"], center_y=151, width=210, height=40, gap=8)
         self.newest, self.most_played, self.most_liked = levels("newest"), levels("most_played"), levels("most_liked")
@@ -226,7 +227,7 @@ class CustomHubScreen(_CustomScreen):
         self.creator_lists = [self.most_followed, self.new_creators]
         self.found = ListView(self.LIST_RECT, "level", self._search, self._open_found,
                               "TYPE A LEVEL NAME OR A CREATOR", card_height=80, gap=6, is_done=self.is_done)
-        self.drafts = ListView((40, 204, 720, 280), "draft", self._load_drafts, self._open_draft,
+        self.drafts = ListView((40, 204, 720, 352), "draft", self._load_drafts, self._open_draft,
                                "NO LEVELS YET - TAP NEW LEVEL", card_height=88, gap=8, on_delete=self._ask_delete_draft)
 
     def show(self):
@@ -262,8 +263,8 @@ class CustomHubScreen(_CustomScreen):
         if not self.query:
             return Request().finish(result=([], False))
         if self.search_tabs.selected == 0:
-            return self.community.search_levels(self.query, page, 4)
-        return self.community.search_creators(self.query, page, 4)
+            return self.community.search_levels(self.query, page)
+        return self.community.search_creators(self.query, page)
 
     def _open_found(self, item):
         if self.search_tabs.selected == 0:
@@ -590,7 +591,7 @@ class LevelPageScreen(_CustomScreen):
 class CreatorScreen(_CustomScreen):
     """Ein Spieler (own=True: ACCOUNT - man selbst)"""
 
-    PER_PAGE = 3
+    PER_PAGE = community.PAGE_SIZE
 
     def __init__(self, game, name, back=None, own=False):
         super().__init__(game, back)
@@ -615,7 +616,7 @@ class CreatorScreen(_CustomScreen):
                      "LIKED": "NO LIKED LEVELS YET", "FOLLOWERS": "NO FOLLOWERS YET",
                      "FOLLOWING": "NOT FOLLOWING ANYONE YET"}[label]
             on_click = self.open_creator if kind == "creator" else self.open_level
-            self.lists.append(ListView((40, 296, 720, 252), kind, loaders[label], on_click, empty, card_height=80,
+            self.lists.append(ListView((40, 296, 720, 288), kind, loaders[label], on_click, empty, card_height=80,
                                        gap=6, is_done=self.is_done))
         if own:
             self.skins_button = Button("SKINS", (396, 222), size=(186, 48), scale=4)

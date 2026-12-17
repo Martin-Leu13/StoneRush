@@ -7,7 +7,7 @@ Backdrop      Hintergrund: Himmel, abgedunkelt, mit aufsteigender Glut
 PlayHost      Stellvertreter fürs Spiel, solange ein Custom Level gespielt oder im Maker getestet wird
 StonePreview  der Stein eines Spielers mit Skin, der mit seiner Dash-Spur hin und her dasht
 Tabs          Reiter (z.B. NEWEST / SEARCH / CREATE)
-ListView      Karten (Level, Spieler oder eigene Entwürfe), seitenweise mit < >
+ListView      Karten (Level, Spieler oder eigene Entwürfe) - zu viele: runterscrollen
 level_picture Bild eines Levels (wie eine Mini-Karte, mit dem Hintergrund seiner Welt)
 """
 import math
@@ -445,8 +445,8 @@ def level_picture(layout, cell, key=None):
                 image.blit(layer, (col * cell, row * cell))
     for col, row in layout.enemies:
         fill((255, 242, 0) if layout.is_desert_slime((col, row)) else (255, 0, 85), col, row)
-    for col, row in layout.guards:
-        fill((255, 170, 60), col, row)
+    for col, row in layout.guards:  # Waldwächter orange, Killer Crystals rosa
+        fill((247, 174, 184) if layout.is_crystal((col, row)) else (255, 170, 60), col, row)
     for col, row in layout.powerups:
         fill((255, 150, 255), col, row)  # Power-up: rosa
     for col, row in layout.sliders:
@@ -615,8 +615,15 @@ class Tabs:
 
 
 class ListView:
-    """Karten untereinander, seitenweise. loader(page) gibt eine Anfrage (community.Request) zurück,
-    deren Ergebnis (Einträge, gibt es mehr?) ist. on_click(Eintrag) beim Antippen einer Karte."""
+    """Karten untereinander. Sind es mehr, als hinpassen, scrollt man: Mausrad, mit Finger oder Maus
+    ziehen, Pfeiltasten hoch / runter, Bild hoch / runter (rechts zeigt eine Leiste, wo man ist).
+    loader(page) gibt eine Anfrage (community.Request) zurück, deren Ergebnis (Einträge, gibt es mehr?)
+    ist - weitere Seiten lädt die Liste von selbst nach, sobald man unten ankommt. on_click(Eintrag)
+    beim Antippen einer Karte (nicht beim Ziehen)."""
+
+    WHEEL_STEP = 48  # px pro Rasten am Mausrad
+    DRAG_START = 8  # px: so weit muss man ziehen, damit es Scrollen statt Antippen ist
+    BAR_WIDTH = 6  # die Scroll-Leiste rechts neben den Karten
 
     def __init__(self, rect, kind, loader, on_click, empty_text="NOTHING HERE YET", card_height=88, gap=10,
                  is_done=None, on_delete=None):
@@ -628,79 +635,146 @@ class ListView:
         self.is_done = is_done or (lambda level_id: False)
         self.empty_text = empty_text
         self.card_height, self.gap = card_height, gap
-        self.page = 0
         self.items = []
         self.more = False
+        self.pages = 0  # so viele Seiten sind geladen
+        self.keep = 0  # beim Neuladen: so viele Einträge wieder laden (dann bleibt die Stelle)
+        self.fresh = True  # die nächste Antwort ersetzt die Liste (sonst kommt sie unten dazu)
         self.request = None
         self.error = None
         self.hover = None
+        self.scroll = 0.0  # px: so weit ist die Liste nach oben geschoben
+        self.press = None  # Maus / Finger gedrückt: (y, scroll beim Drücken, wird gezogen?)
         self.time = 0.0
-        y = self.rect.bottom + 6
-        self.prev_button = Button("<", (self.rect.centerx - 90, y + 22), size=(60, 45), scale=3)
-        self.next_button = Button(">", (self.rect.centerx + 90, y + 22), size=(60, 45), scale=3)
+
+    # ------------------------------------------------------------------ Laden
 
     def reload(self, page=None):
-        if page is not None:
-            self.page = page
+        """Neu laden - reload(0): von oben; reload(): die Stelle bleibt, wo sie war"""
+        if page == 0:
+            self.scroll = 0.0
+            self.keep = 0
+        else:
+            self.keep = len(self.items)
         self.error = None
-        self.request = self.loader(self.page)
+        self.pages = 0
+        self.fresh = True
+        self.request = self.loader(0)
+
+    def _load_more(self):
+        self.fresh = False
+        self.request = self.loader(self.pages)
+
+    @staticmethod
+    def _key(item):
+        return item.get("id") or item.get("name") if isinstance(item, dict) else item
+
+    # ------------------------------------------------------------------ Scrollen
+
+    def content_height(self):
+        count = len(self.items)
+        return count * self.card_height + max(0, count - 1) * self.gap
+
+    def max_scroll(self):
+        return max(0, self.content_height() - self.rect.height)
+
+    def scroll_by(self, dy):
+        self.scroll = max(0.0, min(float(self.max_scroll()), self.scroll + dy))
 
     def card_rects(self):
-        return [pygame.Rect(self.rect.x, self.rect.y + i * (self.card_height + self.gap), self.rect.width,
+        top = self.rect.y - int(self.scroll)
+        return [pygame.Rect(self.rect.x, top + i * (self.card_height + self.gap), self.rect.width,
                             self.card_height) for i in range(len(self.items))]
+
+    def _card_at(self, pos):
+        if not self.rect.collidepoint(pos):
+            return None
+        return next((i for i, r in enumerate(self.card_rects()) if r.collidepoint(pos)), None)
 
     def _delete_rect(self, card):
         return pygame.Rect(card.right - 46, card.y + 8, 36, 36)
 
+    # ------------------------------------------------------------------ Eingabe
+
     def handle_event(self, event):
-        if event.type == pygame.MOUSEMOTION:
-            self.hover = next((i for i, r in enumerate(self.card_rects()) if r.collidepoint(event.pos)), None)
-        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-            if self.page > 0 and self.prev_button.contains(event.pos):
-                self.prev_button.press()
-                self.reload(self.page - 1)
+        step = self.card_height + self.gap
+        if event.type == pygame.MOUSEWHEEL:
+            self.scroll_by(-event.y * self.WHEEL_STEP)
+            return True
+        if event.type == pygame.KEYDOWN:
+            keys = {pygame.K_DOWN: step, pygame.K_UP: -step, pygame.K_PAGEDOWN: self.rect.height - step,
+                    pygame.K_PAGEUP: step - self.rect.height}
+            if event.key in keys:
+                self.scroll_by(keys[event.key])
                 return True
-            if self.more and self.next_button.contains(event.pos):
-                self.next_button.press()
-                self.reload(self.page + 1)
-                return True
-            for item, card in zip(self.items, self.card_rects()):
-                if card.collidepoint(event.pos):
-                    if self.on_delete is not None and self._delete_rect(card).collidepoint(event.pos):
-                        self.on_delete(item)
-                    else:
-                        self.on_click(item)
+        elif event.type == pygame.MOUSEMOTION:
+            if self.press is not None:
+                y, scroll, dragging = self.press
+                if dragging or abs(event.pos[1] - y) > self.DRAG_START:
+                    self.press = (y, scroll, True)
+                    self.scroll = scroll
+                    self.scroll_by(y - event.pos[1])
+                    self.hover = None
                     return True
+            self.hover = self._card_at(event.pos)
+        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1 and self.rect.collidepoint(event.pos):
+            self.press = (event.pos[1], self.scroll, False)
+            return True
+        elif event.type == pygame.MOUSEBUTTONUP and event.button == 1 and self.press is not None:
+            dragging = self.press[2]
+            self.press = None
+            index = None if dragging else self._card_at(event.pos)
+            if index is not None:
+                item, card = self.items[index], self.card_rects()[index]
+                if self.on_delete is not None and self._delete_rect(card).collidepoint(event.pos):
+                    self.on_delete(item)
+                else:
+                    self.on_click(item)
+            return True
         return False
+
+    # ------------------------------------------------------------------ Update/Render
 
     def update(self, delta):
         self.time += delta
         if self.request is not None and self.request.done:
-            if self.request.error:
-                self.error, self.items, self.more = self.request.error, [], False
+            request, self.request = self.request, None
+            if request.error:
+                self.error, self.more = request.error, False
+                if self.fresh:
+                    self.items = []
             else:
-                self.items, self.more = self.request.result
-                if not self.items and self.page > 0:  # (z.B. das letzte gelöscht) -> eine Seite zurück
-                    self.request = None
-                    self.reload(self.page - 1)
-                    return
-            self.request = None
-        self.prev_button.enabled = self.page > 0
-        self.next_button.enabled = self.more
-        self.prev_button.update(delta)
-        self.next_button.update(delta)
+                items, self.more = request.result
+                if self.fresh:
+                    self.items = list(items)
+                else:  # (unten dazu - ohne doppelte, falls sich dazwischen etwas verschoben hat)
+                    known = {self._key(item) for item in self.items}
+                    self.items += [item for item in items if self._key(item) not in known]
+                self.pages += 1
+            self.fresh = False
+        # weitere Seiten: bis zur alten Stelle (nach reload) - oder sobald man unten ankommt
+        if self.request is None and self.more and not self.error:
+            if len(self.items) < self.keep or self.scroll >= self.max_scroll() - self.card_height:
+                self._load_more()
+        if not (self.more and len(self.items) < self.keep):  # (lädt noch bis zur alten Stelle: nicht springen)
+            self.scroll_by(0)
 
     def render(self, surface):
-        if self.request is not None:
+        if self.request is not None and self.fresh and not self.items:
             dots = "." * (1 + int(self.time * 3) % 3)
             draw_text(surface, "LOADING" + dots, self.rect.center, 3, GRAY)
             return
-        if self.error:
+        if self.error and not self.items:
             draw_text(surface, self.error, self.rect.center, 3, ERROR_COLOR)
             return
         if not self.items:
             draw_text(surface, self.empty_text, self.rect.center, fit_scale(self.empty_text, self.rect.width, 3), GRAY)
+            return
+        clip = surface.get_clip()
+        surface.set_clip(self.rect.clip(clip))
         for i, (item, card) in enumerate(zip(self.items, self.card_rects())):
+            if card.bottom < self.rect.top or card.top > self.rect.bottom:
+                continue  # (nicht zu sehen)
             hover = i == self.hover
             if self.kind == "level":
                 draw_level_card(surface, card, item, hover, self.is_done(item.get("id")), self.time)
@@ -712,7 +786,21 @@ class ListView:
                 rect = self._delete_rect(card)
                 surface.blit(panel(rect.width, rect.height, "button", depth=1), rect.topleft)
                 draw_text(surface, "X", (rect.centerx, rect.centery - 1), 2, (255, 255, 255))
-        if self.page > 0 or self.more:
-            self.prev_button.render(surface)
-            self.next_button.render(surface)
-            draw_text(surface, f"PAGE {self.page + 1}", (self.rect.centerx, self.prev_button.rect.centery), 2, GRAY)
+        if self.request is not None and not self.fresh:  # lädt unten weitere
+            dots = "." * (1 + int(self.time * 3) % 3)
+            y = min(self.rect.bottom - 14, self.rect.y - int(self.scroll) + self.content_height() + 14)
+            draw_text(surface, "LOADING" + dots, (self.rect.centerx, y), 2, GRAY)
+        surface.set_clip(clip)
+        self._render_bar(surface)
+
+    def _render_bar(self, surface):
+        """Rechts neben den Karten: wo man in der Liste ist (nur, wenn man scrollen kann)"""
+        biggest = self.max_scroll()
+        if biggest <= 0:
+            return
+        track = pygame.Rect(self.rect.right + 6, self.rect.y, self.BAR_WIDTH, self.rect.height)
+        surface.fill((30, 30, 36), track)
+        height = max(28, track.height * self.rect.height // self.content_height())
+        y = track.y + int((track.height - height) * self.scroll / biggest)
+        thumb = pygame.Rect(track.x, y, track.width, height)
+        surface.fill(COLOR_HIGHLIGHT if self.press is not None and self.press[2] else (176, 176, 184), thumb)

@@ -17,7 +17,9 @@ Format (Zeile 0 = oben, Spalte 0 = links, ein Feld = ein 32x32-Block):
   "enemies": [[spalte, zeile]]    ein Schleim pro Feld - steht dahinter "desert" ([spalte, zeile, "desert"]),
                                   ist es ein Wüstenschleim (sein Treffer dreht den Bildschirm)
   "guards": [[spalte, zeile]]     optional: ein Waldwächter pro Feld (schwebt in der Mitte des Felds
-                                  und fliegt dem Stein hinterher, siehe entities/forest_guard.py)
+                                  und fliegt dem Stein hinterher, siehe entities/forest_guard.py) - steht
+                                  dahinter "crystal" ([spalte, zeile, "crystal"]), ist es ein Killer Crystal
+                                  (entities/killer_crystal.py)
   "sliders": [[spalte, zeile, "right"]]
                                   optional: ein Gleitstein pro Feld mit seiner Richtung ("right", "down",
                                   "left", "up") - gleitet bis zum nächsten festen Block und zurück
@@ -32,11 +34,12 @@ Format (Zeile 0 = oben, Spalte 0 = links, ein Feld = ein 32x32-Block):
                                   kein Ziel - das Level ist geschafft, wenn der Boss besiegt ist.
                                   ("goal" bleibt trotzdem gespeichert.)
   "boss_type": "slimer"           optional: welcher Boss ("slimer" = Lord Slimer, "empress" = Wild Empress, "demon" = Wall Demon,
-                                  "sphere" = Mumien-Sphere).
+                                  "sphere" = Mumien-Sphere, "crystal" = Super Crystal).
                                   Fehlt es, kommt der Boss des Bioms.
   "biome": "forest"               optional: Aussehen, Musik und Boss einer anderen Welt ("stone" = Steinberge,
-                                  "forest" = Wald, "ruins" = Ruinen, "desert" = Wüste). Fehlt es, gilt die Welt
-                                  des Levels (1-10 Steinberge, 11-20 Wald, 21-30 Ruinen, 31-40 Wüste).
+                                  "forest" = Wald, "ruins" = Ruinen, "desert" = Wüste, "magic" = Zauberberge).
+                                  Fehlt es, gilt die Welt des Levels (1-10 Steinberge, 11-20 Wald, 21-30 Ruinen,
+                                  31-40 Wüste, 41-50 Zauberberge).
 }
 """
 import json
@@ -89,13 +92,14 @@ class LevelLayout:
         self.goal = (self.width - 4, self.height - 4)
         self.enemies = set()
         self.guards = set()  # Waldwächter: (Spalte, Zeile) des Felds, in dem er schwebt
+        self.crystals = set()  # Felder aus guards, in denen statt des Waldwächters ein Killer Crystal schwebt
         self.sliders = {}  # Gleitsteine: (Spalte, Zeile) -> Richtung ("right", "down", "left", "up")
         # Felder der Gleitsteine, die Alpha-Gleitsteine sind (zählt nur, wo auch in sliders einer steht)
         self.alpha_sliders = set()
         self.desert_slimes = set()  # Felder aus enemies, auf denen ein Wüstenschleim sitzt
         self.powerups = {}  # Power-ups: (Spalte, Zeile) -> Art ("invincible")
         self.boss = None  # (Spalte, Zeile) der Mitte des Bosses - mit Boss gibt es kein Ziel
-        self.boss_type = None  # "slimer" / "empress" / "demon" / "sphere" - None: der Boss des Bioms
+        self.boss_type = None  # "slimer" / "empress" / "demon" / "sphere" / "crystal" - None: der Boss des Bioms
         self.biome = None  # "stone" / "forest" - None: die Welt des Levels
 
     def copy(self):
@@ -107,6 +111,7 @@ class LevelLayout:
         other.goal = self.goal
         other.enemies = set(self.enemies)
         other.guards = set(self.guards)
+        other.crystals = set(self.crystals)
         other.sliders = dict(self.sliders)
         other.alpha_sliders = set(self.alpha_sliders)
         other.desert_slimes = set(self.desert_slimes)
@@ -127,6 +132,7 @@ class LevelLayout:
         self.enemies = {(c, r) for c, r in self.enemies if c < width}
         self.desert_slimes = {cell for cell in self.desert_slimes if cell in self.enemies}
         self.guards = {(c, r) for c, r in self.guards if c < width}
+        self.crystals = {cell for cell in self.crystals if cell in self.guards}
         self.sliders = {(c, r): d for (c, r), d in self.sliders.items() if c < width}
         self.alpha_sliders = {cell for cell in self.alpha_sliders if cell in self.sliders}
         self.powerups = {(c, r): kind for (c, r), kind in self.powerups.items() if c < width}
@@ -141,6 +147,10 @@ class LevelLayout:
     def is_desert_slime(self, cell):
         """Sitzt auf diesem Feld ein Wüstenschleim?"""
         return cell in self.enemies and cell in self.desert_slimes
+
+    def is_crystal(self, cell):
+        """Schwebt auf diesem Feld ein Killer Crystal (statt eines Waldwächters)?"""
+        return cell in self.guards and cell in self.crystals
 
     def is_alpha_slider(self, cell):
         """Steht auf diesem Feld ein Alpha-Gleitstein?"""
@@ -199,7 +209,8 @@ class LevelLayout:
                         for cell in sorted(self.enemies)],
         }
         if self.guards:  # (nur wenn es welche gibt - ältere Level bleiben beim Speichern gleich)
-            data["guards"] = [list(cell) for cell in sorted(self.guards)]
+            data["guards"] = [list(cell) + (["crystal"] if self.is_crystal(cell) else [])
+                              for cell in sorted(self.guards)]
         if self.sliders:  # (genauso)
             data["sliders"] = [[col, row, direction] + (["alpha"] if self.is_alpha_slider((col, row)) else [])
                                for (col, row), direction in sorted(self.sliders.items())]
@@ -248,6 +259,8 @@ class LevelLayout:
             col, row = int(cell[0]), int(cell[1])
             if layout.in_bounds(col, row):
                 layout.guards.add((col, row))
+                if len(cell) > 2 and cell[2] == "crystal":
+                    layout.crystals.add((col, row))  # Killer Crystal
         for entry in data.get("sliders", []):  # (ältere Level-Dateien haben keine Gleitsteine)
             col, row = int(entry[0]), int(entry[1])
             direction = entry[2] if len(entry) > 2 and entry[2] in SLIDER_DIRECTIONS else "right"

@@ -81,6 +81,18 @@ GUARD_HOVER_ABOVE = 3  # Blöcke: so hoch über dem Stein schwebt er, bevor er h
 GUARD_DIVE_WAIT = (1.0, 2.0)  # s: so lange (zufällig) schwebt er über dem Stein, dann stößt er herab
 GUARD_DIVE_SPEED = 270.0  # px/s beim Herabstoßen
 
+# Killer Crystal (entities/killer_crystal.py): zeigt immer mit der Spitze auf den Stein, verfolgt ihn
+# schlau (sagt voraus, wohin er läuft, kesselt ihn mit anderen ein, weicht Dashs aus) und stößt zu
+CRYSTAL_WAKE_RANGE = 420.0  # px: so nah (waagrecht) muss der Stein kommen, damit er losfliegt ...
+CRYSTAL_WAKE_RANGE_Y = 320.0  # px: ... und höchstens so weit darüber/darunter
+CRYSTAL_LOSE_RANGE = 800.0  # px: ist der Stein so weit weg, fliegt er zurück an seinen Platz
+CRYSTAL_SPEED = 165.0  # px/s beim Verfolgen (Stein: 200 px/s, Waldwächter: 125)
+CRYSTAL_STRIKE_RANGE = 140.0  # px: aus so viel Abstand stößt er zu (gut 4 Blöcke)
+CRYSTAL_LUNGE_SPEED = 420.0  # px/s beim Zustoßen
+CRYSTAL_LEAD = 0.9  # wie sehr er vorhersagt, wohin der Stein läuft (0 = gar nicht)
+CRYSTAL_DODGE_RANGE = 160.0  # px: so nah muss ein Dash kommen, dann weicht er aus (5 Blöcke) ...
+CRYSTAL_DODGE_COOLDOWN = 2.5  # s: ... und danach so lange nicht mehr
+
 # Gleitstein (entities/sliding_block.py): gleitet in eine Richtung, bis er auf etwas Festes stößt,
 # dann langsam zurück an seinen Platz - zerbricht rissige Blöcke, schiebt und zerquetscht Schleime
 SLIDER_WAKE_RANGE = 700.0  # px: so nah (waagrecht) muss der Stein einmal kommen, dann gleitet er immer
@@ -103,7 +115,7 @@ ALPHA_SLIDER_SIDE_SIGHT = 2  # Felder: so weit neben seiner Bahn sieht er den St
 
 # Boss (entities/boss.py): ein Schleim in einer fliegenden Maschine, ersetzt im Level das Ziel
 BOSS_SPRITE_SCALE = 3  # 64x64-Pixel-Grafik -> dreimal so groß (sichtbar ca. 90 x 120 px)
-BOSS_HITS = 12  # so oft muss man ihn rammen (nur ohne Schutzblase)
+BOSS_HITS = 10  # so oft muss man ihn rammen (nur ohne Schutzblase)
 BOSS_FRAME_TIME = 0.07  # s: so schnell wechseln die beiden Bilder (das Feuer flackert)
 BOSS_ACTIVATE_RANGE = 520.0  # px: so nah muss der Stein kommen, damit der Kampf beginnt
 BOSS_SPEED = 150.0  # px/s: so schnell fliegt er
@@ -191,6 +203,29 @@ SPHERE_RAIN_LURK = 0.6  # s: so lange schauen sie nach dem Aufprall links und re
 SPHERE_RAIN_REACTION = 0.3  # ... sehen sie ihn, zittern sie so lange und schießen dann zu ihm hin
 SPHERE_RAIN_SIGHT = 224.0  # px: so weit sehen sie dabei (7 Blöcke)
 SPHERE_RAIN_DASH = 288.0  # px: so weit schießen sie höchstens (9 Blöcke) - dann bremsen sie und gleiten zurück
+
+# Super Crystal (Boss von Welt 5, entities/super_crystal.py) - im selben Takt wie die Mumien-Sphere
+SUPER_CRYSTAL_SPRITE_SCALE = 3  # 28x41 Grafik-Pixel -> 84 x 123 px
+SUPER_CRYSTAL_HITS = 10  # so oft muss man ihn rammen (nur ohne Schutzfeld)
+SUPER_CRYSTAL_FRAME_TIME = 0.2  # (er hat nur ein Bild - er glänzt von selbst)
+SUPER_CRYSTAL_ACTIVATE_RANGE = 520.0  # px: so nah muss der Stein kommen, damit der Kampf beginnt
+SUPER_CRYSTAL_SPEED = 145.0  # px/s: so schnell schwebt er
+SUPER_CRYSTAL_HOVER_ABOVE = 260.0  # px: so hoch über dem Stein schwebt er beim Angreifen
+SUPER_CRYSTAL_SHIELD_TIME = 7.5  # s: so lange greift er mit Schutzfeld an ...
+SUPER_CRYSTAL_OPEN_TIME = 3.0  # s: ... und so lange ist er danach ohne Schutzfeld unten (jetzt rammen!)
+SUPER_CRYSTAL_LOW_DISTANCE = 190.0  # px: so weit neben dem Stein kommt er dann herunter
+SUPER_CRYSTAL_SHOT_INTERVAL = 1.8  # s zwischen zwei Fächern aus Kristallsplittern (schneller, je weniger Leben)
+SUPER_CRYSTAL_SHOT_CHARGE = 0.5  # s: so lange leuchtet sein Herz auf, bevor der Fächer kommt
+SUPER_CRYSTAL_SHOT_SPEED = 250.0  # px/s: so schnell fliegen die Splitter
+SUPER_CRYSTAL_SHOT_LEAD = 0.7  # zielt dahin, wo der Stein gleich ist (wie BOSS_SHOT_LEAD)
+SUPER_CRYSTAL_SUMMON_AT = 1.6  # s nach Beginn des Angriffs beschwört er Killer Crystals ...
+SUPER_CRYSTAL_SUMMON_CRYSTALS = 2  # ... so viele (ab halber Kraft einen mehr) ...
+SUPER_CRYSTAL_MAX_CRYSTALS = 3  # ... aber nie mehr als so viele gleichzeitig
+SUPER_CRYSTAL_SUMMON_WARN = 0.9  # s funkelt das Kristall-Tor, dann fliegt der Killer Crystal heraus
+SUPER_CRYSTAL_NOVA_AT = 4.6  # s nach Beginn des Angriffs: Kristall-Stern (Splitter in alle Richtungen)
+SUPER_CRYSTAL_NOVA_WARN = 0.7  # s funkelt er vorher hell auf
+SUPER_CRYSTAL_NOVA_SHOTS = 8  # so viele Splitter (ab halber Kraft vier mehr)
+SUPER_CRYSTAL_NOVA_SPEED = 170.0  # px/s: langsamer als die Fächer
 
 # Block settings
 BLOCK_SIZE = 32.0

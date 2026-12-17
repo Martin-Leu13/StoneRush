@@ -30,7 +30,7 @@ import config
 
 # Die Bosse (world/level.py: BOSS_TYPES) - Name in der Level-Datei -> Name im Editor
 BOSS_IDS = {"slimer": "Lord Slimer", "empress": "Wild Empress", "demon": "Wall Demon",
-            "sphere": "Mumien-Sphere"}
+            "sphere": "Mumien-Sphere", "crystal": "Super Crystal"}
 
 BIOMES = [
     {
@@ -119,7 +119,7 @@ BIOMES = [
         "cracked": "magicrock.png",  # rosa Fels (zerbricht beim Rammen)
         "back": "magicbg.png",  # lila Fels (ohne Hitbox)
         "music": "W5.wav",
-        "boss": "sphere",  # (noch kein eigener Boss)
+        "boss": "crystal",  # Super Crystal (entities/super_crystal.py)
         "dark": False,  # helles Bild: schwarze Schrift
         "clouds": True,
         "light_rays": True,  # die klassischen Sonnenstrahlen von oben

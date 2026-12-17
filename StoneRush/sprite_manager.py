@@ -125,6 +125,10 @@ class SpriteManager:
         # heißt mumified_sphere.png; der rote Rand wird erst in entities/mummified_sphere.py durchsichtig.
         if os.path.exists(os.path.join(assets_path, "mumified_sphere.png")):
             self._sprites["mummified_sphere"] = load("mumified_sphere.png")
+        # Killer Crystal (fliegt dem Stein hinterher) und Super Crystal (Boss von Welt 5): Pastell-Kristalle
+        for name in ("crystal", "super_crystal"):
+            if os.path.exists(os.path.join(assets_path, name + ".png")):
+                self._sprites[name] = load(name + ".png")
 
         # Boss (Schleim in fliegender Maschine): zwei Bilder, zwischen denen er ständig wechselt
         # (das Feuer flackert). Ein hellgrüner Hintergrund (wie in Martins Originalen) wird durchsichtig.

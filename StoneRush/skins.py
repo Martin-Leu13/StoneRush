@@ -36,7 +36,7 @@ TRAILS = [
 ]
 
 BOSS_NAMES = {"slimer": "LORD SLIMER", "empress": "WILD EMPRESS", "demon": "WALL DEMON",
-              "sphere": "MUMMIFIED SPHERE"}
+              "sphere": "MUMMIFIED SPHERE", "crystal": "SUPER CRYSTAL"}
 
 DEFAULT = "standard"
 GIFT_OWNER = "VEXTAIL"  # ihm gehören Skins mit "gift" - und jedem, dem er folgt

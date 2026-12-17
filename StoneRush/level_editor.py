@@ -8,8 +8,8 @@ Optional mit Level und/oder Werkzeug, z.B.:
 
 Gespeicherte Level landen in levels/level_01.json ... level_20.json.
 Das Spiel lädt sie automatisch statt der erzeugten Level.
-Level 1-10 sind Welt 1 (Steinberge), 11-20 Welt 2 (Wald), 21-30 Welt 3 (Ruinen), 31-40 Welt 4 (Wüste) -
-mit deren Bildern und Musik.
+Level 1-10 sind Welt 1 (Steinberge), 11-20 Welt 2 (Wald), 21-30 Welt 3 (Ruinen), 31-40 Welt 4 (Wüste),
+41-50 Welt 5 (Zauberberge) - mit deren Bildern und Musik.
 Mit der Biom-Auswahl unten links (Taste B) bekommt ein Level das Aussehen einer anderen Welt.
 Taste W setzt Waldwächter (fliegen dem Stein hinterher) - die gibt es in jeder Welt.
 Taste G setzt Gleitsteine, Taste L Alpha-Gleitsteine (schneller, gleiten erst los, wenn sie den Stein sehen).
@@ -18,7 +18,10 @@ Taste I setzt das Power-up INVINCIBLE: einen rosa Smiley, der vor dem Stein davo
 ist unschlagbar, solange invincible.wav läuft.
 Taste T (oder F5) testet das Level.
 Auf "LEVEL 9" unten klicken (oder Taste N): Level-Nummer eintippen, Enter öffnet das Level.
-Bosse: 0 = Lord Slimer, E = Wild Empress, M = Wall Demon - jeder Boss geht in jedem Biom.
+Taste K setzt Killer Crystals (zeigen immer auf den Stein und verfolgen ihn schlau) - auf einem Waldwächter
+macht K ihn zum Killer Crystal (und W wieder zurück).
+Bosse: 0 = Lord Slimer, E = Wild Empress, M = Wall Demon, X = Mumien-Sphere, C = Super Crystal -
+jeder Boss geht in jedem Biom.
 Die Werkzeuge stehen rechts in einer Liste, die man mit dem Mausrad scrollen kann.
 """
 import sys
@@ -28,6 +31,7 @@ from sprite_manager import SpriteManager
 from entities.enemy import Enemy
 from entities.lotus import Lotus
 from entities.forest_guard import load_art as load_guard_art
+from entities import killer_crystal
 from entities.sliding_block import make_images as make_slider_images, next_direction, FALLBACK_COLOR as SLIDER_COLOR
 from entities.sliding_block import ALPHA_DUST_COLORS
 from entities import power_up
@@ -77,6 +81,8 @@ TOOLS = [
     ("alpha", "Alpha-Gleitstein", pygame.K_l),  # schneller, gleitet erst los, wenn er den Stein sieht
     ("desert", "Wüstenschleim", pygame.K_u),  # wie der Schleim - sein Treffer dreht den Bildschirm
     ("sphere", "Mumien-Sphere", pygame.K_x),  # Boss von Welt 4
+    ("killer", "Killer Crystal", pygame.K_k),  # zeigt immer auf den Stein, verfolgt ihn schlau
+    ("crystal", "Super Crystal", pygame.K_c),  # Boss von Welt 5
     ("invincible", "Unschlagbar", pygame.K_i),  # Power-up: rosa Smiley - rammen = unschlagbar
 ]
 # Zu lange Wörter dürfen in der Werkzeug-Liste hier umbrochen werden ("Wüsten-" / "schleim")
@@ -84,9 +90,11 @@ WORD_BREAKS = {"Wüstenschleim": "Wüsten-schleim"}
 SLIME_TOOLS = ("enemy", "desert")  # Schleim und Wüstenschleim (anklicken macht ihn zur anderen Art)
 DESERT_SLIME_COLOR = (255, 242, 0)  # gelb (Minimap)
 SLIDER_TOOLS = ("slider", "alpha")  # Gleitstein und Alpha-Gleitstein (werden gleich gesetzt und gedreht)
+GUARD_TOOLS = ("guard", "killer")  # Waldwächter und Killer Crystal (anklicken macht ihn zur anderen Art)
+CRYSTAL_COLOR = killer_crystal.PINK  # rosa (Minimap)
 ALPHA_SLIDER_COLOR = ALPHA_DUST_COLORS[0]  # lila (Minimap, falls das Bild fehlt)
 # Boss-Werkzeuge und welchen Boss sie setzen (Name wie in der Level-Datei, siehe world/biome.py)
-BOSS_TOOLS = {"boss": "slimer", "empress": "empress", "demon": "demon", "sphere": "sphere"}
+BOSS_TOOLS = {"boss": "slimer", "empress": "empress", "demon": "demon", "sphere": "sphere", "crystal": "crystal"}
 # Werkzeuge für die Hintergrund- und die Wasser-Ebene und was sie dort hinsetzen.
 # Beide Ebenen sind getrennt: ein Hintergrund-Stein kann unter Wasser liegen.
 BACK_TOOLS = {"background": BACK_ROCK}
@@ -98,9 +106,9 @@ TOOL_INDEX = {tool: i for i, (tool, _, _) in enumerate(TOOLS)}
 # Die Werkzeug-Liste rechts: Überschriften und Werkzeuge untereinander (scrollbar)
 PALETTE_GROUPS = [
     ("Blöcke", ["ground", "cracked", "eraser"]),
-    ("Figuren", ["player", "goal", "enemy", "desert", "guard", "slider", "alpha"]),
+    ("Figuren", ["player", "goal", "enemy", "desert", "guard", "killer", "slider", "alpha"]),
     ("Ebenen ohne Hitbox", ["background", "water", "suspicious"]),
-    ("Bosse", ["boss", "empress", "demon", "sphere"]),
+    ("Bosse", ["boss", "empress", "demon", "sphere", "crystal"]),
     ("Power-ups", ["invincible"]),
 ]
 PALETTE_TOP = 30  # darüber steht "WERKZEUGE"
@@ -138,10 +146,10 @@ HELP_LINES = [
     "8: Wasser - ohne Hitbox, halb durchsichtig, macht den Stein langsamer",
     "9: Verdächtiges Wasser - daraus springt ein Lotus, wenn der Stein nah ist",
     "   (Wasser auf einen Hintergrund-Stein setzen: der Stein liegt dann unter Wasser)",
-    "0: Lord Slimer, E: Wild Empress, M: Wall Demon, X: Mumien-Sphere - ein Boss ersetzt das Ziel",
-    "   (besiegt = Level geschafft)",
-    "   (jeder Boss geht in jeder Welt - Ziel wieder setzen = Boss weg)",
+    "0: Lord Slimer, E: Wild Empress, M: Wall Demon, X: Mumien-Sphere, C: Super Crystal - ein Boss",
+    "   ersetzt das Ziel (besiegt = Level geschafft; jeder Boss geht in jeder Welt; Ziel setzen = Boss weg)",
     "W: Waldwächter - fliegt dem Stein hinterher und stößt herab (Rammen erledigt ihn)",
+    "K: Killer Crystal - zeigt immer auf den Stein, verfolgt ihn schlau und stößt zu (K/W tauscht die Art)",
     "G: Gleitstein - gleitet in Pfeilrichtung bis zum nächsten Boden-Block und zurück,",
     "   zerbricht rissige Blöcke, schiebt Schleime und zerquetscht sie (nochmal anklicken = drehen)",
     "L: Alpha-Gleitstein - wie G, aber schneller: gleitet erst los, wenn er den Stein sieht",
@@ -151,7 +159,7 @@ HELP_LINES = [
     "+ / -: Level 10 Blöcke länger / kürzer (rechts)",
     "Bild auf / Bild ab: anderes Level   N (oder Klick auf LEVEL): Nummer eintippen   Strg+S: speichern",
     "B: Biom (Aussehen, Blöcke, Musik) - unten links, auch zum Anklicken",
-    "   (Standard: Level 1-10 Steinberge, 11-20 Wald, 21-30 Ruinen, 31-40 Wüste)",
+    "   (Standard: Level 1-10 Steinberge, 11-20 Wald, 21-30 Ruinen, 31-40 Wüste, 41-50 Zauberberge)",
     "Strg+Z: rückgängig                         Strg+R: Original-Level laden",
     "T: Level testen (im Test: ESC = zurück, P = Pause)   H: Hilfe   ESC: beenden",
     "",
@@ -294,6 +302,7 @@ class LevelEditor:
             self.guard_frames = [image]
         self.guard_body = guard["body_center"]  # die Mitte seines Körpers liegt in der Mitte des Felds
         self.img["guard"] = self.guard_frames[0]
+        self.img["killer"] = killer_crystal.preview_image()  # Killer Crystal: Spitze nach oben
         # Gleitstein und Alpha-Gleitstein: ein Bild pro Richtung (Auge schaut dorthin, dazu ein Pfeil)
         self.slider_imgs, self.slider_ghosts = {}, {}  # Werkzeug ("slider"/"alpha") -> {Richtung: Bild}
         for tool, sprite, color in (("slider", "sliding_block", SLIDER_COLOR),
@@ -434,7 +443,7 @@ class LevelEditor:
 
     def _load_boss_images(self):
         """Bilder beider Bosse (flattern / flackern auch im Editor)"""
-        self.boss_art = {}  # "slimer"/"empress"/"demon"/"sphere" -> (Bilder, sichtbarer Teil der Bilder)
+        self.boss_art = {}  # "slimer"/"empress"/"demon"/"sphere"/"crystal" -> (Bilder, sichtbarer Teil der Bilder)
         for name, boss_type in BOSS_TYPES.items():
             frames = boss_type._load_art()["frames"][False]
             box = frames[0].get_bounding_rect()
@@ -462,7 +471,7 @@ class LevelEditor:
         self._apply_biome(layout_biome(self.layout, self.level_number))
 
     def _placed_boss(self):
-        """Welcher Boss im Level steht ("slimer"/"empress"/"demon"/"sphere") - oder None"""
+        """Welcher Boss im Level steht ("slimer"/"empress"/"demon"/"sphere"/"crystal") - oder None"""
         if self.layout.boss is None:
             return None
         return boss_id(self.layout.boss_type, self.biome)
@@ -707,6 +716,7 @@ class LevelEditor:
             layout.enemies.discard(cell)
             layout.desert_slimes.discard(cell)
             layout.guards.discard(cell)
+            layout.crystals.discard(cell)
             layout.sliders.pop(cell, None)
             layout.alpha_sliders.discard(cell)
             layout.powerups.pop(cell, None)
@@ -725,12 +735,20 @@ class LevelEditor:
             layout.enemies.add(cell)
             self._set_desert(cell, desert)
             return True
-        if tool == "guard":
+        if tool in GUARD_TOOLS:
             # schwebt in der Mitte des Felds: nicht in einem Block, nicht auf Start oder Schleim
+            crystal = tool == "killer"
+            if cell in layout.guards:
+                # ein Wächter der anderen Art wird zu dieser Art
+                if layout.is_crystal(cell) == crystal:
+                    return False
+                self._set_crystal(cell, crystal)
+                return True
             if (layout.get(col, row) != EMPTY or cell == layout.player or cell in layout.enemies
-                    or cell in layout.guards or cell in layout.sliders or cell in layout.powerups):
+                    or cell in layout.sliders or cell in layout.powerups):
                 return False
             layout.guards.add(cell)
+            self._set_crystal(cell, crystal)
             return True
         if tool == "invincible":
             # steht unten mittig im Feld (wie ein Schleim): nicht in einem Block, nicht auf anderen Figuren
@@ -765,6 +783,7 @@ class LevelEditor:
             layout.enemies.discard(cell)
             layout.desert_slimes.discard(cell)
             layout.guards.discard(cell)
+            layout.crystals.discard(cell)
             layout.sliders.pop(cell, None)
             layout.alpha_sliders.discard(cell)
             layout.powerups.pop(cell, None)
@@ -782,7 +801,7 @@ class LevelEditor:
             if boss == layout.boss and self._placed_boss() == BOSS_TOOLS[tool]:
                 return False
             layout.boss = boss  # das Ziel ist damit weg (bleibt aber gespeichert, falls der Boss geht)
-            layout.boss_type = BOSS_TOOLS[tool]  # Lord Slimer, Wild Empress, Wall Demon oder Mumien-Sphere (in jedem Biom)
+            layout.boss_type = BOSS_TOOLS[tool]  # Lord Slimer, Wild Empress, Wall Demon, Mumien-Sphere oder Super Crystal (in jedem Biom)
             return True
         if tool in BACK_TOOLS:
             # Hintergrund-Stein darf überall hin: hinter Blöcke, Schleime, Start, Ziel und unter Wasser
@@ -842,6 +861,7 @@ class LevelEditor:
             return True
         if (col, row) in layout.guards:
             layout.guards.discard((col, row))
+            layout.crystals.discard((col, row))
             return True
         if (col, row) in layout.sliders:
             del layout.sliders[(col, row)]
@@ -858,6 +878,13 @@ class LevelEditor:
             self.layout.desert_slimes.add(cell)
         else:
             self.layout.desert_slimes.discard(cell)
+
+    def _set_crystal(self, cell, crystal):
+        """Wächter auf diesem Feld zum Killer Crystal machen (oder zum Waldwächter)"""
+        if crystal:
+            self.layout.crystals.add(cell)
+        else:
+            self.layout.crystals.discard(cell)
 
     def _set_alpha(self, cell, alpha):
         """Gleitstein auf diesem Feld zum Alpha-Gleitstein machen (oder zum normalen)"""
@@ -1192,9 +1219,13 @@ class LevelEditor:
         surface.blit(self.img["player"], (player_col * CELL - scroll, player_row * CELL))
         guard = self.guard_frames[pygame.time.get_ticks() // int(config.GUARD_FRAME_TIME * 1000)
                                   % len(self.guard_frames)]
+        crystal = self.img["killer"]
         for col, row in layout.guards:
             if first_col - 1 <= col <= last_col + 1:
-                surface.blit(guard, self._guard_screen_pos(col, row, scroll))
+                if layout.is_crystal((col, row)):  # Killer Crystal: Mitte in der Mitte des Felds
+                    surface.blit(crystal, crystal.get_rect(center=((col + 0.5) * CELL - scroll, (row + 0.5) * CELL)))
+                else:
+                    surface.blit(guard, self._guard_screen_pos(col, row, scroll))
         for (col, row), kind in layout.powerups.items():  # Power-ups: leuchten wie im Spiel
             if first_col - 1 <= col <= last_col + 1:
                 x, y = self._power_up_screen_pos(col, row, scroll)
@@ -1276,6 +1307,9 @@ class LevelEditor:
             surface.blit(self.ghost[tool], self._enemy_screen_pos(col, row, scroll))
         elif tool == "guard":
             surface.blit(self.ghost["guard"], self._guard_screen_pos(col, row, scroll))
+        elif tool == "killer":
+            ghost = self.ghost["killer"]
+            surface.blit(ghost, ghost.get_rect(center=((col + 0.5) * CELL - scroll, (row + 0.5) * CELL)))
         elif tool == "invincible":
             surface.blit(self.ghost[tool], self._power_up_screen_pos(col, row, scroll))
         elif tool in SLIDER_TOOLS:
@@ -1465,8 +1499,8 @@ class LevelEditor:
                 image.fill(config.COLOR_GOAL, cell(goal_col, goal_row - 2, 2, 3))
             for col, row in layout.enemies:  # Schleime pink, Wüstenschleime gelb
                 image.fill(DESERT_SLIME_COLOR if layout.is_desert_slime((col, row)) else (255, 0, 85), cell(col, row))
-            for col, row in layout.guards:
-                image.fill((255, 170, 60), cell(col, row))  # Waldwächter: orange
+            for col, row in layout.guards:  # Waldwächter: orange, Killer Crystals: rosa
+                image.fill(CRYSTAL_COLOR if layout.is_crystal((col, row)) else (255, 170, 60), cell(col, row))
             for col, row in layout.powerups:
                 image.fill((255, 150, 255), cell(col, row))  # Power-ups: rosa
             for col, row in layout.sliders:

@@ -30,6 +30,7 @@ from sprite_manager import SpriteManager
 from entities.enemy import Enemy
 from entities.lotus import Lotus
 from entities.forest_guard import load_art as load_guard_art
+from entities import killer_crystal
 from entities.sliding_block import make_images as make_slider_images, DIRECTIONS as SLIDER_DIRECTIONS
 from entities import power_up
 from world.level import portal_frame, BOSS_TYPES
@@ -84,6 +85,7 @@ TOOLS = [  # (id, Name) - zwei nebeneinander, in der Reihenfolge der Welten
     ("empress", "WILD EMPRESS"), ("slider", "SLIDING STONE"),
     ("demon", "WALL DEMON"), ("alpha", "ALPHA SLIDER"),
     ("desert", "DESERT SLIME"), ("sphere", "MUMMIFIED SPHERE"),
+    ("killer", "KILLER CRYSTAL"), ("crystal", "SUPER CRYSTAL"),
     ("invincible", "INVINCIBLE"),
 ]
 TOOL_NAMES = dict(TOOLS)
@@ -98,6 +100,8 @@ SPARK_COLORS = {  # Funken beim Setzen
     "slimer": [(255, 126, 0), (255, 194, 14)], "empress": [(255, 90, 160), (60, 200, 90)],
     "demon": [(255, 60, 30), (120, 0, 0)],
     "sphere": [(255, 126, 0), (255, 249, 189)],
+    "killer": [killer_crystal.PINK, killer_crystal.YELLOW, (255, 255, 255)],
+    "crystal": [killer_crystal.PINK, killer_crystal.PEACH, (255, 255, 255)],
     "invincible": [power_up.COLOR, (255, 140, 230), (255, 255, 255)],
 }
 
@@ -193,6 +197,8 @@ class LevelMakerScreen(BaseScreen):
             self.guard_frames = [image]
         self.guard_body = (guard["body_center"][0] * ZOOM, guard["body_center"][1] * ZOOM)
         self.img["guard"] = self.guard_frames[0]
+        small = killer_crystal.load_art()["small"]  # Killer Crystal: doppelt so groß (bleibt scharf)
+        self.img["killer"] = scale(small, (small.get_width() * 2, small.get_height() * 2))
         self.slider_imgs = {}
         for tool, sprite in (("slider", "sliding_block"), ("alpha", "alpha_sliding_block")):
             images = make_slider_images(CELL, sprite)
@@ -222,7 +228,7 @@ class LevelMakerScreen(BaseScreen):
             suspicious.blit(self.lotus, (0, 3))
         suspicious.blit(self.img["water"], (0, 0))
         self.img["suspicious"] = suspicious
-        for name in ("slimer", "empress", "demon", "sphere"):
+        for name in ("slimer", "empress", "demon", "sphere", "crystal"):
             frame = self.boss_art[name][0][0]
             self.img[name] = frame.subsurface(frame.get_bounding_rect()).copy()
         for tool in POWERUP_TOOLS:
@@ -858,10 +864,15 @@ class LevelMakerScreen(BaseScreen):
                 rect = self._cell_rect(col, row)
                 surface.blit(image, (rect.centerx - image.get_width() // 2, rect.bottom - image.get_height() - hop))
         guard = self.guard_frames[ticks // int(config.GUARD_FRAME_TIME * 1000) % len(self.guard_frames)]
+        crystal = self.img["killer"]
         for col, row in layout.guards:
             if visible(col):
                 rect = self._cell_rect(col, row)
-                surface.blit(guard, (rect.centerx - self.guard_body[0], rect.centery - self.guard_body[1]))
+                if layout.is_crystal((col, row)):  # Killer Crystal: schwebt in der Mitte des Felds
+                    bob = round(math.sin(self.time * 4 + col) * 1.5)
+                    surface.blit(crystal, crystal.get_rect(center=(rect.centerx, rect.centery + bob)))
+                else:
+                    surface.blit(guard, (rect.centerx - self.guard_body[0], rect.centery - self.guard_body[1]))
         for (col, row), kind in layout.powerups.items():
             if visible(col):
                 image = self.img.get(kind, self.img["invincible"])

@@ -7,11 +7,11 @@ ein Boss ersetzt das Ziel, Hintergrund und Wasser sind eigene Ebenen ohne Hitbox
 Werkzeuge (ids wie in community.WORLD_TOOLS):
   ground, cracked          Boden, rissiger Block
   enemy, desert            Schleim, Wüstenschleim
-  guard                    Waldwächter
+  guard, killer            Waldwächter, Killer Crystal
   slider, alpha            Gleitstein, Alpha-Gleitstein (nochmal antippen = drehen)
   player, goal             Start, Ziel
   slimer, empress, demon,  die Bosse
-  sphere
+  sphere, crystal
   background               Hintergrund-Stein
   water, suspicious        Wasser, verdächtiges Wasser (mit Lotus)
   invincible               Power-up INVINCIBLE (rosa Smiley, macht unschlagbar)
@@ -22,8 +22,9 @@ from entities.sliding_block import next_direction
 
 BLOCK_TOOLS = {"ground": GROUND, "cracked": CRACKED}
 SLIME_TOOLS = ("enemy", "desert")
+GUARD_TOOLS = ("guard", "killer")  # Waldwächter und Killer Crystal
 SLIDER_TOOLS = ("slider", "alpha")
-BOSS_TOOLS = {"slimer": "slimer", "empress": "empress", "demon": "demon", "sphere": "sphere"}
+BOSS_TOOLS = {"slimer": "slimer", "empress": "empress", "demon": "demon", "sphere": "sphere", "crystal": "crystal"}
 BACK_TOOLS = {"background": BACK_ROCK}
 WATER_TOOLS = {"water": WATER, "suspicious": SUSPICIOUS_WATER}
 POWERUP_TOOLS = {"invincible": "invincible"}  # Werkzeug -> Art des Power-ups (entities/power_up.py)
@@ -56,6 +57,7 @@ class Placer:
         layout.enemies.discard(cell)
         layout.desert_slimes.discard(cell)
         layout.guards.discard(cell)
+        layout.crystals.discard(cell)
         layout.sliders.pop(cell, None)
         layout.alpha_sliders.discard(cell)
         layout.powerups.pop(cell, None)
@@ -92,10 +94,17 @@ class Placer:
             if desert:
                 layout.desert_slimes.add(cell)
             return True
-        if tool == "guard":
+        if tool in GUARD_TOOLS:
+            crystal = tool == "killer"
+            if cell in layout.guards:  # ein Wächter der anderen Art wird zu dieser Art
+                if layout.is_crystal(cell) == crystal:
+                    return False
+                (layout.crystals.add if crystal else layout.crystals.discard)(cell)
+                return True
             if self._occupied(cell):
                 return False
             layout.guards.add(cell)
+            (layout.crystals.add if crystal else layout.crystals.discard)(cell)
             return True
         if tool in SLIDER_TOOLS:
             alpha = tool == "alpha"
