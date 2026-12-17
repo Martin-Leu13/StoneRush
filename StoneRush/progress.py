@@ -2,6 +2,9 @@
 Spielfortschritt: welche Level freigeschaltet und abgeschlossen sind, welche Bosse besiegt sind
 und welchen Skin / welche Dash-Spur man gewählt hat (skins.py). Bei Martin steht dazu "owner": er
 ist der Besitzer des Spiels und verschenkt den Skin VEXTAIL (gifts.py).
+Dazu wird mitgezählt, wie oft man gestorben ist ("deaths": 100 -> Skin FAILURE) und wie oft man auf
+gesperrte Level geklickt hat ("locked_clicks": 100 -> Spur WRONG LEVEL). "seen": die Skins und Spuren,
+die man im Skin-Menü schon angeschaut hat - alles andere Freigeschaltete ist NEU (roter Punkt).
 Jeder Spieler hat seinen eigenen (profiles.py: alle stehen in profiles.json). Ohne Profil steht er
 wie früher in save.json - in der Browser-Version jeweils im localStorage des Browsers. Er bleibt
 auch nach Game Over und Neustart erhalten.
@@ -14,10 +17,19 @@ import json
 import os
 import config
 import gifts
+import skins
 from world.biome import BIOMES
 
 SAVE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "save.json")
 BROWSER_SAVE_KEY = "stonerush_save"
+
+
+def _number(value):
+    """Zähler aus dem Spielstand (Kaputtes zählt als 0 - der Rest des Spielstands bleibt)"""
+    try:
+        return max(0, int(value))
+    except (TypeError, ValueError):
+        return 0
 
 
 def _browser_storage():
@@ -44,6 +56,9 @@ class Progress:
         self.skin = "standard"  # gewählter Skin und gewählte Dash-Spur (skins.py)
         self.trail = "standard"
         self.owner = False  # Martin, der Besitzer des Spiels (gifts.py)
+        self.deaths = 0  # so oft gestorben (in normalen Leveln)
+        self.locked_clicks = 0  # so oft auf gesperrte Level geklickt
+        self.seen = set()  # schon angeschaute Skins und Spuren ("skin:mossy", siehe skins.key)
         self.load()
 
     def _read_text(self):
@@ -79,13 +94,21 @@ class Progress:
             self.skin = str(data.get("skin", "standard"))
             self.trail = str(data.get("trail", "standard"))
             self.owner = bool(data.get("owner", False))
+            self.deaths = _number(data.get("deaths", 0))
+            self.locked_clicks = _number(data.get("locked_clicks", 0))
+            seen = data.get("seen")
+            self.seen = {str(k) for k in seen} if isinstance(seen, list) else None
         except Exception:
             self.unlocked_level = 1
             self.completed = set()
             self.bosses = set()
             self.skin = self.trail = "standard"
             self.owner = False
+            self.deaths = self.locked_clicks = 0
+            self.seen = None
         gifts.claim(self)  # Martins Spieler auf seinem PC wird der Besitzer
+        if self.seen is None:  # Spielstand von früher: was man da schon hatte, ist nicht neu
+            self.seen = skins.unlocked_keys(self)
 
     def _unlock_in_order(self):
         """Ab Level 1 der Reihe nach: jedes geschaffte Level schaltet das nächste frei - auch wenn
@@ -102,6 +125,10 @@ class Progress:
                 "bosses": sorted(self.bosses), "skin": self.skin, "trail": self.trail}
         if self.owner:
             data["owner"] = True
+        data["deaths"] = self.deaths
+        data["locked_clicks"] = self.locked_clicks
+        if self.seen is not None:  # (beim Laden noch nicht fertig, siehe load)
+            data["seen"] = sorted(self.seen)
         return data
 
     def save(self):
@@ -141,6 +168,23 @@ class Progress:
             if biome["boss"] == boss_id and world * config.LEVELS_PER_WORLD in self.completed:
                 return True
         return False
+
+    def add_death(self):
+        """Gestorben (in einem normalen Level) - nach 100 Mal: Skin FAILURE (skins.py)"""
+        self.deaths += 1
+        self.save()
+
+    def add_locked_click(self):
+        """Auf ein gesperrtes Level geklickt - nach 100 Mal: Spur WRONG LEVEL (skins.py)"""
+        self.locked_clicks += 1
+        self.save()
+
+    def mark_seen(self, keys):
+        """Diese Skins / Spuren hat man im Skin-Menü angeschaut: nicht mehr NEU (kein roter Punkt)"""
+        keys = set(keys) - self.seen
+        if keys:
+            self.seen |= keys
+            self.save()
 
     def choose_look(self, skin=None, trail=None):
         """Skin / Dash-Spur gewählt (im Skin-Menü) - wird gleich gespeichert"""

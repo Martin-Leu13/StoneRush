@@ -6,6 +6,9 @@ Gesperrtes hat ein Schloss: Dafür muss man erst den passenden Boss besiegen (di
 sagt, welchen). Auch Gesperrtes kann man sich in der Vorschau schon ansehen. Was man wählt, wird
 gleich gespeichert (progress.py) und gilt ab dem nächsten Level.
 
+Neu Freigeschaltetes hat einen roten Punkt - bis man es auswählt (Maus darüber, Pfeiltasten oder
+antippen). Dann platzt der Punkt und es ist nicht mehr neu (progress.py: "seen").
+
 Den Skin VEXTAIL haben nur Martin und die Spieler, denen er folgt (gifts.py).
 
 Steuerung: Pfeiltasten + ENTER (oder Maus / Finger), ESC = zurück zum Titelbildschirm.
@@ -13,7 +16,7 @@ Steuerung: Pfeiltasten + ENTER (oder Maus / Finger), ESC = zurück zum Titelbild
 import math
 import pygame
 from screens.base_screen import BaseScreen
-from screens.ui import (Button, Delayed, Sparks, draw_text, draw_icon, panel, add_halo, fit_scale,
+from screens.ui import (Button, Delayed, Sparks, draw_text, draw_icon, draw_new_dot, panel, add_halo, fit_scale,
                         U, DEPTH, THEMES, PRESS_DOWN, COLOR_HIGHLIGHT, GLOW_GOLD)
 from entities.stone_look import StoneLook
 from particle_system import ParticleSystem
@@ -28,8 +31,9 @@ GROUND = 22  # Spiel-Pixel: so hoch ist der Boden in der Vorschau
 DASH_FROM, DASH_TO = 40, 190  # Spiel-Pixel: zwischen hier und da dasht der Stein hin und her
 STAND_TIME = 0.7  # s steht er, dann dasht er (so lange wie im Spiel)
 TILE_SIZE = (210, 54)  # so groß ist eine Kachel höchstens ...
-TILE_GAP = 20
-TILE_ROW_WIDTH = 760  # ... bei vielen Kacheln werden sie schmaler: eine Reihe wird höchstens so breit
+TILE_GAP = 14
+TILE_ROW_WIDTH = 770  # ... bei vielen Kacheln werden sie schmaler: eine Reihe wird höchstens so breit
+NAME_SCALE = 2  # Schriftgröße der Namen auf den Kacheln (lange Namen: zwei Zeilen)
 ROWS = [("SKIN", skins.SKINS, "skin", 342), ("DASH TRAIL", skins.TRAILS, "trail", 438)]
 BACK_ROW = len(ROWS)
 PANEL_THEME = ((70, 70, 70), (62, 62, 62), (255, 126, 0), None)  # dunkler Stein mit orangem Rand
@@ -57,6 +61,7 @@ class SkinScreen(BaseScreen):
         chosen = skins.find(skins.SKINS, skins.chosen_skin())
         self.focus = (0, skins.SKINS.index(chosen))
         self.tile_anim = {}  # (Zeile, Spalte) -> ["press" oder "denied", Sekunden]
+        self.new = skins.new_keys(getattr(game, "progress", None))  # NEU freigeschaltet: roter Punkt (skins.key)
         self.particles = ParticleSystem()
         self.look = None
         self.look_key = None
@@ -83,6 +88,25 @@ class SkinScreen(BaseScreen):
 
     def _item(self, row, col):
         return ROWS[row][1][col]
+
+    def _key(self, row, col):
+        return skins.key(ROWS[row][2], self._item(row, col))
+
+    def _dot_center(self, rect):
+        return rect.right - 4, rect.top + 4
+
+    def _check_seen(self):
+        """Neues, das man gerade auswählt, ist angeschaut: der rote Punkt platzt"""
+        self.new = skins.new_keys(self._progress())
+        row, col = self.focus
+        if row == BACK_ROW or self._key(row, col) not in self.new:
+            return
+        self.new.discard(self._key(row, col))
+        mark_seen = getattr(self._progress(), "mark_seen", None)
+        if mark_seen is not None:
+            mark_seen({self._key(row, col)})
+        self.sparks.burst(self._dot_center(self.tiles[row][col]), [(255, 0, 13), (153, 0, 48), (255, 255, 255)],
+                          count=16, speed=(60, 200), size=(2, 5), gravity=300)
 
     def _is_chosen(self, row, col):
         kind = ROWS[row][2]
@@ -192,6 +216,7 @@ class SkinScreen(BaseScreen):
             anim[1] += delta
         self.tile_anim = {k: a for k, a in self.tile_anim.items() if a[1] < 0.6}
         self._update_preview(delta)
+        self._check_seen()
         self.sparks.update(delta)
         self.delayed.update(delta)
 
@@ -245,7 +270,7 @@ class SkinScreen(BaseScreen):
         item = self._item(row, col)
         what = "SKIN" if ROWS[row][2] == "skin" else "TRAIL"
         if not skins.is_unlocked(item, self._progress()):
-            return f"LOCKED - {skins.unlock_text(item)}"
+            return f"LOCKED - {skins.unlock_text(item, self._progress())}"
         if self._is_chosen(row, col):
             return f"{item['name']} {what} - SELECTED"
         return f"{item['name']} {what} - {'TAP' if self.uses_touch() else 'PRESS ENTER'} TO SELECT"
@@ -279,6 +304,18 @@ class SkinScreen(BaseScreen):
                 and skins.is_unlocked(skins.find(skins.TRAILS, trail), progress)):
             draw_icon(surface, "lock", (PREVIEW.left + 24, PREVIEW.top + 26), 3)
             draw_text(surface, "LOCKED", (PREVIEW.left + 46, PREVIEW.top + 26), 2, (255, 255, 255), anchor="midleft")
+
+    @staticmethod
+    def _draw_name(surface, name, center, width, color, glow=None):
+        """Name auf einer Kachel - ist er zu lang für eine Zeile (z.B. WRONG LEVEL), in zwei Zeilen"""
+        lines = [name]
+        scale = fit_scale(name, width, NAME_SCALE)
+        if scale < NAME_SCALE and " " in name:
+            lines = name.split(" ", 1)
+            scale = min(fit_scale(line, width, NAME_SCALE) for line in lines)
+        for i, line in enumerate(lines):
+            y = center[1] - 1 + (i - (len(lines) - 1) / 2) * 8 * scale
+            draw_text(surface, line, (center[0], int(round(y))), scale, color, glow, 0.8)
 
     def _render_tile(self, surface, row, col):
         rect = self.tiles[row][col]
@@ -321,11 +358,11 @@ class SkinScreen(BaseScreen):
         if unlocked:
             glow = THEMES[theme][3] if focused else None
             color = VEXTAIL_GOLD if item.get("gift") else (255, 255, 255)
-            draw_text(surface, name, (body.centerx, body.centery - 1), fit_scale(name, rect.width - 30, 3),
-                      color, glow, 0.8)
+            self._draw_name(surface, name, body.center, rect.width - 30, color, glow)
         else:
-            draw_icon(surface, "lock", (body.left + 22, body.centery + 1), 3)
-            draw_text(surface, name, (body.centerx + 14, body.centery - 1), fit_scale(name, rect.width - 60, 3),
-                      (176, 176, 184))
+            draw_icon(surface, "lock", (body.left + 20, body.centery + 1), 2)
+            self._draw_name(surface, name, (body.centerx + 13, body.centery), rect.width - 42, (176, 176, 184))
         if chosen:
             draw_icon(surface, "check", (body.right - 8, body.top + 6), 2)
+        if self._key(row, col) in self.new:
+            draw_new_dot(surface, self._dot_center(rect.move(shake, lift)), self.time)

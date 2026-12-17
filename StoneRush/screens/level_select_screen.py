@@ -198,6 +198,9 @@ class LevelSelectScreen(BaseScreen):
         else:
             # gesperrt: Kachel schüttelt sich (nein!)
             self.tile_anim[item] = ["denied", 0.0]
+            add_click = getattr(self.game.progress, "add_locked_click", None)
+            if add_click is not None:
+                add_click()  # nach 100 Mal: Spur WRONG LEVEL (skins.py)
             self.sparks.burst(self.tiles[item].inflate(-40, -40), [(255, 0, 13), (153, 0, 48)], count=10,
                               speed=(40, 140), gravity=200)
 

@@ -19,8 +19,8 @@ Stelle der Liste und zum selben Reiter).
 import math
 import pygame
 from screens.base_screen import BaseScreen
-from screens.ui import (Button, Delayed, Sparks, draw_text, draw_icon, draw_popped_text, panel, add_halo,
-                        fit_scale, U, COLOR_HIGHLIGHT, GLOW_GOLD)
+from screens.ui import (Button, Delayed, Sparks, draw_text, draw_icon, draw_new_dot, draw_popped_text, panel,
+                        add_halo, fit_scale, U, COLOR_HIGHLIGHT, GLOW_GOLD)
 from screens.custom_ui import (Backdrop, Keyboard, ListView, Tabs, StonePreview, PlayHost, level_picture,
                                draw_picture, draw_face, GRAY, DIM, ERROR_COLOR, GOOD_COLOR, CARD_THEME,
                                BOX_THEME, DANGER_THEME)
@@ -749,6 +749,10 @@ class CreatorScreen(_CustomScreen):
             draw_text(surface, label, (tile.centerx, tile.bottom - 13), fit_scale(label, 108, 2), DIM)
         for button in self.action_buttons:
             button.render(surface)
+        if self.own and skins.new_keys(self.game.progress):  # NEU im Skin-Menü: roter Punkt an SKINS
+            button = self.skins_button
+            draw_new_dot(surface, (button.rect.right - 4, button.rect.top + 4 + (6 if button.pressed else 0)),
+                         self.time)
         if not self.own and self.following:
             body_y = self.follow_button.rect.centery + (6 if self.follow_button.pressed else 0) - 1
             draw_icon(surface, "check", (self.follow_button.rect.x + 26, body_y), 2)

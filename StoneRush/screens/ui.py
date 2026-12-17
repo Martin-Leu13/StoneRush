@@ -150,12 +150,14 @@ ICONS = {
     "star": ["..w..", ".www.", "wwwww", ".www.", "..w.."],
     "player": ["..www..", ".wwwww.", ".wwwww.", "..www..", ".......", ".wwwww.", "wwwwwww", "wwwwwww"],
     "pencil": ["......oo", ".....ooo", "....yyo.", "...yyy..", "..yyy...", ".yyy....", "gyy.....", "gg......"],
+    "new": [".RRRR.", "RhhRRR", "RhRRRR", "RRRRRR", "RRRRRD", ".RDDD."],  # roter Punkt: NEU
 }
 ICON_COLORS = {
     "r": (255, 0, 85), "h": (255, 255, 255), "d": (196, 0, 65),  # Herz: wie der Schleim
     "y": (255, 194, 14), "b": (255, 236, 90), "o": (255, 126, 0),  # Gold / Blitz: wie das Feuer
     "g": (180, 180, 180), "k": (0, 0, 0),  # Schloss: Bügel wie Stein, Schlüsselloch
     "G": (0, 179, 51), "w": (255, 255, 255),  # Haken: Gras-Grün
+    "R": (255, 0, 13), "D": (176, 0, 30),  # roter Punkt (NEU): wie die Funken gesperrter Level
 }
 
 
@@ -187,6 +189,17 @@ def _make_icon(name, scale, colors, outline, flip):
 def draw_icon(surface, name, center, scale=U, colors=None, flip=False):
     image = icon(name, scale, colors, flip=flip)
     rect = image.get_rect(center=(int(center[0]), int(center[1])))
+    surface.blit(image, rect)
+    return rect
+
+
+def draw_new_dot(surface, center, time=0.0):
+    """Roter Punkt: hier ist etwas NEU (ein freigeschalteter Skin / eine Spur, die man im Skin-Menü
+    noch nicht angeschaut hat). Er leuchtet und pulsiert leicht."""
+    image = icon("new", U)
+    pulse = 0.5 + 0.5 * math.sin(time * 5)
+    rect = image.get_rect(center=(int(center[0]), int(center[1]) - int(round(pulse))))
+    add_halo(surface, rect, (255, 0, 13), 0.35 + 0.35 * pulse, spread=10)
     surface.blit(image, rect)
     return rect
 

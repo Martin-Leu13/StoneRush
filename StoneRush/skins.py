@@ -6,6 +6,7 @@ Skins (wie der Stein aussieht):
 - MOSSY     der Stein mit Moos (mossy.png) - erst, wenn der 3. Boss (Wall Demon) besiegt ist
 - PAINTED   der Stein blau-gelb angemalt (painted.png) - erst, wenn der 4. Boss (Mumien-Sphere)
             besiegt ist (oder Level 40 geschafft, siehe progress.py: has_defeated)
+- FAILURE   (failure.png) - erst, wenn man 100 Mal gestorben ist ("deaths", nur in normalen Leveln)
 - VEXTAIL   der Stein gelb-orange (vextail.png) - gehört Martin (Spieler VEXTAIL). Jeder, dem er
             folgt, hat ihn auch ("gift", siehe gifts.py)
 
@@ -15,9 +16,15 @@ Spuren (was der Stein beim Dash hinter sich lässt):
 - LEAVES     schießt nur Blätter heraus - erst, wenn der 2. Boss (Wild Empress) besiegt ist
 - MAGIC DUST babyblauer, glitzernder Staub (wie bei den Wächtern der Zauberberge) - erst, wenn
              Level 50 geschafft ist ("level")
+- WRONG LEVEL rote Funken - dieselben, die ein gesperrtes Level versprüht, wenn man es anklickt.
+             Erst, wenn man 100 Mal auf gesperrte Level geklickt hat ("locked_clicks")
 
 Was man gewählt hat, steht im Spielstand (progress.py: "skin" und "trail"). Das Spiel merkt es sich
 hier, sobald es startet (choose_from) - jeder neue Stein (entities/player.py) sieht dann so aus.
+
+NEU: Was man freigeschaltet, aber im Skin-Menü noch nicht angeschaut hat (progress.py: "seen"), hat
+einen roten Punkt - an der Kachel, am SKINS-Knopf und am ACCOUNT-Knopf. Beim Freischalten kommt oben
+eine Benachrichtigung (screens/unlock_banner.py).
 """
 import gifts
 
@@ -25,6 +32,7 @@ SKINS = [
     {"id": "standard", "name": "STANDARD", "image": None, "boss": None},
     {"id": "mossy", "name": "MOSSY", "image": "mossy.png", "boss": "demon"},
     {"id": "painted", "name": "PAINTED", "image": "painted.png", "boss": "sphere"},
+    {"id": "failure", "name": "FAILURE", "image": "failure.png", "boss": None, "deaths": 100},
     {"id": "vextail", "name": "VEXTAIL", "image": "vextail.png", "boss": None, "gift": True},
 ]
 
@@ -33,7 +41,11 @@ TRAILS = [
     {"id": "lightning", "name": "LIGHTNING", "boss": "slimer"},
     {"id": "leaves", "name": "LEAVES", "boss": "empress"},
     {"id": "magic_dust", "name": "MAGIC DUST", "boss": None, "level": 50},
+    {"id": "wrong_level", "name": "WRONG LEVEL", "boss": None, "locked_clicks": 100},
 ]
+
+# Belohnungen fürs Durchhalten: so heißt der Zähler im Spielstand (progress.py) - und was man tun muss
+COUNTERS = {"deaths": "DIE {} TIMES TO UNLOCK", "locked_clicks": "CLICK LOCKED LEVELS {} TIMES TO UNLOCK"}
 
 BOSS_NAMES = {"slimer": "LORD SLIMER", "empress": "WILD EMPRESS", "demon": "WALL DEMON",
               "sphere": "MUMMIFIED SPHERE", "crystal": "SUPER CRYSTAL"}
@@ -53,11 +65,23 @@ def find(items, item_id):
     return items[0]
 
 
+def _counter(item):
+    """Wird es durch einen Zähler freigeschaltet (COUNTERS)? -> (Zähler, wie oft) - sonst (None, 0)"""
+    for counter in COUNTERS:
+        if item.get(counter) is not None:
+            return counter, item[counter]
+    return None, 0
+
+
 def is_unlocked(item, progress):
     """Freigeschaltet? Mit "level": dieses Level muss geschafft sein. Mit Boss: er muss besiegt sein.
-    Mit "gift": nur Martin und wem er folgt (gifts.py). Sonst immer."""
+    Mit "gift": nur Martin und wem er folgt (gifts.py). Mit "deaths" / "locked_clicks": so oft muss es
+    passiert sein (progress.py zählt mit). Sonst immer."""
     if item.get("gift"):
         return gifts.has_skin(progress)
+    counter, needed = _counter(item)
+    if counter is not None:
+        return getattr(progress, counter, 0) >= needed
     level = item.get("level")
     if level is not None:
         return level in getattr(progress, "completed", ())
@@ -68,13 +92,45 @@ def is_unlocked(item, progress):
     return has_defeated is not None and has_defeated(boss)
 
 
-def unlock_text(item):
-    """Was man tun muss, damit es freigeschaltet wird (für das Skin-Menü)"""
+def unlock_text(item, progress=None):
+    """Was man tun muss, damit es freigeschaltet wird (für das Skin-Menü). Mit progress steht bei
+    Zählern dabei, wie weit man schon ist (z.B. "DIE 100 TIMES TO UNLOCK - 37/100")"""
     if item.get("gift"):
         return f"ONLY PLAYERS {GIFT_OWNER} FOLLOWS GET IT"
+    counter, needed = _counter(item)
+    if counter is not None:
+        text = COUNTERS[counter].format(needed)
+        if progress is not None:
+            text += f" - {min(getattr(progress, counter, 0), needed)}/{needed}"
+        return text
     if item.get("level") is not None:
         return f"BEAT LEVEL {item['level']} TO UNLOCK"
     return f"DEFEAT {BOSS_NAMES[item['boss']]} TO UNLOCK"
+
+
+def key(kind, item):
+    """Name im Spielstand ("seen"): "skin:mossy", "trail:leaves" (Skins und Spuren heißen teils gleich)"""
+    return f"{kind}:{item['id']}"
+
+
+def rewards():
+    """Alles, was man erst freischalten muss: [("skin" / "trail", Skin / Spur)] - STANDARD nicht"""
+    return [(kind, item) for kind, items in (("skin", SKINS), ("trail", TRAILS)) for item in items
+            if item.get("gift") or item["boss"] is not None or item.get("level") is not None
+            or _counter(item)[0] is not None]
+
+
+def unlocked_keys(progress):
+    """Was dieser Spieler schon freigeschaltet hat: {"skin:mossy", ...}"""
+    return {key(kind, item) for kind, item in rewards() if is_unlocked(item, progress)}
+
+
+def new_keys(progress):
+    """Freigeschaltet, aber im Skin-Menü noch nicht angeschaut (roter Punkt)"""
+    seen = getattr(progress, "seen", None)
+    if seen is None:
+        return set()
+    return unlocked_keys(progress) - seen
 
 
 def chosen_skin():

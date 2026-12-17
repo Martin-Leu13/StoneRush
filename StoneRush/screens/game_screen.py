@@ -323,6 +323,7 @@ class GameScreen(BaseScreen):
 
         # Fell into the abyss: lose ONE life and restart the level
         if self.player.get_position().y > config.WINDOW_HEIGHT + 50:
+            self._count_death()
             remaining_lives = self.player.get_lives() - 1
             if remaining_lives > 0:
                 self._load_level(remaining_lives, invulnerable=True)
@@ -332,7 +333,15 @@ class GameScreen(BaseScreen):
 
         # No lives left (hit by enemies) -> Game Over
         if self.player.get_lives() <= 0:
+            self._count_death()
             self.game.show_game_over(self.current_level)
+
+    def _count_death(self):
+        """Gestorben (in den Abgrund gefallen oder Game Over): zählt für den Skin FAILURE (skins.py) -
+        nur in den normalen Leveln, wie alle Belohnungen"""
+        add_death = getattr(self.game.progress, "add_death", None)
+        if self.rewards and add_death is not None:
+            add_death()
 
     def render(self, surface):
         """Render the game screen: die Spielwelt (schief, wenn ein Wüstenschleim getroffen hat), darüber

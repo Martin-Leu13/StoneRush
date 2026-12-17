@@ -34,6 +34,7 @@ from screens.game_over_screen import GameOverScreen
 from screens.skin_screen import SkinScreen
 from screens.profile_screen import ProfileScreen, NameScreen
 from screens.custom_screens import CustomHubScreen, LevelPageScreen, CreatorScreen
+from screens.unlock_banner import UnlockBanner
 from systems.touch_controls import TouchControls
 from world.biome import BIOMES
 import importlib
@@ -130,6 +131,7 @@ class StoneRushGame:
         self.progress = self.profiles.progress()
         skins.choose_from(self.progress)  # Skin und Dash-Spur aus dem Spielstand
         self.register_player()
+        self.unlock_banner = UnlockBanner()  # oben: "NEW SKIN UNLOCKED!", wenn man etwas freischaltet
 
         # Current screen and the one to switch to at the start of the next frame
         self.current_screen = None
@@ -450,6 +452,7 @@ class StoneRushGame:
 
             # Update
             self.current_screen.update(delta)
+            self.unlock_banner.update(delta, self.progress)
 
             # Render (Streifen neben dem Spiel leeren, die Touch-Knöpfe zeichnet der Spielbildschirm)
             if self.side:
@@ -457,6 +460,7 @@ class StoneRushGame:
                 self.display.fill(SIDE_BAR_COLOR, (self.side + config.WINDOW_WIDTH, 0,
                                                    self.display.get_width(), self.display.get_height()))
             self.current_screen.render(self.screen)
+            self.unlock_banner.render(self.screen)  # über jedem Bildschirm
 
             # Update display
             pygame.display.flip()

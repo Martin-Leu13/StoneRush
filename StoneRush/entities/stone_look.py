@@ -10,6 +10,8 @@ Spuren:
              auch die Waldwächter und die Wild Empress verlieren), die dann zu Boden segeln
 - MAGIC DUST keine Linien - hinter dem Stein bleibt babyblauer, glitzernder Staub in der Luft hängen
              (derselbe Staub, den die Wächter der Zauberberge verlieren) und sinkt langsam herab
+- WRONG LEVEL keine Linien - hinter dem Stein sprühen rote Funken-Quadrate heraus, genau die, die ein
+             gesperrtes Level in der Levelauswahl versprüht (screens/ui.py: Sparks)
 Der Blitz wird hier im Programm als Pixel-Art gezeichnet, in den Grafik-Pixeln des Steins.
 """
 import math
@@ -26,6 +28,8 @@ DARK_RED = (165, 0, 0)
 LIGHT_RED = (255, 150, 140)
 WHITE_HOT = (255, 238, 228)
 SPARK_COLORS = [WHITE_HOT, LIGHT_RED, RED, (255, 90, 70)]
+
+DENIED_COLORS = [(255, 0, 13), (153, 0, 48)]  # die Funken eines gesperrten Levels (Levelauswahl)
 
 LIGHTNING_LENGTH = 20  # Grafik-Pixel: so lang ist die Blitz-Spur (die weißen Linien: 9)
 LIGHTNING_FRAMES = 8
@@ -74,6 +78,14 @@ class StoneLook:
         elif self.trail == "leaves":
             for _ in range(random.randint(2, 3)):
                 particles.add(ShotLeaf(x - direction * 12, y + random.uniform(-8, 4), direction))
+        elif self.trail == "wrong_level":
+            # wie beim Klick auf ein gesperrtes Level: rote Funken fliegen auseinander und fallen
+            for _ in range(random.randint(3, 5)):
+                angle = random.uniform(-1.3, 1.3)  # nach hinten, nach oben und unten gestreut
+                speed = random.uniform(40, 140)
+                particles.add(DeniedSpark(x - direction * random.uniform(6, 16), y + random.uniform(-10, 8),
+                                          -direction * speed * math.cos(angle) - direction * 30,
+                                          speed * math.sin(angle)))
         elif self.trail == "magic_dust":
             # der Staub bleibt fast stehen, wo der Stein war (so wird es eine Spur), und sinkt langsam
             for _ in range(random.randint(4, 6)):
@@ -91,6 +103,46 @@ class StoneLook:
 
     def reset(self):
         self.emit_timer = 0.0
+
+
+class DeniedSpark:
+    """Ein rotes, leuchtendes Funken-Quadrat wie die, die ein gesperrtes Level versprüht (screens/ui.py:
+    Sparks - gleiche Farben, Größen, Lebenszeit und Schwerkraft): fliegt davon, fällt, wird kleiner und
+    verglüht. Damit es auch vor hellem Himmel rot bleibt, ist es deckend (nur der Kern leuchtet dazu).
+    Passt in jedes ParticleSystem."""
+
+    GRAVITY = 200
+    _squares = {}  # (Farbe, Größe) -> Bild
+
+    def __init__(self, x, y, vx, vy):
+        self.x, self.y = x, y
+        self.vx, self.vy = vx, vy
+        self.color = random.choice(DENIED_COLORS)
+        self.size = random.randint(3, 6)
+        self.lifetime = self.max_lifetime = random.uniform(0.35, 0.75)
+
+    def update(self, delta):
+        self.lifetime -= delta
+        self.vx *= 0.985 ** (delta * 60)  # (wie Sparks: pro Bild 1,5 % langsamer)
+        self.vy += self.GRAVITY * delta
+        self.x += self.vx * delta
+        self.y += self.vy * delta
+
+    def is_dead(self):
+        return self.lifetime <= 0
+
+    def render(self, surface, camera_offset):
+        k = max(0.0, self.lifetime / self.max_lifetime)
+        s = max(1, int(self.size * (0.4 + 0.6 * k)))
+        rect = (int(self.x - camera_offset[0]) - s // 2, int(self.y - camera_offset[1]) - s // 2, s, s)
+        square = self._squares.get((self.color, s))
+        if square is None:
+            square = self._squares[(self.color, s)] = pygame.Surface((s, s))
+            square.fill(self.color)
+        square.set_alpha(int(255 * min(1.0, k * 2.5)))  # verglüht am Ende
+        surface.blit(square, rect[:2])
+        if k > 0.5:  # heller Kern (leuchtet wie bei Sparks)
+            surface.fill(tuple(int(c * k * 0.6) for c in self.color), rect, special_flags=pygame.BLEND_RGB_ADD)
 
 
 class ShotLeaf:

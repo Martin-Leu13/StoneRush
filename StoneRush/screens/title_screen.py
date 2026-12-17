@@ -1,14 +1,15 @@
 """
 Titelbildschirm: PLAY groß, darunter CUSTOM LEVELS, ACCOUNT und EXIT (im Browser ohne EXIT).
 CUSTOM LEVELS (screens/custom_screens.py) gibt es erst ab dem geschafften Level 10 - bis dahin ist
-ein Schloss darauf. ACCOUNT zeigt einen selbst, mit den SKINS (screens/skin_screen.py).
+ein Schloss darauf. ACCOUNT zeigt einen selbst, mit den SKINS (screens/skin_screen.py) - ist dort
+etwas NEU freigeschaltet, hat ACCOUNT einen roten Punkt.
 Oben links steht, wer spielt - anklicken (oder Pfeil hoch + ENTER) wechselt den Spieler
 (screens/profile_screen.py).
 """
 import math
 import pygame
 from screens.base_screen import BaseScreen
-from screens.ui import Button, Delayed, Sparks, draw_text, draw_icon, fit_scale, COLOR_HIGHLIGHT
+from screens.ui import Button, Delayed, Sparks, draw_text, draw_icon, draw_new_dot, fit_scale, COLOR_HIGHLIGHT
 from screens import pixel_font
 from entities.enemy import Enemy
 from sprite_manager import SpriteManager
@@ -49,6 +50,7 @@ class TitleScreen(BaseScreen):
             self.actions.append(action)
             x += width + gap
         self.main_count = len(self.buttons)  # die großen Knöpfe unten
+        self.account_button = self.buttons[2]
         # Wer spielt (oben links) - führt zur Spieler-Auswahl
         profiles = getattr(game, "profiles", None)
         if profiles is not None and profiles.current is not None:
@@ -155,6 +157,10 @@ class TitleScreen(BaseScreen):
             text = f"BEAT LEVEL {community.UNLOCK_LEVEL} TO UNLOCK CUSTOM LEVELS"
             draw_text(surface, text, (config.WINDOW_WIDTH // 2, 406), 2, (255, 255, 255), (255, 0, 13),
                       min(1.0, self.locked_timer * 2))
+        if skins.new_keys(getattr(self.game, "progress", None)):  # NEU im Skin-Menü: roter Punkt
+            account = self.account_button
+            draw_new_dot(surface, (account.rect.right - 4, account.rect.top + 4 + (6 if account.pressed else 0)),
+                         self.time)
         if len(self.buttons) > self.main_count:  # vor dem Namen: Männchen (wer spielt)
             player_button = self.buttons[self.main_count]
             draw_icon(surface, "player", (24, player_button.rect.centery), 3)
