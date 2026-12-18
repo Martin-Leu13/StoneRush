@@ -272,6 +272,15 @@ class CollisionSystem:
                     player.take_damage()
                 slider.push_away(player)
 
+        # Shooter: er selbst ist ein Block (siehe oben) - seine Kugeln kosten ein Leben, im Dash
+        # zerplatzen sie einfach (wie die von Lord Slimer)
+        for shooter in self.level.get_shooters():
+            for shot in shooter.shots:
+                if not shot.is_dead and player.get_bounds().colliderect(shot.get_hitbox()):
+                    shot.pop()
+                    if not player.is_ramming():
+                        player.take_damage()
+
         self._handle_boss(player)
 
     def _handle_boss(self, player):

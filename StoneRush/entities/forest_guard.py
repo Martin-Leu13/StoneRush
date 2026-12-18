@@ -213,7 +213,7 @@ _dust_images = []
 
 def make_dust_images():
     """Die babyblauen Staubkörner (einmal gezeichnet) - auch für die Spur MAGIC DUST des Steins
-    (entities/stone_look.py)"""
+    (entities/rock_look.py)"""
     if _dust_images:
         return _dust_images
     for shape, weight in DUST_SHAPES:

@@ -1,5 +1,5 @@
 """
-StoneRush Level-Editor - nur für Martin (ist im Spiel nirgends verlinkt)
+Rock Rush Level-Editor - nur für Martin (ist im Spiel nirgends verlinkt)
 
 Starten:   .venv\\Scripts\\python level_editor.py
 Optional mit Level und/oder Werkzeug, z.B.:
@@ -39,7 +39,8 @@ from entities.sliding_block import DIRECTIONS as SLIDER_DIRECTIONS
 from screens.game_screen import GameScreen
 from world.level import portal_frame, BOSS_TYPES, boss_id, layout_biome
 from world import level_file
-from world.level_file import EMPTY, GROUND, CRACKED, BACK_ROCK, WATER, SUSPICIOUS_WATER, WATER_CHARS
+from world.level_file import EMPTY, GROUND, CRACKED, SHOOTER, BACK_ROCK, WATER, SUSPICIOUS_WATER, WATER_CHARS
+from entities.shooter import Shooter
 from world.water import water_frame
 from world.biome import BIOMES, biome_of
 from main import LEVEL_MUSIC, BOSS_MUSIC, INVINCIBLE_MUSIC  # dieselbe Musik wie im Spiel
@@ -83,6 +84,7 @@ TOOLS = [
     ("sphere", "Mumien-Sphere", pygame.K_x),  # Boss von Welt 4
     ("killer", "Killer Crystal", pygame.K_k),  # zeigt immer auf den Stein, verfolgt ihn schlau
     ("crystal", "Super Crystal", pygame.K_c),  # Boss von Welt 5
+    ("shooter", "Shooter", pygame.K_o),  # unzerstörbarer Block, der rote Laserkugeln schießt
     ("invincible", "Unschlagbar", pygame.K_i),  # Power-up: rosa Smiley - rammen = unschlagbar
 ]
 # Zu lange Wörter dürfen in der Werkzeug-Liste hier umbrochen werden ("Wüsten-" / "schleim")
@@ -106,7 +108,7 @@ TOOL_INDEX = {tool: i for i, (tool, _, _) in enumerate(TOOLS)}
 # Die Werkzeug-Liste rechts: Überschriften und Werkzeuge untereinander (scrollbar)
 PALETTE_GROUPS = [
     ("Blöcke", ["ground", "cracked", "eraser"]),
-    ("Figuren", ["player", "goal", "enemy", "desert", "guard", "killer", "slider", "alpha"]),
+    ("Figuren", ["player", "goal", "enemy", "desert", "guard", "killer", "shooter", "slider", "alpha"]),
     ("Ebenen ohne Hitbox", ["background", "water", "suspicious"]),
     ("Bosse", ["boss", "empress", "demon", "sphere", "crystal"]),
     ("Power-ups", ["invincible"]),
@@ -150,6 +152,7 @@ HELP_LINES = [
     "   ersetzt das Ziel (besiegt = Level geschafft; jeder Boss geht in jeder Welt; Ziel setzen = Boss weg)",
     "W: Waldwächter - fliegt dem Stein hinterher und stößt herab (Rammen erledigt ihn)",
     "K: Killer Crystal - zeigt immer auf den Stein, verfolgt ihn schlau und stößt zu (K/W tauscht die Art)",
+    "O: Shooter - unzerstörbarer Block (man kann draufstehen), schießt rote Laserkugeln durch Wände, wenn der Stein nah ist",
     "G: Gleitstein - gleitet in Pfeilrichtung bis zum nächsten Boden-Block und zurück,",
     "   zerbricht rissige Blöcke, schiebt Schleime und zerquetscht sie (nochmal anklicken = drehen)",
     "L: Alpha-Gleitstein - wie G, aber schneller: gleitet erst los, wenn er den Stein sieht",
@@ -223,7 +226,7 @@ class LevelEditor:
     def __init__(self, level_number=1, tool=0):
         pygame.init()
         self.screen = pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT))
-        pygame.display.set_caption("StoneRush Level-Editor")
+        pygame.display.set_caption("Rock Rush Level-Editor")
         self.clock = pygame.time.Clock()
 
         self.font = pygame.font.Font(None, 24)
@@ -274,8 +277,9 @@ class LevelEditor:
         }
         # Mit dem Hintergrund-Werkzeug werden die Blöcke durchsichtig,
         # damit man sieht, was dahinter liegt
+        self.img["shooter"] = Shooter.images()[(0, 0)]  # Shooter: ein Block (in jeder Welt gleich)
         self.faded = {}
-        for name in ("ground", "cracked"):
+        for name in ("ground", "cracked", "shooter"):
             faded = self.img[name].copy()
             faded.set_alpha(90)
             self.faded[name] = faded
@@ -710,8 +714,8 @@ class LevelEditor:
     def _apply_tool(self, tool, col, row):
         layout = self.layout
         cell = (col, row)
-        if tool in ("ground", "cracked"):
-            char = GROUND if tool == "ground" else CRACKED
+        if tool in ("ground", "cracked", "shooter"):  # (der Shooter ist ein Block)
+            char = {"ground": GROUND, "cracked": CRACKED, "shooter": SHOOTER}[tool]
             if cell == layout.player or layout.get(col, row) == char:
                 return False
             layout.set(col, row, char)
@@ -1205,6 +1209,8 @@ class LevelEditor:
                     surface.blit(blocks["ground"], (x, row * CELL))
                 elif char == CRACKED:
                     surface.blit(blocks["cracked"], (x, row * CELL))
+                elif char == SHOOTER:
+                    surface.blit(blocks["shooter"], (x, row * CELL))
 
         surface.blit(self.grid_overlay, (-(scroll % CELL), 0))
 
@@ -1492,6 +1498,8 @@ class LevelEditor:
                         image.fill(colors["ground"], cell(col, row))
                     elif char == CRACKED:
                         image.fill(colors["cracked"], cell(col, row))
+                    elif char == SHOOTER:
+                        image.fill((255, 0, 13), cell(col, row))  # Shooter: rot
             if layout.boss is not None:
                 top, bottom = BOSS_TYPES[self._placed_boss()].MAP_COLORS  # Lord Slimer pink/grau, Empress grün
                 image.fill(top, cell(layout.boss[0] - 1, layout.boss[1] - 2, 3, 4))

@@ -24,8 +24,8 @@ PIXEL_W, PIXEL_H = 8, 6  # so groß wird ein Pixel im Spiel (800 x 600)
 
 WALL = (36, 36, 36)  # Wand (brickbg.png)
 CEILING = (24, 24, 24)  # Decke (brickbg.png, dunkel)
-STONE = (70, 70, 70)  # Steinring und Kanalkante (bricks.png)
-STONE_SHADE = (46, 46, 46)  # Schattenseite (bricks.png)
+ROCK = (70, 70, 70)  # Steinring und Kanalkante (bricks.png)
+ROCK_SHADE = (46, 46, 46)  # Schattenseite (bricks.png)
 HOLE = (14, 15, 20)  # in den Tunnel hinein: fast schwarz
 SLUDGE = (36, 48, 7)  # Abwasser (Moos-Grün aus brickbg.png)
 SLIME = (47, 61, 12)  # Rinnsale und Moos an der Decke (moss.png, dunkel)
@@ -65,7 +65,7 @@ def _draw_opening(image, opening):
             if d >= outer:
                 continue
             if d >= 1:
-                color = STONE_SHADE if dx * 0.5 + dy > 0.55 else STONE
+                color = ROCK_SHADE if dx * 0.5 + dy > 0.55 else ROCK
             elif y + 0.5 >= water_y:
                 color = SLUDGE
             else:
@@ -98,8 +98,8 @@ def _draw_ceiling(image):
 
 def _draw_channel(image):
     """Unten der Kanal: Steinkante (2 Zeilen), darunter Abwasser"""
-    pygame.draw.rect(image, STONE, (0, CHANNEL_Y, SIZE, 1))
-    pygame.draw.rect(image, STONE_SHADE, (0, CHANNEL_Y + 1, SIZE, 1))
+    pygame.draw.rect(image, ROCK, (0, CHANNEL_Y, SIZE, 1))
+    pygame.draw.rect(image, ROCK_SHADE, (0, CHANNEL_Y + 1, SIZE, 1))
     pygame.draw.rect(image, SLUDGE, (0, CHANNEL_Y + 2, SIZE, SIZE - CHANNEL_Y - 2))
 
 

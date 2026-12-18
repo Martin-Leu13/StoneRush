@@ -32,6 +32,11 @@ Welt 6 (Level 51-60): Raumstation - space.png (Martins Weltraum mit der Erde) wi
                                    wie im Wasser, echtes Wasser bremst dort noch mehr
                                    ("space", config.SPACE_WATER_FACTOR).
                                    Noch kein eigener Boss: der Super Crystal
+Welt 7 (nur Level 61): FINAL    - ein einziges großes Level (world/final_level.py): ganz leer, unten
+                                   5 Schichten Boden, aussehen und Physik wie Welt 1. Es ist still -
+                                   bis man THE CUBE zu nahe kommt: Dann holt ihn sich Lord Slimer und
+                                   wird zu THE CORRUPTOR (entities/corruptor.py), der alles schwarz-lila
+                                   färbt (world/corruption.py), und final.wav läuft.
 
 Im Level-Editor kann jedes Level auch das Aussehen (Biom) einer anderen Welt bekommen und jeden
 Boss haben ("biome" und "boss_type" in der Level-Datei, siehe world/level_file.py).
@@ -45,7 +50,7 @@ BOSS_IDS = {"slimer": "Lord Slimer", "empress": "Wild Empress", "demon": "Wall D
 BIOMES = [
     {
         "id": "stone",  # so steht es in der Level-Datei ("biome")
-        "name": "STONE HILLS",  # Name in der Levelauswahl
+        "name": "ROCK HILLS",  # Name in der Levelauswahl
         "editor_name": "Steinberge",  # Name im Level-Editor
         "background": "background.png",  # Hintergrundbild (100x100 Pixel-Art)
         "ground": "rock.png",  # normaler Block
@@ -162,10 +167,27 @@ BIOMES = [
 ]
 
 
+FINAL_NAME = "FINAL"  # Welt 7 und ihr einziges Level (Levelauswahl)
+
+
 def biome_of(level_number):
-    """Nummer des Bioms (0 = Welt 1) für ein Level"""
+    """Nummer des Bioms (0 = Welt 1) für ein Level - das Level FINAL (Welt 7) sieht aus wie Welt 1"""
+    if int(level_number) >= config.FINAL_LEVEL:
+        return 0
     index = (int(level_number) - 1) // config.LEVELS_PER_WORLD
     return max(0, min(len(BIOMES) - 1, index))
+
+
+def world_biome(world):
+    """Biom, dessen Landschaft man in der Levelauswahl hinter einer Welt sieht (Welt 7: Welt 1)"""
+    return biome_of(first_level(world))
+
+
+def world_name(world):
+    """Name einer Welt in der Levelauswahl ("ROCK HILLS", ... "FINAL")"""
+    if world >= config.WORLD_COUNT and first_level(world) >= config.FINAL_LEVEL:
+        return FINAL_NAME
+    return BIOMES[max(0, min(len(BIOMES) - 1, world - 1))]["name"]
 
 
 def biome_index(biome_id, default=0):

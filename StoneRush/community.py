@@ -29,7 +29,7 @@ import time
 import config
 from progress import _browser_storage
 from world.biome import BIOMES
-from world.level_file import LevelLayout, SUSPICIOUS_WATER
+from world.level_file import LevelLayout, SUSPICIOUS_WATER, SHOOTER
 from world.jump_danger import jump_danger
 import os
 
@@ -44,11 +44,12 @@ PAGE_SIZE = 12  # so viele Einträge schickt eine Anfrage (scrollt man weiter, k
 WORLD_TOOLS = {
     "ground": None, "cracked": None, "background": None, "player": None, "goal": None,
     "eraser": None, "move": None,
-    "enemy": 0, "slimer": 0,  # Welt 1 STONE HILLS: Schleim, Lord Slimer
+    "enemy": 0, "slimer": 0,  # Welt 1 ROCK HILLS: Schleim, Lord Slimer
     "guard": 1, "water": 1, "suspicious": 1, "empress": 1,  # Welt 2 FOREST: Fee, Wasser, Lotus, Wild Empress
     "slider": 2, "demon": 2,  # Welt 3 MOSSY RUINS: Gleitstein, Wall Demon
     "alpha": 3, "desert": 3, "sphere": 3,  # Welt 4 HOT DESERT: Alpha-Gleitstein, Wüstenschleim, Mumien-Sphere
     "killer": 4, "crystal": 4,  # Welt 5 MAGIC MOUNTAINS: Killer Crystal, Super Crystal
+    "shooter": 5,  # Welt 6 SPACE STATION: Shooter
     "invincible": None,  # Power-up INVINCIBLE: gibt es gleich
 }
 
@@ -61,7 +62,7 @@ def custom_unlocked(progress):
 
 
 def world_done(progress, world):
-    """Ist Welt world (0 = STONE HILLS) im normalen Spiel geschafft?"""
+    """Ist Welt world (0 = ROCK HILLS) im normalen Spiel geschafft?"""
     return progress is not None and (world + 1) * config.LEVELS_PER_WORLD in getattr(progress, "completed", ())
 
 
@@ -112,8 +113,9 @@ def danger_points(layout):
     hinauf auf dem leichtesten Weg zum Ziel (world/jump_danger.py) - ein Boss macht es mindestens HARD"""
     lotuses = sum(row.count(SUSPICIOUS_WATER) for row in layout.water)
     crystals = sum(1 for cell in layout.guards if layout.is_crystal(cell))  # (schlauer als ein Wächter)
+    shooters = sum(row.count(SHOOTER) for row in layout.cells)  # (schießen von weitem, unzerstörbar)
     enemies = (len(layout.enemies) + 0.5 * len(layout.desert_slimes) + 1.5 * len(layout.guards) + 0.5 * crystals
-               + len(layout.sliders) + 0.5 * len(layout.alpha_sliders) + lotuses)
+               + len(layout.sliders) + 0.5 * len(layout.alpha_sliders) + lotuses + 1.5 * shooters)
     danger = (enemies + jump_danger(layout)) * 100.0 / max(1, layout.width)
     if layout.boss is not None:
         danger = max(danger + 4.0, DIFFICULTIES[2][1])
@@ -495,6 +497,10 @@ class LocalBackend:
 
     def follows(self, name, other):
         return Request.now(lambda: [name, other] in self.data["follows"])
+
+    def follower_count(self, name):
+        """Wie viele Spieler diesem folgen (für den Skin POTATO, skins.py)"""
+        return Request.now(self._followers_of, name)
 
     def followers(self, name, page=0, size=PAGE_SIZE):
         names = [a for a, b in reversed(self.data["follows"]) if b == name]

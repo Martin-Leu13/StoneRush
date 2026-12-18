@@ -12,13 +12,16 @@ from entities.wall_demon import WallDemon
 from entities.mummified_sphere import MummifiedSphere
 from entities.forest_guard import ForestGuard
 from entities.killer_crystal import KillerCrystal
+from entities.shooter import Shooter
 from entities.super_crystal import SuperCrystal
+from entities.corruptor import Corruptor
 from entities.sliding_block import SlidingBlock, AlphaSlidingBlock
 from entities.power_up import POWER_UPS
 from entities.player import Player
 from enums import BlockType
 from world.level_data import LevelData
 from world import level_file
+from world import final_level
 from sprite_manager import SpriteManager
 from systems.effects import BlockShadows, PortalGlow
 from systems.slime_brain import SlimeBrain
@@ -121,6 +124,7 @@ class Level:
         self.awake_guards = None
         self.sliders = []  # Gleitsteine (gleiten hin und zurück, schieben Schleime, zerbrechen rissige Blöcke)
         self.power_ups = []  # Power-ups (entities/power_up.py) - noch nicht eingesammelt
+        self.shooters = []  # Shooter (entities/shooter.py): stehen auch als Block in block_grid
         self.frame = 0  # zählt der GameScreen hoch (für systems/enemy_bodies.py)
         self.player = None
         self.goal_bounds = None  # Ziel (None, wenn es einen Boss gibt)
@@ -129,6 +133,9 @@ class Level:
         self.level_number = level_number
         self.biome = biome_of(level_number)  # Welt: Hintergrund und Blöcke (world/biome.py)
 
+        if layout is None and final_level.is_final(level_number):
+            # Welt 7: das Level FINAL wird im Programm gebaut (world/final_level.py)
+            layout = final_level.final_layout()
         if layout is None:
             layout = level_file.load_layout(level_number)
         if layout is None and level_number > config.LEVELS_PER_WORLD:
@@ -159,7 +166,11 @@ class Level:
             for col in range(layout.width):
                 block_type = level_file.CHAR_TO_BLOCK.get(layout.get(col, row))
                 if block_type is not None:
-                    block = Block(col * size, row * size, block_type, self.biome)
+                    if block_type == BlockType.SHOOTER:  # fester Block, der schießt
+                        block = Shooter(col, row, self)
+                        self.shooters.append(block)
+                    else:
+                        block = Block(col * size, row * size, block_type, self.biome)
                     self.blocks.append(block)
                     self.block_grid[(col, row)] = block
                 if layout.get_back(col, row) == level_file.BACK_ROCK:
@@ -204,7 +215,10 @@ class Level:
 
         # Boss: ersetzt das Ziel (besiegt = Level geschafft) - jede Welt hat ihren eigenen
         if layout.boss is not None:
-            self.boss = boss_class(layout.boss_type, self.biome)(*layout.boss, self)
+            if layout.boss_type == Corruptor.ID:  # Level FINAL: erst THE CUBE, dann THE CORRUPTOR
+                self.boss = Corruptor(*layout.boss, self)
+            else:
+                self.boss = boss_class(layout.boss_type, self.biome)(*layout.boss, self)
             return
 
         # Ziel: Feld unten links, 2 Felder breit und 3 hoch
@@ -472,6 +486,23 @@ class Level:
         sich überall wie im Wasser (nur die Physik - schwimmen kann man nur im echten Wasser)"""
         return BIOMES[self.biome].get("space", False)
 
+    def set_biome(self, biome):
+        """Mitten im Level ein anderes Biom (THE CORRUPTOR reißt die Welt in andere Biome): andere
+        Blöcke und anderer Hintergrund (den holt sich der GameScreen) - im Weltraum auch die
+        Weltraum-Physik (Level.space)"""
+        biome = max(0, min(len(BIOMES) - 1, biome))
+        if biome == self.biome:
+            return
+        self.biome = biome
+        sprites = Block._sprites_for(biome)
+        for block in self.blocks:
+            if type(block) is Block and sprites.get(block.block_type) is not None:
+                block.sprite = sprites[block.block_type]
+        if self.background_cells:
+            size = config.BLOCK_SIZE
+            image = SpriteManager().get_biome_sprite(biome, "block_background")
+            self.background_image = pygame.transform.scale(image, (int(size), int(size)))
+
     def get_lotuses(self):
         return self.lotuses
 
@@ -554,6 +585,9 @@ class Level:
 
     def get_power_ups(self):
         return self.power_ups
+
+    def get_shooters(self):
+        return self.shooters
 
     def remove_used_power_ups(self):
         """Eingesammelte (und aus dem Level gefallene) Power-ups weg"""

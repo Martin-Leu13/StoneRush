@@ -5,7 +5,7 @@ Namens-Eingabe (screens/profile_screen.py):
 Keyboard      Text eintippen: Tastatur oder Tasten auf dem Bildschirm (fürs Handy)
 Backdrop      Hintergrund: Himmel, abgedunkelt, mit aufsteigender Glut
 PlayHost      Stellvertreter fürs Spiel, solange ein Custom Level gespielt oder im Maker getestet wird
-StonePreview  der Stein eines Spielers mit Skin, der mit seiner Dash-Spur hin und her dasht
+RockPreview  der Stein eines Spielers mit Skin, der mit seiner Dash-Spur hin und her dasht
 Tabs          Reiter (z.B. NEWEST / SEARCH / CREATE)
 ListView      Karten (Level, Spieler oder eigene Entwürfe) - zu viele: runterscrollen
 level_picture Bild eines Levels (wie eine Mini-Karte, mit dem Hintergrund seiner Welt)
@@ -18,11 +18,11 @@ from screens.ui import (Button, draw_text, draw_icon, panel, add_halo, fit_scale
                         U, COLOR_HIGHLIGHT, GLOW_GOLD)
 from screens.game_over_screen import GameOverScreen
 from world.sky import Sky
-from entities.stone_look import StoneLook
+from entities.rock_look import RockLook
 from particle_system import ParticleSystem
 from sprite_manager import SpriteManager
 from world.biome import BIOMES
-from world.level_file import LevelLayout, GROUND, CRACKED, BACK_ROCK, WATER, SUSPICIOUS_WATER
+from world.level_file import LevelLayout, GROUND, CRACKED, SHOOTER, BACK_ROCK, WATER, SUSPICIOUS_WATER
 import community
 import config
 
@@ -308,7 +308,7 @@ class Keyboard:
 # ================================================================== Stein-Vorschau
 
 
-class StonePreview:
+class RockPreview:
     """Der Stein eines Spielers mit seinem Skin: steht, dasht mit seiner Dash-Spur nach rechts,
     steht, dasht zurück (wie im Skin-Menü)"""
 
@@ -344,10 +344,10 @@ class StonePreview:
         self.set_look(skin, trail)
 
     def set_look(self, skin, trail):
-        self.look = StoneLook(skin, trail)
+        self.look = RockLook(skin, trail)
         self.particles.clear()
 
-    def _stone(self):
+    def _rock(self):
         dash_time = (self.dash_to - self.dash_from) / config.PLAYER_RAM_SPEED
         half = self.STAND_TIME + dash_time
         t = self.time % (2 * half)
@@ -360,7 +360,7 @@ class StonePreview:
 
     def update(self, delta):
         self.time += delta
-        x, right, dashing = self._stone()
+        x, right, dashing = self._rock()
         if dashing:
             y = self.small.get_height() - self.GROUND - config.PLAYER_SIZE / 2
             self.look.emit(self.particles, x + config.PLAYER_SIZE / 2, y, 1 if right else -1, delta)
@@ -372,7 +372,7 @@ class StonePreview:
         surface.blit(panel(frame.width, frame.height, BOX_THEME, depth=2), frame.topleft)
         small = self.small
         small.blit(self.back, (0, 0))
-        x, right, dashing = self._stone()
+        x, right, dashing = self._rock()
         y = small.get_height() - self.GROUND - int(config.PLAYER_SIZE)
         if dashing:
             image, trail = self.look.dash_image(self.time)
@@ -387,16 +387,16 @@ class StonePreview:
         surface.blit(pygame.transform.scale(small, self.rect.size), self.rect.topleft)
 
 
-def stone_icon(skin, size=44):
+def rock_icon(skin, size=44):
     """Der stehende Stein mit Skin, klein (für Spieler-Karten)"""
     key = (skin, size)
-    image = _stone_icons.get(key)
+    image = _rock_icons.get(key)
     if image is None:
-        image = _stone_icons[key] = pygame.transform.scale(StoneLook(skin, "standard").idle, (size, size))
+        image = _rock_icons[key] = pygame.transform.scale(RockLook(skin, "standard").idle, (size, size))
     return image
 
 
-_stone_icons = {}
+_rock_icons = {}
 
 
 # ==================================================================== Level-Bild
@@ -433,10 +433,12 @@ def level_picture(layout, cell, key=None):
             if layout.back[row][col] == BACK_ROCK:
                 fill(colors["back"], col, row)
             char = layout.cells[row][col]
-            if char in (GROUND, CRACKED):
+            if char == SHOOTER:
+                fill((255, 0, 13), col, row)  # Shooter: rot (ein Gegner)
+            elif char in (GROUND, CRACKED):
                 color = colors["ground"] if char == GROUND else colors["cracked"]
                 fill(color, col, row)
-                if row == 0 or layout.cells[row - 1][col] not in (GROUND, CRACKED):
+                if row == 0 or layout.cells[row - 1][col] not in (GROUND, CRACKED, SHOOTER):
                     image.fill(lighten(color, 0.35), (col * cell, row * cell, cell, max(1, cell // 3)))  # Kante oben
             water = layout.water[row][col]
             if water in (WATER, SUSPICIOUS_WATER):
@@ -517,7 +519,7 @@ def draw_creator_card(surface, rect, creator, hover=False):
     if hover:
         add_halo(surface, rect, GLOW_GOLD, 0.45, spread=12)
     surface.blit(panel(rect.width, rect.height, CARD_HOVER if hover else CARD_THEME, depth=2), rect.topleft)
-    icon = stone_icon(creator.get("skin", "standard"), 52)
+    icon = rock_icon(creator.get("skin", "standard"), 52)
     surface.blit(icon, (rect.x + 20, rect.centery - 26))
     draw_text(surface, creator["name"], (rect.x + 96, rect.centery - 12), 4,
               COLOR_HIGHLIGHT if hover else (255, 255, 255), anchor="midleft")

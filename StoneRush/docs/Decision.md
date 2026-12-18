@@ -1,4 +1,4 @@
-# StoneRush - Design Decisions
+# Rock Rush - Design Decisions
 
 ## Technologie-Entscheidungen
 

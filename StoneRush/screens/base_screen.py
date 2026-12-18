@@ -9,7 +9,7 @@ class BaseScreen(ABC):
     """Abstract base class for game screens"""
 
     def __init__(self, game):
-        # game: StoneRushGame (main.py) - für Bildschirmwechsel und Spielfortschritt
+        # game: RockRushGame (main.py) - für Bildschirmwechsel und Spielfortschritt
         self.game = game
 
     def uses_touch(self):

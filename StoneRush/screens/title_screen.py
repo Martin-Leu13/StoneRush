@@ -18,7 +18,7 @@ import community
 import skins
 import config
 
-TITLE = "STONERUSH"
+TITLE = "ROCK RUSH"
 TITLE_SCALE = 9  # ein Schrift-Pixel = 9 Bildschirm-Pixel
 TITLE_COLOR = (255, 194, 14)  # Feuer-Gelb wie Lord Slimers Flammen
 TITLE_GLOW = (255, 110, 0)
@@ -175,7 +175,7 @@ class TitleScreen(BaseScreen):
         draw_text(surface, hint, (config.WINDOW_WIDTH // 2, 584), 2, (255, 255, 255))
 
     def _render_title(self, surface):
-        """STONERUSH: Buchstaben schweben in einer Welle, dahinter pulsierendes Leuchten"""
+        """ROCK RUSH: Buchstaben schweben in einer Welle, dahinter pulsierendes Leuchten"""
         base_y = 112 + math.sin(self.time * 2) * 5
         pulse = 0.75 + 0.25 * math.sin(self.time * 3.1)
         spread = 30

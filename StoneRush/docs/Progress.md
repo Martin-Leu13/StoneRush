@@ -1,4 +1,4 @@
-# StoneRush - Development Progress
+# Rock Rush - Development Progress
 
 ## 2025-12-30 - Session 1: Bug Fixes & Block Sprites
 

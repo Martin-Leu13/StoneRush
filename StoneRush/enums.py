@@ -22,3 +22,4 @@ class BlockType(Enum):
     EMPTY = "empty"
     GROUND = "ground"
     CRACKED = "cracked"
+    SHOOTER = "shooter"  # unzerstörbares Geschütz (entities/shooter.py) - fest wie ein Block

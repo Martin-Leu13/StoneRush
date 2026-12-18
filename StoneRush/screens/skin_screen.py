@@ -11,6 +11,10 @@ antippen). Dann platzt der Punkt und es ist nicht mehr neu (progress.py: "seen")
 
 Den Skin VEXTAIL haben nur Martin und die Spieler, denen er folgt (gifts.py).
 
+Die Kacheln sind immer gleich groß. Passen nicht alle in eine Reihe, scrollt die Reihe nach links
+und rechts: ziehen (Maus / Finger), Mausrad, Pfeiltasten - oder die Pfeile am Rand antippen. Die
+Pfeile zeigen, dass dort noch mehr kommt (mit rotem Punkt, wenn dort etwas Neues ist).
+
 Steuerung: Pfeiltasten + ENTER (oder Maus / Finger), ESC = zurück zum Titelbildschirm.
 """
 import math
@@ -18,7 +22,7 @@ import pygame
 from screens.base_screen import BaseScreen
 from screens.ui import (Button, Delayed, Sparks, draw_text, draw_icon, draw_new_dot, panel, add_halo, fit_scale,
                         U, DEPTH, THEMES, PRESS_DOWN, COLOR_HIGHLIGHT, GLOW_GOLD)
-from entities.stone_look import StoneLook
+from entities.rock_look import RockLook
 from particle_system import ParticleSystem
 from sprite_manager import SpriteManager
 from world.sky import Sky
@@ -30,9 +34,12 @@ ZOOM = 2  # ... doppelt so groß wie im Spiel
 GROUND = 22  # Spiel-Pixel: so hoch ist der Boden in der Vorschau
 DASH_FROM, DASH_TO = 40, 190  # Spiel-Pixel: zwischen hier und da dasht der Stein hin und her
 STAND_TIME = 0.7  # s steht er, dann dasht er (so lange wie im Spiel)
-TILE_SIZE = (210, 54)  # so groß ist eine Kachel höchstens ...
-TILE_GAP = 14
-TILE_ROW_WIDTH = 770  # ... bei vielen Kacheln werden sie schmaler: eine Reihe wird höchstens so breit
+TILE_SIZE = (142, 54)  # so groß ist jede Kachel (immer gleich groß) ...
+TILE_GAP = 12
+VISIBLE = 5  # ... so viele passen nebeneinander - sind es mehr, scrollt die Reihe nach links / rechts
+STEP = TILE_SIZE[0] + TILE_GAP  # px: eine Kachel weiter
+DRAG_START = 8  # px: so weit muss man ziehen, damit es Scrollen statt Antippen ist
+SCROLL_SPEED = 14  # so schnell gleitet die Reihe an ihren Platz
 NAME_SCALE = 2  # Schriftgröße der Namen auf den Kacheln (lange Namen: zwei Zeilen)
 ROWS = [("SKIN", skins.SKINS, "skin", 342), ("DASH TRAIL", skins.TRAILS, "trail", 438)]
 BACK_ROW = len(ROWS)
@@ -50,16 +57,16 @@ class SkinScreen(BaseScreen):
         self.sparks = Sparks()
         self.delayed = Delayed()
         self.back_button = Button("BACK", (config.WINDOW_WIDTH // 2, 545), size=(201, 54), scale=4)
-        self.tiles = []  # pro Zeile: Rechtecke der Kacheln
-        for _, items, _, y in ROWS:
-            count = len(items)
-            tile_w = min(TILE_SIZE[0], (TILE_ROW_WIDTH - (count - 1) * TILE_GAP) // count)
-            width = count * tile_w + (count - 1) * TILE_GAP
-            left = (config.WINDOW_WIDTH - width) // 2
-            self.tiles.append([pygame.Rect(left + i * (tile_w + TILE_GAP), y - TILE_SIZE[1] // 2,
-                                           tile_w, TILE_SIZE[1]) for i in range(count)])
+        self.tiles = [[] for _ in ROWS]  # pro Zeile: Rechtecke der Kacheln (wandern beim Scrollen mit)
+        self.scroll = [0.0] * len(ROWS)  # px: so weit ist jede Reihe nach links geschoben ...
+        self.scroll_to = [0.0] * len(ROWS)  # ... und dahin gleitet sie (immer genau an eine Kachel)
+        self.press = None  # Maus / Finger gedrückt: [Zeile, Kachel oder None, x, scroll, wird gezogen?]
         chosen = skins.find(skins.SKINS, skins.chosen_skin())
         self.focus = (0, skins.SKINS.index(chosen))
+        for row in range(len(ROWS)):
+            self._reveal(row, self._chosen_col(row))  # das Gewählte ist gleich zu sehen
+        self.scroll = list(self.scroll_to)
+        self._layout()
         self.tile_anim = {}  # (Zeile, Spalte) -> ["press" oder "denied", Sekunden]
         self.new = skins.new_keys(getattr(game, "progress", None))  # NEU freigeschaltet: roter Punkt (skins.key)
         self.particles = ParticleSystem()
@@ -80,6 +87,63 @@ class SkinScreen(BaseScreen):
         block = pygame.transform.scale(sprites.get_biome_sprite(0, "block_ground"), (32, 32))
         for x in range(0, w, 32):
             self.preview_back.blit(block, (x, h - GROUND))
+
+    # ------------------------------------------------------------------ Scrollen
+
+    @staticmethod
+    def _max_scroll(row):
+        return max(0, len(ROWS[row][1]) - VISIBLE) * STEP
+
+    @staticmethod
+    def _view(row):
+        """Der sichtbare Streifen einer Reihe (links und rechts daneben: die Pfeile)"""
+        count = min(VISIBLE, len(ROWS[row][1]))
+        width = count * TILE_SIZE[0] + (count - 1) * TILE_GAP
+        return pygame.Rect((config.WINDOW_WIDTH - width) // 2, ROWS[row][3] - TILE_SIZE[1] // 2,
+                           width, TILE_SIZE[1])
+
+    def _layout(self):
+        """Wo die Kacheln gerade sind"""
+        for row in range(len(ROWS)):
+            view = self._view(row)
+            left = view.left - int(round(self.scroll[row]))
+            self.tiles[row] = [pygame.Rect(left + col * STEP, view.top, *TILE_SIZE)
+                               for col in range(len(ROWS[row][1]))]
+
+    def _scroll_row(self, row, target):
+        self.scroll_to[row] = float(max(0, min(self._max_scroll(row), target)))
+
+    def _first(self, row):
+        """Die erste ganz sichtbare Kachel (wenn die Reihe an ihrem Platz ist)"""
+        return int(round(self.scroll_to[row] / STEP))
+
+    def _reveal(self, row, col):
+        """Die Reihe so scrollen, dass diese Kachel ganz zu sehen ist"""
+        first = min(self._first(row), col)
+        first = max(first, col - VISIBLE + 1)
+        self._scroll_row(row, first * STEP)
+
+    def _scroll_steps(self, row, steps):
+        self._scroll_row(row, (self._first(row) + steps) * STEP)
+
+    def _can_scroll(self, row, direction):
+        if direction < 0:
+            return self.scroll_to[row] > 0
+        return self.scroll_to[row] < self._max_scroll(row)
+
+    def _arrow_rect(self, row, direction):
+        """Der Rand neben den Kacheln: Dort ist der Pfeil - antippen scrollt eine Kachel weiter"""
+        view = self._view(row)
+        if direction < 0:
+            return pygame.Rect(0, view.top, view.left, view.height)
+        return pygame.Rect(view.right, view.top, config.WINDOW_WIDTH - view.right, view.height)
+
+    def _row_at(self, pos):
+        for row in range(len(ROWS)):
+            view = self._view(row)
+            if view.top <= pos[1] < view.bottom and 0 <= pos[0] < config.WINDOW_WIDTH:
+                return row
+        return None
 
     # ------------------------------------------------------------------ Auswahl
 
@@ -131,14 +195,23 @@ class SkinScreen(BaseScreen):
         if self.delayed.busy:
             return  # BACK wurde gerade gedrückt
         if event.type == pygame.MOUSEMOTION:
+            if self.press is not None:
+                self._drag(event.pos)
+                return
             hovered = self._item_at(event.pos)
             if hovered is not None:
                 self.focus = hovered
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-            clicked = self._item_at(event.pos)
-            if clicked is not None:
-                self.focus = clicked
-                self._activate()
+            self._press(event.pos)
+        elif event.type == pygame.MOUSEBUTTONUP and event.button == 1:
+            self._release(event.pos)
+        elif event.type == pygame.MOUSEWHEEL:
+            row = self._row_at(pygame.mouse.get_pos())  # die Reihe unter der Maus ...
+            if row is None:
+                row = self.focus[0] if self.focus[0] < BACK_ROW else 0  # ... sonst die ausgewählte
+            steps = event.x if event.x else -event.y
+            if steps:
+                self._scroll_steps(row, 1 if steps > 0 else -1)
         elif event.type == pygame.KEYDOWN:
             if event.key in (pygame.K_ESCAPE, pygame.K_BACKSPACE):
                 self.focus = (BACK_ROW, 0)
@@ -152,10 +225,57 @@ class SkinScreen(BaseScreen):
         if self.back_button.contains(pos):
             return (BACK_ROW, 0)
         for row, rects in enumerate(self.tiles):
+            view = self._view(row)
+            if not view.left <= pos[0] < view.right:
+                continue  # (halb hinausgeschobene Kacheln: nur, was man von ihnen sieht)
             for col, rect in enumerate(rects):
                 if rect.collidepoint(pos):
                     return (row, col)
         return None
+
+    def _press(self, pos):
+        """Maus / Finger runter: BACK gleich - eine Kachel erst beim Loslassen (vielleicht wird gezogen)"""
+        if self.back_button.contains(pos):
+            self.focus = (BACK_ROW, 0)
+            self._activate()
+            return
+        for row in range(len(ROWS)):
+            for direction in (-1, 1):
+                if self._can_scroll(row, direction) and self._arrow_rect(row, direction).collidepoint(pos):
+                    self._scroll_steps(row, direction)  # Pfeil: eine Kachel weiter
+                    return
+        row = self._row_at(pos)
+        if row is None:
+            return
+        tile = self._item_at(pos)
+        if tile is not None:
+            self.focus = tile
+        self.press = [row, tile, pos[0], self.scroll[row], False]
+
+    def _drag(self, pos):
+        """Gezogen: die Reihe folgt dem Finger"""
+        row, tile, x, start, dragging = self.press
+        if self._max_scroll(row) == 0 or (not dragging and abs(pos[0] - x) <= DRAG_START):
+            return  # (die Reihe passt ganz auf den Bildschirm - oder noch nicht weit genug gezogen)
+        self.press[4] = True
+        self.scroll[row] = max(0.0, min(float(self._max_scroll(row)), start - (pos[0] - x)))
+        self.scroll_to[row] = self.scroll[row]
+        self._layout()
+
+    def _release(self, pos):
+        if self.press is None:
+            return
+        row, tile, x, start, dragging = self.press
+        self.press = None
+        if dragging:  # an einer Kachel einrasten - weiter in die Richtung, in die man geschoben hat
+            first = self.scroll[row] / STEP
+            moved = self.scroll[row] - start
+            if abs(moved) > STEP * 0.2:
+                first = math.ceil(first) if moved > 0 else math.floor(first)
+            self._scroll_row(row, round(first) * STEP)
+        elif tile is not None and self._item_at(pos) == tile:
+            self.focus = tile
+            self._activate()
 
     def _move(self, key):
         row, col = self.focus
@@ -170,6 +290,8 @@ class SkinScreen(BaseScreen):
             row += 1
             col = self._chosen_col(row) if row < BACK_ROW else 0
         self.focus = (row, col)
+        if row < BACK_ROW:
+            self._reveal(row, col)  # die Reihe scrollt mit
 
     def _chosen_col(self, row):
         """In einer Zeile: die Spalte des Gewählten (dort landet man mit hoch / runter)"""
@@ -215,12 +337,19 @@ class SkinScreen(BaseScreen):
         for anim in self.tile_anim.values():
             anim[1] += delta
         self.tile_anim = {k: a for k, a in self.tile_anim.items() if a[1] < 0.6}
+        for row in range(len(ROWS)):
+            if self.press is not None and self.press[0] == row and self.press[4]:
+                continue  # (wird gerade gezogen: folgt dem Finger)
+            gap = self.scroll_to[row] - self.scroll[row]
+            self.scroll[row] = (self.scroll_to[row] if abs(gap) < 0.5 else
+                                self.scroll[row] + gap * min(1.0, delta * SCROLL_SPEED))
+        self._layout()
         self._update_preview(delta)
         self._check_seen()
         self.sparks.update(delta)
         self.delayed.update(delta)
 
-    def _stone(self):
+    def _rock(self):
         """Wo der Stein in der Vorschau gerade ist: (x, nach rechts?, dasht er?) - er steht, dasht
         nach rechts, steht, dasht zurück (so weit und so schnell wie im Spiel)"""
         dash_time = (DASH_TO - DASH_FROM) / config.PLAYER_RAM_SPEED
@@ -238,9 +367,9 @@ class SkinScreen(BaseScreen):
         key = self._shown()
         if key != self.look_key:
             self.look_key = key
-            self.look = StoneLook(*key)
+            self.look = RockLook(*key)
             self.particles.clear()
-        x, right, dashing = self._stone()
+        x, right, dashing = self._rock()
         if dashing:
             y = self.preview.get_height() - GROUND - config.PLAYER_SIZE / 2
             self.look.emit(self.particles, x + config.PLAYER_SIZE / 2, y, 1 if right else -1, delta)
@@ -256,8 +385,7 @@ class SkinScreen(BaseScreen):
 
         for row, (label, items, _, y) in enumerate(ROWS):
             draw_text(surface, label, (center_x, y - 44), 3, COLOR_HIGHLIGHT, GLOW_GOLD, 0.6)
-            for col in range(len(items)):
-                self._render_tile(surface, row, col)
+            self._render_row(surface, row)
 
         draw_text(surface, self._info(), (center_x, 492), fit_scale(self._info(), 760, 2), (255, 255, 255))
         self.back_button.render(surface)
@@ -282,7 +410,7 @@ class SkinScreen(BaseScreen):
 
         small = self.preview
         small.blit(self.preview_back, (0, 0))
-        x, right, dashing = self._stone()
+        x, right, dashing = self._rock()
         y = small.get_height() - GROUND - int(config.PLAYER_SIZE)
         look = self.look
         if dashing:
@@ -316,6 +444,31 @@ class SkinScreen(BaseScreen):
         for i, line in enumerate(lines):
             y = center[1] - 1 + (i - (len(lines) - 1) / 2) * 8 * scale
             draw_text(surface, line, (center[0], int(round(y))), scale, color, glow, 0.8)
+
+    def _render_row(self, surface, row):
+        """Die Kacheln einer Reihe - scrollt sie, nur im sichtbaren Streifen (dazu die Pfeile)"""
+        if self._max_scroll(row) == 0:
+            for col in range(len(ROWS[row][1])):
+                self._render_tile(surface, row, col)
+            return
+        view = self._view(row)
+        clip = pygame.Rect(view.left - TILE_GAP + 1, view.top - 24, view.width + 2 * TILE_GAP - 2, view.height + 48)
+        old_clip = surface.get_clip()
+        surface.set_clip(clip.clip(old_clip))
+        for col, rect in enumerate(self.tiles[row]):
+            if rect.right > clip.left - 20 and rect.left < clip.right + 20:
+                self._render_tile(surface, row, col)
+        surface.set_clip(old_clip)
+        first = self._first(row)
+        for direction in (-1, 1):
+            if not self._can_scroll(row, direction):
+                continue
+            area = self._arrow_rect(row, direction)
+            nudge = int(round(2 * (0.5 + 0.5 * math.sin(self.time * 5)))) * direction  # wippt nach außen
+            draw_icon(surface, "arrow_right", (area.centerx + nudge, area.centery), 2, flip=direction < 0)
+            hidden = range(0, first) if direction < 0 else range(first + VISIBLE, len(ROWS[row][1]))
+            if any(self._key(row, col) in self.new for col in hidden):  # dort ist etwas NEU
+                draw_new_dot(surface, (area.centerx, area.top - 4), self.time)
 
     def _render_tile(self, surface, row, col):
         rect = self.tiles[row][col]

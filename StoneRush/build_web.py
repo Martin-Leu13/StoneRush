@@ -1,5 +1,5 @@
 """
-Baut die Browser-Version von StoneRush (Python läuft als WebAssembly, mit pygbag).
+Baut die Browser-Version von Rock Rush (Python läuft als WebAssembly, mit pygbag).
 
 Einmalig installieren:   .venv\\Scripts\\python -m pip install pygbag soundfile
 Bauen:                   .venv\\Scripts\\python build_web.py
@@ -35,7 +35,8 @@ EXCLUDE_SCRIPTS = {"level_editor.py", "build_web.py", "extract_blocks.py", "proc
 # Ordner mit Spiel-Code
 CODE_PACKAGES = ["entities", "screens", "systems", "world"]
 # Musik: wird für den Browser in das viel kleinere OGG-Format umgewandelt
-MUSIC_FILES = ["title.wav", "W1.wav", "boss.wav", "W2.wav", "W3.wav", "W4.wav", "W5.wav", "W6.wav", "invincible.wav"]
+MUSIC_FILES = ["title.wav", "W1.wav", "boss.wav", "W2.wav", "W3.wav", "W4.wav", "W5.wav", "W6.wav", "invincible.wav", "final.wav",
+               "editor.wav"]
 # Die Stücke sind bis an die Grenze laut (Spitzen bei 100 %). Nach dem Umwandeln in OGG ragen
 # einzelne Spitzen sogar darüber (bis 105 %) - das Handy schneidet sie ab, das kratzt. Etwas
 # leiser (-1 dB, hört man kaum) bleibt alles darunter.
@@ -130,7 +131,7 @@ def make_icon():
 
 def run_pygbag(icon_path):
     command = [sys.executable, "-m", "pygbag", "--build",
-               "--title", "StoneRush", "--icon", icon_path, STAGE_DIR]
+               "--title", "Rock Rush", "--icon", icon_path, STAGE_DIR]
     subprocess.run(command, check=True)
     shutil.rmtree(OUT_DIR, ignore_errors=True)
     shutil.copytree(os.path.join(STAGE_DIR, "build", "web"), OUT_DIR)
@@ -138,7 +139,7 @@ def run_pygbag(icon_path):
 
 # Ergänzungen für die Webseite, vor allem fürs Smartphone
 MOBILE_CSS = """
-<style id="stonerush-mobile">
+<style id="rockrush-mobile">
     /* Spielen mit dem Finger: kein Scrollen, Zoomen, Markieren oder Kontextmenü */
     html, body {{
         overscroll-behavior: none; touch-action: none;
@@ -184,7 +185,7 @@ ROTATE_HINT = '<div id="rotate-hint"><span>&#x21bb; Turn your phone sideways for
 # Ist das Spiel in eine andere Webseite eingebettet (iframe), sollen Pfeiltasten und Leertaste
 # nur das Spiel steuern und nicht die Webseite drumherum scrollen
 NO_SCROLL_KEYS = """
-<script id="stonerush-keys">
+<script id="rockrush-keys">
     window.addEventListener("keydown", function (event) {
         if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " ", "Spacebar", "PageUp", "PageDown",
              "Home", "End"].indexOf(event.key) >= 0) {
@@ -197,11 +198,11 @@ NO_SCROLL_KEYS = """
 # Musik direkt vom Browser abspielen (Web Audio). Normalerweise mischt pygame die Musik zwischen
 # zwei Bildern des Spiels - auf dem Handy kommt es damit oft zu spät, und die Musik knackt. Der
 # Browser spielt sie dagegen in einem eigenen Faden ab, unabhängig davon, wie viel das Spiel gerade
-# zu tun hat, und wiederholt sie nahtlos. main.py ruft window.stonerushMusic.play(pfad) auf.
+# zu tun hat, und wiederholt sie nahtlos. main.py ruft window.rockrushMusic.play(pfad) auf.
 # Kann der Browser das Format nicht (state() == "failed"), nimmt main.py wieder pygame.
 WEB_MUSIC = """
-<script id="stonerush-music">
-window.stonerushMusic = (function () {
+<script id="rockrush-music">
+window.rockrushMusic = (function () {
     var ctx = null, out = null, current = null, token = 0, state = "idle", cache = [];
     function context() {
         if (!ctx) {
@@ -271,11 +272,11 @@ window.stonerushMusic = (function () {
                     current = {source: source, gain: gain};
                     state = "playing";
                 }, function (error) {
-                    console.warn("StoneRush: Browser kann die Musik nicht abspielen", path, error);
+                    console.warn("Rock Rush: Browser kann die Musik nicht abspielen", path, error);
                     if (my === token) { state = "failed"; }
                 });
             } catch (error) {
-                console.warn("StoneRush: Musik nicht gefunden", path, error);
+                console.warn("Rock Rush: Musik nicht gefunden", path, error);
                 state = "failed";
             }
         },
@@ -291,8 +292,8 @@ window.stonerushMusic = (function () {
 # Eingebettet (iframe) braucht der iframe allow="fullscreen" (siehe EMBED_CODE).
 # Auf dem iPhone gibt es kein Vollbild für Webseiten: available() ist dann false.
 WEB_FULLSCREEN = """
-<script id="stonerush-fullscreen">
-window.stonerushFullscreen = (function () {
+<script id="rockrush-fullscreen">
+window.rockrushFullscreen = (function () {
     var doc = document;
     function active() { return !!(doc.fullscreenElement || doc.webkitFullscreenElement); }
     return {
@@ -309,9 +310,9 @@ window.stonerushFullscreen = (function () {
                     var request = el.requestFullscreen || el.webkitRequestFullscreen;
                     if (request) { result = request.call(el); }
                 }
-                if (result && result.catch) { result.catch(function (e) { console.warn("StoneRush: Vollbild", e); }); }
+                if (result && result.catch) { result.catch(function (e) { console.warn("Rock Rush: Vollbild", e); }); }
             } catch (e) {
-                console.warn("StoneRush: Vollbild geht nicht", e);
+                console.warn("Rock Rush: Vollbild geht nicht", e);
             }
         }
     };
@@ -322,7 +323,7 @@ window.stonerushFullscreen = (function () {
 # Code zum Einbinden in eine eigene Webseite: das Spiel im Seitenverhältnis 4:3, höchstens 1200 px breit
 EMBED_MAX_WIDTH = 1200
 EMBED_CODE = """<div style="max-width: {max_w}px; margin: 0 auto;">
-  <iframe src="{src}" title="StoneRush"
+  <iframe src="{src}" title="Rock Rush"
           style="display: block; width: 100%; aspect-ratio: {w} / {h}; border: 0;"
           allow="autoplay; fullscreen" allowfullscreen></iframe>
 </div>"""
@@ -332,7 +333,7 @@ EMBED_PAGE = """<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>StoneRush einbinden</title>
+<title>Rock Rush einbinden</title>
 <link rel="icon" href="favicon.png">
 <style>
     body {{ font: 16px/1.5 arial, sans-serif; max-width: 860px; margin: 24px auto; padding: 0 16px;
@@ -342,7 +343,7 @@ EMBED_PAGE = """<!DOCTYPE html>
 </style>
 </head>
 <body>
-<h1>StoneRush auf der eigenen Webseite</h1>
+<h1>Rock Rush auf der eigenen Webseite</h1>
 <p>So sieht das Spiel eingebettet in eine Webseite aus (einmal ins Spiel klicken zum Starten):</p>
 
 {demo}
@@ -415,7 +416,7 @@ def serve(port):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Browser-Version von StoneRush bauen")
+    parser = argparse.ArgumentParser(description="Browser-Version von Rock Rush bauen")
     parser.add_argument("--test", action="store_true", help="danach einen Test-Server starten")
     parser.add_argument("--port", type=int, default=8000)
     args = parser.parse_args()

@@ -8,6 +8,11 @@ Trifft ein Wüstenschleim, steht die Spielwelt ein paar Sekunden schief (systems
 die Anzeige bleibt gerade.
 Rammt der Stein ein Power-up INVINCIBLE (entities/power_up.py), läuft invincible.wav statt der
 Level-Musik - so lange ist er unschlagbar, danach kommt die Level-Musik wieder.
+Level FINAL (Welt 7, entities/corruptor.py): erst ist es still, sobald THE CORRUPTOR erscheint läuft
+final.wav, die Welt wird schwarz-lila (world/corruption.py) - und nach dem Sieg wird der Bildschirm
+dunkler und es steht da: VICTORY! Der Endboss führt auch die Kamera wie im Kino: Kinobalken oben und
+unten, Zoom auf ihn, Kippen und Drehen (systems/screen_spin.py), Zeitlupe, große Titel - und er reißt
+die Welt in andere Biome (dann gibt es hier den Hintergrund des neuen Bioms).
 
 Custom Levels (screens/custom_screens.py) und der Test im Level-Maker spielen auch hier: mit dem
 Level (layout) und seinem Namen (title) - "game" ist dann ein Stellvertreter, der weiß, wohin es danach geht.
@@ -26,7 +31,8 @@ from systems.screen_spin import ScreenSpin
 from sprite_manager import SpriteManager
 from particle_system import ParticleSystem
 from world.sky import Sky
-from world.biome import world_of
+from world.biome import world_of, BIOMES
+from world.corruption import Corruption
 import config
 
 
@@ -35,6 +41,10 @@ class GameScreen(BaseScreen):
 
     LEVEL_COMPLETE_DELAY = 2.0  # Sekunden "LEVEL COMPLETE", dann Levelauswahl
     VICTORY_DELAY = 3.0  # nach dem letzten Level etwas länger
+    FINALE_DELAY = 8.0  # nach dem Endboss (Level FINAL) noch länger: VICTORY! auf dunklem Bildschirm
+    FINALE_DARK = 1.5  # s: so lange wird der Bildschirm dunkler ...
+    FINALE_DARKNESS = 175  # ... bis er so dunkel ist (0-255)
+    CINEMA_BARS = 62  # px: so hoch sind die Kinobalken oben und unten (Endboss in großen Momenten)
 
     def __init__(self, game, level_number, layout=None, title=None):
         super().__init__(game)
@@ -64,6 +74,9 @@ class GameScreen(BaseScreen):
         self.ui_sparks = Sparks()  # Funken des Pause-Knopfs (laufen auch in der Pause)
         self.spin = ScreenSpin()  # schiefer Bildschirm nach einem Treffer vom Wüstenschleim
         self.power_music = False  # läuft gerade invincible.wav? (dann ist der Stein unschlagbar)
+        self.boss_music = None  # Level FINAL: welche Musik der Endboss gerade will ("silent" / "final")
+        self.corruption = None  # Level FINAL: die schwarz-lila Welt (world/corruption.py)
+        self._dark = None
 
     def show(self):
         """Initialize the game screen"""
@@ -71,6 +84,11 @@ class GameScreen(BaseScreen):
         # Hintergrund der Welt des Levels (im Wald: Wald mit fallenden Blättern) - im Editor kann
         # ein Level auch das Aussehen einer anderen Welt haben
         self.sky = Sky.shared(biome=self.level.biome)
+        if getattr(self.level.boss, "BIOME_TOUR", False):
+            # Der Endboss wechselt mitten im Kampf die Biome: alle Hintergründe schon jetzt bauen
+            # (sonst ruckelt es beim Wechsel)
+            for biome in range(len(BIOMES)):
+                Sky.shared(biome=biome)
 
     def _load_level(self, lives, invulnerable=False):
         """(Re)build the level. On respawn the remaining lives are carried over."""
@@ -102,6 +120,8 @@ class GameScreen(BaseScreen):
             slider.set_particle_system(self.particle_system)  # Brocken und Spritzer vor allem
         for power_up in self.level.get_power_ups():
             power_up.set_particle_system(self.particle_system)  # Glitzer
+        for shooter in self.level.get_shooters():
+            shooter.set_particle_system(self.particle_system)  # Mündungsfeuer, zerplatzte Kugeln
         if self.level.boss is not None:
             self.level.boss.set_particle_system(self.particle_system, self.enemy_particle_system)
 
@@ -116,6 +136,13 @@ class GameScreen(BaseScreen):
         self.camera.snap_to_target()
 
     def _play_level_music(self):
+        music = getattr(self.level.boss, "music", None)
+        if music is not None:  # Level FINAL: erst Stille, dann final.wav (entities/corruptor.py)
+            self.boss_music = music
+            play_final_music = getattr(self.game, "play_final_music", None)
+            if play_final_music is not None:
+                play_final_music(music == "final")
+            return
         play_level_music = getattr(self.game, "play_level_music", None)
         if play_level_music is not None:
             play_level_music(self.level.boss is not None, self.level.biome)
@@ -195,6 +222,8 @@ class GameScreen(BaseScreen):
         if self.pause_menu.is_open:
             self.pause_menu.update(delta)  # das Spiel steht still
             return
+        if self.level.boss is not None and not self.level_complete:
+            delta *= getattr(self.level.boss, "time_scale", 1.0)  # Zeitlupe (Endboss: der letzte Treffer)
 
         # Wolken ziehen immer weiter (auch bei "LEVEL COMPLETE") - ein schiefer Bildschirm dreht sich zurück
         self.sky.update(delta)
@@ -205,6 +234,8 @@ class GameScreen(BaseScreen):
         if self.level_complete:
             self.transition_timer += delta
             delay = self.VICTORY_DELAY if self.victory else self.LEVEL_COMPLETE_DELAY
+            if self._finale():
+                delay = self.FINALE_DELAY
             if self.transition_timer >= delay:
                 next_level = min(self.current_level + 1, config.LEVEL_COUNT)
                 self.game.show_level_select(next_level)
@@ -244,6 +275,8 @@ class GameScreen(BaseScreen):
             guard.update(delta)  # Waldwächter fliegen selbst (ohne Schwerkraft)
         for slider in self.level.get_sliders():
             slider.update(delta)  # Gleitsteine schieben die Schleime vor der Physik
+        for shooter in self.level.get_shooters():
+            shooter.update(enemy_delta, player)  # zielt und schießt (Raumstation: langsamer)
         for power_up in self.level.get_power_ups():
             power_up.update(delta, self.player)  # läuft vor dem Stein davon
             for slider in self.level.get_sliders():
@@ -251,6 +284,8 @@ class GameScreen(BaseScreen):
         self.level.remove_dead_enemies()  # (zerquetschte Schleime)
         if self.level.boss is not None:
             self.level.boss.update(delta)
+            if getattr(self.level.boss, "music", None) not in (None, self.boss_music) and not self.power_music:
+                self._play_level_music()  # THE CORRUPTOR ist erschienen: final.wav
 
         # Apply physics
         self.physics_system.update(delta, self.player)
@@ -346,13 +381,46 @@ class GameScreen(BaseScreen):
     def render(self, surface):
         """Render the game screen: die Spielwelt (schief, wenn ein Wüstenschleim getroffen hat), darüber
         die Anzeige - die bleibt immer gerade"""
-        self.spin.render(surface, self._render_world)
-        if self.level.boss is not None:
-            self.level.boss.render_flash(surface)  # Lichtblitz beim großen Knall (über den ganzen Bildschirm)
+        boss = self.level.boss
+        roll, zoom, focus = getattr(boss, "camera_roll", 0.0), getattr(boss, "camera_zoom", 1.0), None
+        if zoom > 1.001:  # Kino-Kamera: näher ran an den Endboss
+            fx, fy = boss.camera_focus
+            ox, oy = self.camera.get_offset()
+            focus = (fx - ox, fy - oy)
+        self.spin.render(surface, self._render_world, roll=roll, zoom=zoom, focus=focus)
+        if boss is not None:
+            boss.render_flash(surface)  # Lichtblitz beim großen Knall (über den ganzen Bildschirm)
+            self._render_cinema(surface, boss)
         self._render_ui(surface)
+        if boss is not None:
+            self._render_caption(surface, boss)
+
+    def _render_cinema(self, surface, boss):
+        """Kinobalken oben und unten (der Endboss in großen Momenten)"""
+        bars = int(self.CINEMA_BARS * getattr(boss, "letterbox", 0.0))
+        if bars <= 0:
+            return
+        surface.fill((0, 0, 0), (0, 0, surface.get_width(), bars))
+        surface.fill((0, 0, 0), (0, surface.get_height() - bars, surface.get_width(), bars))
+
+    def _render_caption(self, surface, boss):
+        """Großer Titel (der Endboss: sein Name, PHASE 2, das neue Biom)"""
+        caption = getattr(boss, "caption", None)
+        if not caption or caption["time"] >= caption["duration"]:
+            return
+        cx = config.WINDOW_WIDTH // 2
+        y = caption.get("y", 150)
+        scale = fit_scale(caption["text"], config.WINDOW_WIDTH - 60, caption.get("scale", 7))
+        draw_popped_text(surface, caption["text"], (cx, y), scale, caption["color"], caption["glow"], caption["time"])
+        if caption.get("sub") and caption["time"] > 0.35:
+            sub_scale = fit_scale(caption["sub"], config.WINDOW_WIDTH - 60, 3)
+            draw_popped_text(surface, caption["sub"], (cx, y + 8 * scale), sub_scale, (255, 255, 255),
+                             caption["glow"], caption["time"] - 0.35)
 
     def _render_world(self, surface):
         """Himmel, Level, Figuren, Partikel und Wasser"""
+        if self.sky.biome != self.level.biome:  # der Endboss hat die Welt in ein anderes Biom gerissen
+            self.sky = Sky.shared(biome=self.level.biome)
         # Hintergrund mit Wolken (nur im blauen Himmel)
         self.sky.render(surface)
 
@@ -364,6 +432,15 @@ class GameScreen(BaseScreen):
 
         # Render level (blocks and goal)
         self.level.render(surface, camera_offset)
+
+        # Level FINAL: THE CORRUPTOR hat Himmel und Blöcke infiziert (schwarz-lila)
+        amount = getattr(boss, "corruption", 0.0)
+        if amount > 0:
+            if self.corruption is None:
+                self.corruption = Corruption()
+            self.corruption.render(surface, amount, camera_offset, self.level, boss.time,
+                                   getattr(boss, "corruption_pulse", 0.0), fire=getattr(boss, "fire", 0.0),
+                                   floor=getattr(boss, "ground_y", None))  # (mit lila Feuer im Hintergrund)
 
         # Enemy particles behind the enemies ("hinter sich")
         self.enemy_particle_system.render(surface, camera_offset)
@@ -398,6 +475,8 @@ class GameScreen(BaseScreen):
 
         if boss is not None:
             boss.render_shots(surface, camera_offset)  # Kugeln vor allem anderen: man muss sie sehen
+        for shooter in self.level.get_shooters():
+            shooter.render_shots(surface, camera_offset)  # (genauso)
 
         # Render particles
         self.particle_system.render(surface, camera_offset)
@@ -425,6 +504,10 @@ class GameScreen(BaseScreen):
         if self.pause_menu.is_open:
             self.pause_menu.render(surface)
 
+    def _finale(self):
+        """Endboss besiegt (Level FINAL)? Dann wird der Bildschirm dunkler und es steht da: VICTORY!"""
+        return self.level_complete and getattr(self.level.boss, "FINALE", False) and self.level.boss.finished
+
     def _render_messages(self, surface):
         """Meldungen in der Mitte (ploppen auf): Boss besiegt, Level geschafft, Sieg"""
         if not self.level_complete:
@@ -432,6 +515,16 @@ class GameScreen(BaseScreen):
         t = self.transition_timer
         cx, cy = config.WINDOW_WIDTH // 2, config.WINDOW_HEIGHT // 2
         lines = []
+        if self._finale():
+            if self._dark is None or self._dark.get_size() != surface.get_size():
+                self._dark = pygame.Surface(surface.get_size())
+                self._dark.fill((0, 0, 0))
+            self._dark.set_alpha(int(self.FINALE_DARKNESS * min(1.0, t / self.FINALE_DARK)))
+            surface.blit(self._dark, (0, 0))
+            if t > self.FINALE_DARK * 0.6:
+                draw_popped_text(surface, "VICTORY!", (cx, cy), fit_scale("VICTORY!", config.WINDOW_WIDTH - 40, 9),
+                                 COLOR_HIGHLIGHT, GLOW_GOLD, t - self.FINALE_DARK * 0.6)
+            return
         if self.level.boss is not None:
             lines.append((f"{self.level.boss.NAME} DEFEATED!", -56, 4, self.level.boss.BAR_COLORS[1],
                           self.level.boss.BAR_COLORS[0]))

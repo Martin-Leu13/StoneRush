@@ -33,8 +33,8 @@ from systems.physics_system import speed_factor
 from sprite_manager import SpriteManager
 import config
 
-STONE = (84, 109, 142)  # Farben aus wall_demon.png / slidingblock.png
-DARK_STONE = (53, 69, 91)
+ROCK = (84, 109, 142)  # Farben aus wall_demon.png / slidingblock.png
+DARK_ROCK = (53, 69, 91)
 BLUE = (77, 109, 243)  # Pupille und Laser
 LIGHT_BLUE = (112, 154, 209)
 ICE = (205, 225, 255)  # fast weiß: Kern des Laserstrahls, Blitze
@@ -209,12 +209,12 @@ class WallDemon(Boss):
     ID = "demon"
     NAME = "WALL DEMON"
     BAR_COLORS = (BLUE, LIGHT_BLUE)
-    MAP_COLORS = (STONE, BLUE)
+    MAP_COLORS = (ROCK, BLUE)
     DROPS_SLIMES = False
     SHOT_CLASS = BlueShot
     SPARK_COLORS = BLUE_SPARKS
     HIT_COLORS = [WHITE, ICE, LIGHT_BLUE]
-    EXPLOSION_COLORS = [STONE, DARK_STONE, LIGHT_BLUE, BLUE, (150, 160, 175)]
+    EXPLOSION_COLORS = [ROCK, DARK_ROCK, LIGHT_BLUE, BLUE, (150, 160, 175)]
     BOOM_RING = LIGHT_BLUE
     BLAST_RINGS = (ICE, BLUE)
     INSET_X = 1  # Grafik-Pixel: der Körper ist fast das ganze Bild
@@ -254,7 +254,7 @@ class WallDemon(Boss):
         image = SpriteManager().get_sprite("wall_demon")
         if image is None:  # ohne Bild: graublaue Wand mit einem Auge
             image = pygame.Surface((56, 56), pygame.SRCALPHA)
-            image.fill(STONE)
+            image.fill(ROCK)
             pygame.draw.rect(image, WHITE, (23, 23, 10, 10))
             pygame.draw.circle(image, BLUE, (28, 28), 5)
             pygame.draw.circle(image, (0, 0, 0), (28, 28), 4)
@@ -582,7 +582,7 @@ class WallDemon(Boss):
             return
         for _ in range(count):
             self.particle_system.spawn_particle(position.x + random.uniform(-6, 6), position.y + random.uniform(-6, 6),
-                                                random.choice(SMOKE_COLORS + [DARK_STONE]), vx=random.uniform(-25, 25),
+                                                random.choice(SMOKE_COLORS + [DARK_ROCK]), vx=random.uniform(-25, 25),
                                                 vy=random.uniform(-50, -15), lifetime=random.uniform(0.5, 0.9),
                                                 size=random.uniform(3, 5.5), gravity=-20.0)
 

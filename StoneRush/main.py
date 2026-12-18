@@ -1,5 +1,5 @@
 """
-StoneRush - Main entry point
+Rock Rush - Main entry point
 A 2D platformer game ported from Java/LibGDX to Python/Pygame
 
 Controls:
@@ -57,6 +57,9 @@ LEVEL_MUSIC = [_music_file(biome["music"]) for biome in BIOMES]  # im Level, je 
 GAME_MUSIC = LEVEL_MUSIC[0]  # Welt 1
 BOSS_MUSIC = _music_file("boss.wav")  # im Level mit Boss
 INVINCIBLE_MUSIC = _music_file("invincible.wav")  # Power-up INVINCIBLE: so lange ist der Stein unschlagbar
+FINAL_MUSIC = _music_file("final.wav")  # Endkampf gegen THE CORRUPTOR (Welt 7) - vorher ist es still
+EDITOR_MUSIC = _music_file("editor.wav")  # im Level-Maker (CUSTOM LEVELS -> CREATE, screens/level_maker.py)
+SCREEN_MUSIC = {"editor": EDITOR_MUSIC}  # Bildschirme mit eigener Musik (ihr MUSIC) - sonst die Titelmusik
 MUSIC_CHECK_INTERVAL = 0.5  # so oft (Sekunden) schauen, ob der Browser die Musik abspielen kann
 
 
@@ -71,13 +74,13 @@ def loop_safe(path):
 
 
 def _web_music_player():
-    """Musik-Spieler der Webseite (window.stonerushMusic, siehe build_web.py) - oder None
+    """Musik-Spieler der Webseite (window.rockrushMusic, siehe build_web.py) - oder None
     (am PC, oder wenn die Webseite ihn nicht hat)"""
     if not config.IS_WEB:
         return None
     try:
         import platform
-        player = platform.window.stonerushMusic
+        player = platform.window.rockrushMusic
         if str(player.state()) in ("idle", "loading", "playing", "failed"):
             return player
     except Exception as e:
@@ -97,7 +100,7 @@ WINDOW_SCREEN_SHARE = 0.85  # am PC: so viel von der Bildschirmhöhe darf das Fe
 _window_keepalive = None
 
 
-class StoneRushGame:
+class RockRushGame:
     """Main game class: game loop and screen changes"""
 
     def __init__(self):
@@ -251,10 +254,10 @@ class StoneRushGame:
 
     @staticmethod
     def _web_fullscreen():
-        """Vollbild-Helfer der Webseite (window.stonerushFullscreen, siehe build_web.py) oder None"""
+        """Vollbild-Helfer der Webseite (window.rockrushFullscreen, siehe build_web.py) oder None"""
         try:
             import platform
-            return platform.window.stonerushFullscreen
+            return platform.window.rockrushFullscreen
         except Exception:
             return None
 
@@ -305,6 +308,31 @@ class StoneRushGame:
         """Vom Spielbildschirm aufgerufen: Musik der Welt (biome, siehe world/biome.py),
         im Level mit Boss die Boss-Musik"""
         self.play_music(BOSS_MUSIC if boss else LEVEL_MUSIC[max(0, min(len(LEVEL_MUSIC) - 1, biome))])
+
+    def play_final_music(self, on):
+        """Vom Spielbildschirm aufgerufen (Level FINAL): erst Stille (on=False), sobald THE CORRUPTOR
+        erscheint final.wav"""
+        if on:
+            self.play_music(FINAL_MUSIC)
+        else:
+            self.stop_music()
+
+    def stop_music(self):
+        """Keine Musik (die nächste Musik startet dann wieder ganz normal)"""
+        if self.current_music is None:
+            return
+        self.current_music = None
+        if self.web_music is not None:
+            try:
+                self.web_music.stop()
+                return
+            except Exception as e:
+                print(f"[WARNUNG] Browser-Musik lässt sich nicht anhalten, nehme pygame: {e}")
+                self.web_music = None
+        try:
+            pygame.mixer.music.stop()
+        except pygame.error:
+            pass
 
     def play_invincible_music(self):
         """Vom Spielbildschirm aufgerufen: Power-up INVINCIBLE gerammt - invincible.wav von vorne
@@ -400,8 +428,9 @@ class StoneRushGame:
     # ----------------------------------------------------------- Custom Levels
 
     def open_screen(self, screen):
-        """Zu einem Bildschirm wechseln (Titelmusik) - auch zurück zu einem, der schon da war"""
-        self.play_music(TITLE_MUSIC)
+        """Zu einem Bildschirm wechseln (Titelmusik - im Level-Maker editor.wav) - auch zurück zu einem,
+        der schon da war (zum Beispiel nach dem TEST zurück in den Level-Maker)"""
+        self.play_music(SCREEN_MUSIC.get(getattr(screen, "MUSIC", None), TITLE_MUSIC))
         self.change_screen(screen)
 
     def show_custom(self, tab=0):
@@ -503,7 +532,7 @@ class StoneRushGame:
 
 async def main():
     """Entry point"""
-    game = StoneRushGame()
+    game = RockRushGame()
     await game.run()
 
 

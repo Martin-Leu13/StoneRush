@@ -1,5 +1,5 @@
 -- =====================================================================================
--- StoneRush CUSTOM LEVELS - Datenbank bei Supabase einrichten
+-- Rock Rush CUSTOM LEVELS - Datenbank bei Supabase einrichten
 -- Komplett kopieren und im Supabase-Dashboard unter "SQL Editor" einfügen, dann "Run".
 -- (Anleitung: ONLINE_ANLEITUNG.md)
 --

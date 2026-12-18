@@ -16,7 +16,7 @@ WEB_AUDIO_BUFFER = 8192
 # Window settings
 WINDOW_WIDTH = 800
 WINDOW_HEIGHT = 600
-GAME_TITLE = "StoneRush"
+GAME_TITLE = "Rock Rush"
 TARGET_FPS = 60
 MAX_DELTA = 1.0 / 30.0  # Größter Zeitschritt pro Frame (verhindert Durchfallen nach Lade-Rucklern)
 
@@ -235,6 +235,31 @@ SUPER_CRYSTAL_NOVA_WARN = 0.7  # s funkelt er vorher hell auf
 SUPER_CRYSTAL_NOVA_SHOTS = 8  # so viele Splitter (ab halber Kraft vier mehr)
 SUPER_CRYSTAL_NOVA_SPEED = 170.0  # px/s: langsamer als die Fächer
 
+# Shooter (entities/shooter.py): unzerstörbares Geschütz, schießt Lord Slimers rote Laserkugeln
+SHOOTER_RANGE = 420.0  # px: so nah muss der Stein sein (und kein Block dazwischen), damit er schießt
+SHOOTER_CHARGE_TIME = 0.6  # s: so lange glüht die Linse auf, bevor die Kugel losfliegt
+SHOOTER_SHOT_INTERVAL = 1.5  # s Pause nach jedem Schuss
+SHOOTER_SHOT_SPEED = 240.0  # px/s: so schnell fliegen seine Kugeln (Lord Slimers: 310)
+SHOOTER_SHOT_LEAD = 0.5  # zielt etwas dahin, wo der Stein gleich ist (wie BOSS_SHOT_LEAD)
+
+# THE CORRUPTOR (entities/corruptor.py): der Endboss in Welt 7 (Level 61 "FINAL")
+CORRUPTOR_SPRITE_SCALE = 4  # corruptor.png (30 x 31 Pixel) -> viermal so groß
+CORRUPTOR_HITS = 36  # verdammt viele Leben (Stufe 2 ab 24, Stufe 3 ab 12)
+CORRUPTOR_CUBE_RANGE = 230.0  # px: kommt der Stein THE CUBE so nah, kommt Lord Slimer
+CORRUPTOR_SPEED = 290.0  # px/s: so schnell fliegt er
+CORRUPTOR_HOVER_ABOVE = 240.0  # px: so hoch über dem Boden schwebt er beim Angreifen
+CORRUPTOR_SHOT_SPEED = 265.0  # px/s: seine lila Kugeln
+CORRUPTOR_SHOT_LEAD = 0.5  # zielt etwas dahin, wo der Stein gleich ist (wie BOSS_SHOT_LEAD)
+CORRUPTOR_MOVES_PER_ROUND = 4  # so viele Angriffe (Stufe 3: einer mehr), dann die Überladung (danach liegt er überhitzt am Boden)
+CORRUPTOR_DOWN_TIME = 3.4  # s liegt er überhitzt am Boden (in Stufe 3 etwas kürzer) ...
+CORRUPTOR_COMBO = 4  # ... und höchstens so viele Treffer gibt es pro Mal
+CORRUPTOR_MAX_SLIMES = 6  # so viele beschworene Schleime gleichzeitig
+CORRUPTOR_MAX_CRYSTALS = 3  # so viele beschworene Killer Crystals gleichzeitig
+CORRUPTOR_GRAVITY_TIME = 4.0  # s: so lange hat er die Schwerkraft im Griff
+CORRUPTOR_HEART_INTERVAL = 17.0  # s: so oft kommt ein lila Herz (nur, wenn dem Stein ein Herz fehlt) ...
+CORRUPTOR_HEART_TIME = 8.0  # ... und so lange bleibt es, bis es verblasst
+CORRUPTOR_WAVE_SPEED = 400.0  # px/s: die Schockwelle am Boden, wenn er wieder aufsteht (drüberspringen!)
+
 # Block settings
 BLOCK_SIZE = 32.0
 
@@ -244,10 +269,12 @@ LEVEL_HEIGHT_BLOCKS = 20
 # Welten (Biome) mit eigenem Hintergrund und eigenen Blöcken, je 10 Level (siehe world/biome.py):
 # Welt 1 = Level 1-10 (Steinberge, am Ende der Boss), Welt 2 = Level 11-20 (Wald),
 # Welt 3 = Level 21-30 (Ruinen), Welt 4 = Level 31-40 (Wüste), Welt 5 = Level 41-50 (Zauberberge),
-# Welt 6 = Level 51-60 (Raumstation)
+# Welt 6 = Level 51-60 (Raumstation),
+# Welt 7 = nur Level 61 "FINAL" (ein großes Level: THE CUBE und der Endboss THE CORRUPTOR)
 LEVELS_PER_WORLD = 10
-WORLD_COUNT = 6
-LEVEL_COUNT = LEVELS_PER_WORLD * WORLD_COUNT
+WORLD_COUNT = 7
+FINAL_LEVEL = LEVELS_PER_WORLD * (WORLD_COUNT - 1) + 1  # das letzte Level (Welt 7 hat nur dieses)
+LEVEL_COUNT = FINAL_LEVEL
 
 # Colors (RGB format, 0-255)
 # Converted from LibGDX Color (0.0-1.0) by multiplying by 255

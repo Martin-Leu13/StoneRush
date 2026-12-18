@@ -1,10 +1,10 @@
-# StoneRush online: Supabase einrichten
+# Rock Rush online: Supabase einrichten
 
 Dauer: ungefähr 15 Minuten. Kosten: keine (kostenloser Plan, ohne Kreditkarte).
 
 ## Worum geht es?
 
-In StoneRush kann man eigene Level bauen, veröffentlichen, liken und anderen Spielern folgen
+In Rock Rush kann man eigene Level bauen, veröffentlichen, liken und anderen Spielern folgen
 („CUSTOM LEVELS“). Im Moment bleibt das auf dem eigenen Gerät. Damit alle Spieler die Level von
 allen sehen, braucht das Spiel einen kleinen Online-Speicher. Dafür nehmen wir **Supabase**.
 

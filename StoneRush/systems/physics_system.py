@@ -49,6 +49,9 @@ class PhysicsSystem:
         water = getattr(game_object, "in_water", False) or getattr(game_object, "in_space", False)
         thick = thick_factor(game_object)
         gravity = config.GRAVITY * (config.WATER_GRAVITY_FACTOR * thick if water else 1.0)
+        # THE CORRUPTOR (entities/corruptor.py) kann die Schwerkraft verändern: gravity_scale
+        # (1 = normal, größer = schwerer, kleiner als 0 = der Stein fällt nach oben)
+        gravity *= getattr(game_object, "gravity_scale", 1.0)
         sink = config.WATER_MAX_SINK_SPEED * thick
 
         # Apply gravity
@@ -61,3 +64,5 @@ class PhysicsSystem:
         # Terminal velocity (in Pygame, positive y = falling down)
         if game_object.velocity.y > self.MAX_FALL_SPEED:
             game_object.velocity.y = self.MAX_FALL_SPEED
+        elif game_object.velocity.y < -self.MAX_FALL_SPEED:  # (nach oben fallen: genauso)
+            game_object.velocity.y = -self.MAX_FALL_SPEED

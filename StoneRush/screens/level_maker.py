@@ -15,6 +15,7 @@ danach heißt: nochmal testen. Ohne Namen bekommt das Level einen ausgedachten (
 Entwürfe speichert das Spieler-Profil (profiles.py), auch zwischendurch von selbst.
 
 Tasten: Strg+Z rückgängig, T testen, ESC zurück.
+Musik: editor.wav (main.py: EDITOR_MUSIC) - beim TEST die Musik der gewählten Welt.
 """
 import math
 import time
@@ -23,7 +24,7 @@ from screens.base_screen import BaseScreen
 from screens import pixel_font
 from screens.ui import (Button, Sparks, draw_text, draw_icon, draw_popped_text, icon, panel, add_halo, fit_scale,
                         lighten, U, COLOR_HIGHLIGHT, GLOW_GOLD)
-from screens.custom_ui import (Keyboard, PlayHost, stone_icon, level_picture, draw_picture, draw_face,
+from screens.custom_ui import (Keyboard, PlayHost, rock_icon, level_picture, draw_picture, draw_face,
                                GRAY, DIM, ERROR_COLOR, GOOD_COLOR, BOX_THEME, CARD_THEME, CARD_HOVER, TAB_THEME)
 from screens.game_screen import GameScreen
 from sprite_manager import SpriteManager
@@ -31,11 +32,13 @@ from entities.enemy import Enemy
 from entities.lotus import Lotus
 from entities.forest_guard import load_art as load_guard_art
 from entities import killer_crystal
+from entities.shooter import Shooter
+from entities.boss import RED as SHOT_RED
 from entities.sliding_block import make_images as make_slider_images, DIRECTIONS as SLIDER_DIRECTIONS
 from entities import power_up
 from world.level import portal_frame, BOSS_TYPES
-from world.level_file import (LevelLayout, MIN_WIDTH, MAX_WIDTH, EMPTY, GROUND, CRACKED, BACK_ROCK, WATER,
-                              SUSPICIOUS_WATER, GOAL_WIDTH_CELLS, GOAL_HEIGHT_CELLS)
+from world.level_file import (LevelLayout, MIN_WIDTH, MAX_WIDTH, EMPTY, GROUND, CRACKED, SHOOTER, BACK_ROCK,
+                              WATER, SUSPICIOUS_WATER, GOAL_WIDTH_CELLS, GOAL_HEIGHT_CELLS)
 from world.layout_tools import Placer, BOSS_TOOLS, BACK_TOOLS, WATER_TOOLS, POWERUP_TOOLS, boss_cells
 from world.water import water_frame
 from world.biome import BIOMES
@@ -82,11 +85,11 @@ TOOLS = [  # (id, Name) - zwei nebeneinander, in der Reihenfolge der Welten
     ("goal", "GOAL"), ("enemy", "SLIME"),
     ("slimer", "LORD SLIMER"), ("guard", "FOREST GUARD"),
     ("water", "WATER"), ("suspicious", "SUSPICIOUS WATER"),
-    ("empress", "WILD EMPRESS"), ("slider", "SLIDING STONE"),
+    ("empress", "WILD EMPRESS"), ("slider", "SLIDING ROCK"),
     ("demon", "WALL DEMON"), ("alpha", "ALPHA SLIDER"),
     ("desert", "DESERT SLIME"), ("sphere", "MUMMIFIED SPHERE"),
     ("killer", "KILLER CRYSTAL"), ("crystal", "SUPER CRYSTAL"),
-    ("invincible", "INVINCIBLE"),
+    ("shooter", "SHOOTER"), ("invincible", "INVINCIBLE"),
 ]
 TOOL_NAMES = dict(TOOLS)
 LAYER_TOOLS = set(BACK_TOOLS) | set(WATER_TOOLS)  # damit werden die Blöcke durchsichtig
@@ -103,6 +106,7 @@ SPARK_COLORS = {  # Funken beim Setzen
     "killer": [killer_crystal.PINK, killer_crystal.YELLOW, (255, 255, 255)],
     "crystal": [killer_crystal.PINK, killer_crystal.PEACH, (255, 255, 255)],
     "invincible": [power_up.COLOR, (255, 140, 230), (255, 255, 255)],
+    "shooter": [SHOT_RED, (180, 180, 180), (255, 255, 255)],
 }
 
 
@@ -113,6 +117,7 @@ def new_draft(biome_id="stone"):
 
 
 class LevelMakerScreen(BaseScreen):
+    MUSIC = "editor"  # hier läuft editor.wav (main.py: open_screen)
 
     def __init__(self, game, draft=None, back=None):
         super().__init__(game)
@@ -184,7 +189,7 @@ class LevelMakerScreen(BaseScreen):
                 image = pygame.Surface((CELL - 4, CELL // 2))
                 image.fill(config.COLOR_ENEMY)
             self.img[tool] = self._zoom(image)
-        self.img["player"] = stone_icon(skins.chosen_skin(), CELL)
+        self.img["player"] = rock_icon(skins.chosen_skin(), CELL)
         self.lotus = Lotus.make_sprite()
         if self.lotus is not None:
             self.lotus = self._zoom(self.lotus)
@@ -197,6 +202,7 @@ class LevelMakerScreen(BaseScreen):
             self.guard_frames = [image]
         self.guard_body = (guard["body_center"][0] * ZOOM, guard["body_center"][1] * ZOOM)
         self.img["guard"] = self.guard_frames[0]
+        self.img["shooter"] = scale(Shooter.images()[(0, 0)], (CELL, CELL))  # Shooter: wie ein Block
         small = killer_crystal.load_art()["small"]  # Killer Crystal: doppelt so groß (bleibt scharf)
         self.img["killer"] = killer_crystal.outlined(scale(small, (small.get_width() * 2, small.get_height() * 2)))
         self.slider_imgs = {}
@@ -261,7 +267,7 @@ class LevelMakerScreen(BaseScreen):
                              ("background", "block_background")):
             self.img[name] = scale(sprites.get_biome_sprite(biome, sprite), (CELL, CELL))
         self.faded = {}
-        for name in ("ground", "cracked"):
+        for name in ("ground", "cracked", "shooter"):
             faded = self.img[name].copy()
             faded.set_alpha(80)
             self.faded[name] = faded
@@ -842,6 +848,8 @@ class LevelMakerScreen(BaseScreen):
                     surface.blit(blocks["ground"], (x, y))
                 elif char == CRACKED:
                     surface.blit(blocks["cracked"], (x, y))
+                elif char == SHOOTER:
+                    surface.blit(blocks["shooter"], (x, y))
         surface.blit(self.grid, (VIEW.x - scroll % CELL, VIEW.y))
 
         def visible(col, margin=2):

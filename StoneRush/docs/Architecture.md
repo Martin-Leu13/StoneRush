@@ -1,8 +1,8 @@
-# StoneRush - Architektur
+# Rock Rush - Architektur
 
 ## Überblick
 
-StoneRush ist ein 2D-Platformer in Python/Pygame, portiert von LibGDX (Java). Das Spiel verwendet eine **Entity-Component-System (ECS)** ähnliche Architektur mit klarer Trennung von Logik, Rendering und Datenhaltung.
+Rock Rush ist ein 2D-Platformer in Python/Pygame, portiert von LibGDX (Java). Das Spiel verwendet eine **Entity-Component-System (ECS)** ähnliche Architektur mit klarer Trennung von Logik, Rendering und Datenhaltung.
 
 ## Technologie-Stack
 

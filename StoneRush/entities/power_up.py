@@ -199,8 +199,8 @@ class InvinciblePowerUp:
         if self.collected or self.lost:
             return
         self.time += delta
-        me, stone = self.bounds, player.get_bounds()
-        dx, dy = me.centerx - stone.centerx, me.centery - stone.centery
+        me, rock = self.bounds, player.get_bounds()
+        dx, dy = me.centerx - rock.centerx, me.centery - rock.centery
         self.fleeing = abs(dx) < SEE_X and abs(dy) < SEE_Y
         self.dodge = max(0.0, self.dodge - delta)
         self.dodge_cooldown = max(0.0, self.dodge_cooldown - delta)

@@ -1,10 +1,10 @@
-# StoneRush
+# Rock Rush
 
 Ein 2D Side-Scroller Platformer in Python/Pygame - portiert vom Java/LibGDX Original.
 
 ## Beschreibung
 
-StoneRush ist ein Platformer-Spiel, in dem du einen Stein-Charakter steuerst, der springen und rammen kann, um durch Level zu navigieren, Hindernisse zu zerstören und Gegner zu besiegen.
+Rock Rush ist ein Platformer-Spiel, in dem du einen Stein-Charakter steuerst, der springen und rammen kann, um durch Level zu navigieren, Hindernisse zu zerstören und Gegner zu besiegen.
 
 ## Features
 

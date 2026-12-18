@@ -1,5 +1,5 @@
 """
-Skins und Dash-Spuren des Steins (Menü: screens/skin_screen.py, Bilder: entities/stone_look.py).
+Skins und Dash-Spuren des Steins (Menü: screens/skin_screen.py, Bilder: entities/rock_look.py).
 
 Skins (wie der Stein aussieht):
 - STANDARD  der graue Stein
@@ -7,6 +7,8 @@ Skins (wie der Stein aussieht):
 - PAINTED   der Stein blau-gelb angemalt (painted.png) - erst, wenn der 4. Boss (Mumien-Sphere)
             besiegt ist (oder Level 40 geschafft, siehe progress.py: has_defeated)
 - FAILURE   (failure.png) - erst, wenn man 100 Mal gestorben ist ("deaths", nur in normalen Leveln)
+- POTATO    der Stein als Kartoffel (potato.png) - erst, wenn einem 10 Spieler folgen ("followers",
+            CUSTOM LEVELS: FOLLOW). Folgen einem wieder weniger, ist er wieder gesperrt (wie VEXTAIL)
 - VEXTAIL   der Stein gelb-orange (vextail.png) - gehört Martin (Spieler VEXTAIL). Jeder, dem er
             folgt, hat ihn auch ("gift", siehe gifts.py)
 
@@ -33,6 +35,7 @@ SKINS = [
     {"id": "mossy", "name": "MOSSY", "image": "mossy.png", "boss": "demon"},
     {"id": "painted", "name": "PAINTED", "image": "painted.png", "boss": "sphere"},
     {"id": "failure", "name": "FAILURE", "image": "failure.png", "boss": None, "deaths": 100},
+    {"id": "potato", "name": "POTATO", "image": "potato.png", "boss": None, "followers": 10},
     {"id": "vextail", "name": "VEXTAIL", "image": "vextail.png", "boss": None, "gift": True},
 ]
 
@@ -44,8 +47,10 @@ TRAILS = [
     {"id": "wrong_level", "name": "WRONG LEVEL", "boss": None, "locked_clicks": 100},
 ]
 
-# Belohnungen fürs Durchhalten: so heißt der Zähler im Spielstand (progress.py) - und was man tun muss
-COUNTERS = {"deaths": "DIE {} TIMES TO UNLOCK", "locked_clicks": "CLICK LOCKED LEVELS {} TIMES TO UNLOCK"}
+# Belohnungen fürs Durchhalten: so heißt der Zähler im Spielstand (progress.py) - und was man tun muss.
+# "followers" steht nicht im Spielstand: Das zählt der Community-Speicher (gifts.follower_count)
+COUNTERS = {"deaths": "DIE {} TIMES TO UNLOCK", "locked_clicks": "CLICK LOCKED LEVELS {} TIMES TO UNLOCK",
+            "followers": "GET {} FOLLOWERS TO UNLOCK"}
 
 BOSS_NAMES = {"slimer": "LORD SLIMER", "empress": "WILD EMPRESS", "demon": "WALL DEMON",
               "sphere": "MUMMIFIED SPHERE", "crystal": "SUPER CRYSTAL"}
@@ -73,15 +78,22 @@ def _counter(item):
     return None, 0
 
 
+def _count(progress, counter):
+    """Wie weit ist dieser Spieler bei dem Zähler? (Follower: aus dem Community-Speicher)"""
+    if counter == "followers":
+        return gifts.follower_count(getattr(progress, "name", None))
+    return getattr(progress, counter, 0)
+
+
 def is_unlocked(item, progress):
     """Freigeschaltet? Mit "level": dieses Level muss geschafft sein. Mit Boss: er muss besiegt sein.
     Mit "gift": nur Martin und wem er folgt (gifts.py). Mit "deaths" / "locked_clicks": so oft muss es
-    passiert sein (progress.py zählt mit). Sonst immer."""
+    passiert sein (progress.py zählt mit). Mit "followers": so vielen Spielern folgen. Sonst immer."""
     if item.get("gift"):
         return gifts.has_skin(progress)
     counter, needed = _counter(item)
     if counter is not None:
-        return getattr(progress, counter, 0) >= needed
+        return _count(progress, counter) >= needed
     level = item.get("level")
     if level is not None:
         return level in getattr(progress, "completed", ())
@@ -101,7 +113,7 @@ def unlock_text(item, progress=None):
     if counter is not None:
         text = COUNTERS[counter].format(needed)
         if progress is not None:
-            text += f" - {min(getattr(progress, counter, 0), needed)}/{needed}"
+            text += f" - {min(_count(progress, counter), needed)}/{needed}"
         return text
     if item.get("level") is not None:
         return f"BEAT LEVEL {item['level']} TO UNLOCK"

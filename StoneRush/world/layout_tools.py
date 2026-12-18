@@ -6,6 +6,7 @@ ein Boss ersetzt das Ziel, Hintergrund und Wasser sind eigene Ebenen ohne Hitbox
 
 Werkzeuge (ids wie in community.WORLD_TOOLS):
   ground, cracked          Boden, rissiger Block
+  shooter                  Shooter (ein Block, der rote Laserkugeln schießt)
   enemy, desert            Schleim, Wüstenschleim
   guard, killer            Waldwächter, Killer Crystal
   slider, alpha            Gleitstein, Alpha-Gleitstein (nochmal antippen = drehen)
@@ -17,10 +18,10 @@ Werkzeuge (ids wie in community.WORLD_TOOLS):
   invincible               Power-up INVINCIBLE (rosa Smiley, macht unschlagbar)
   eraser                   Radierer
 """
-from world.level_file import EMPTY, GROUND, CRACKED, BACK_ROCK, WATER, SUSPICIOUS_WATER
+from world.level_file import EMPTY, GROUND, CRACKED, SHOOTER, BACK_ROCK, WATER, SUSPICIOUS_WATER
 from entities.sliding_block import next_direction
 
-BLOCK_TOOLS = {"ground": GROUND, "cracked": CRACKED}
+BLOCK_TOOLS = {"ground": GROUND, "cracked": CRACKED, "shooter": SHOOTER}  # (der Shooter ist ein Block)
 SLIME_TOOLS = ("enemy", "desert")
 GUARD_TOOLS = ("guard", "killer")  # Waldwächter und Killer Crystal
 SLIDER_TOOLS = ("slider", "alpha")

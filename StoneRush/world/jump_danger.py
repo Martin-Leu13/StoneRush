@@ -16,9 +16,9 @@ Laufen gut 6 Blöcke weit, mit Dash (500 statt 200 px/s) etwa 15.
 import heapq
 import math
 import config
-from world.level_file import GROUND, CRACKED, WATER_CHARS
+from world.level_file import GROUND, CRACKED, SHOOTER, WATER_CHARS
 
-SOLID = (GROUND, CRACKED)
+SOLID = (GROUND, CRACKED, SHOOTER)  # (auf einem Shooter kann man stehen)
 MAX_UP = 3  # so viele Blöcke hoch springt der Stein höchstens (100 px, ein Block = 32 px)
 MAX_DROP = 12  # so tief schauen wir beim Springen nach unten nach einem Landeplatz
 UP_COST = {0: 0.0, 1: 0.0, 2: 0.4, 3: 1.2}  # hoch hinauf springen

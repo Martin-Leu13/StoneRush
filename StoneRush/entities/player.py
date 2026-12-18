@@ -8,7 +8,7 @@ import random
 from entities.game_object import GameObject
 from enums import PlayerState, Direction
 from sprite_manager import SpriteManager
-from entities.stone_look import StoneLook
+from entities.rock_look import RockLook
 from entities import power_up
 import config
 
@@ -104,9 +104,9 @@ class Player(GameObject):
         self.state_change_delay = 0.03  # 30ms Verzögerung (ca. 2 Frames)
         self.pending_state = None  # Anstehender State-Wechsel
 
-        # Bilder: Skin und Dash-Spur, die im Skin-Menü gewählt sind (skins.py, entities/stone_look.py)
+        # Bilder: Skin und Dash-Spur, die im Skin-Menü gewählt sind (skins.py, entities/rock_look.py)
         self.sprite_manager = SpriteManager()
-        self.look = StoneLook()
+        self.look = RockLook()
         self.sprite_idle = self.look.idle
         self.sprite_walk = self.look.walk
         self.look_time = 0.0  # Sekunden (für die animierte Spur)
@@ -507,7 +507,7 @@ class Player(GameObject):
                 # (nur die Farbe aufhellen - durchsichtige Pixel bleiben durchsichtig, sonst blinkt ein Kasten)
                 current_sprite.fill((255, 255, 255), special_flags=pygame.BLEND_RGB_ADD)
 
-            # Draw the sprite (die Spur beim Dash ist im Dash-Bild, siehe entities/stone_look.py)
+            # Draw the sprite (die Spur beim Dash ist im Dash-Bild, siehe entities/rock_look.py)
             surface.blit(current_sprite, (int(screen_x), int(screen_y)))
 
     def _render_invincible(self, surface, sprite, x, y, camera_offset):

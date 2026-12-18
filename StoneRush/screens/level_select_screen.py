@@ -2,6 +2,8 @@
 Levelauswahl: eine Seite pro Welt (Welt 1: Level 1-10, Welt 2: Level 11-20), gesperrte Level
 mit Schloss. Die Pfeile links und rechts neben den Kacheln (oder die Pfeiltasten am Rand der
 Kacheln) blättern zur anderen Welt - im Hintergrund ist dann deren Landschaft.
+Welt 7 (FINAL) hat nur ein Level: eine große Kachel in der Mitte, auf der "FINAL" steht (dahinter
+die Steinberge, schon etwas schwarz-lila: dort wartet THE CORRUPTOR).
 """
 import math
 import pygame
@@ -9,7 +11,7 @@ from screens.base_screen import BaseScreen
 from screens.ui import (Button, Delayed, Sparks, draw_text, draw_icon, panel, add_halo, fit_scale,
                         U, DEPTH, THEMES, PRESS_DOWN, COLOR_HIGHLIGHT, GLOW_GOLD)
 from world.sky import Sky
-from world.biome import BIOMES, world_of, first_level
+from world.biome import world_of, first_level, world_name, world_biome, FINAL_NAME
 import config
 
 
@@ -49,6 +51,11 @@ class LevelSelectScreen(BaseScreen):
             x = left + col * (self.TILE_SIZE + self.TILE_GAP)
             y = self.GRID_TOP + row * (self.TILE_SIZE + self.TILE_GAP)
             self.tiles[n] = pygame.Rect(x, y, self.TILE_SIZE, self.TILE_SIZE)
+        if config.FINAL_LEVEL in self.tiles:
+            # Das Level FINAL: eine große Kachel in der Mitte (3 Kacheln breit, 2 hoch)
+            width = 3 * self.TILE_SIZE + 2 * self.TILE_GAP
+            self.tiles[config.FINAL_LEVEL] = pygame.Rect((config.WINDOW_WIDTH - width) // 2, self.GRID_TOP,
+                                                         width, grid_height)
         arrow_w, arrow_h = self.ARROW_SIZE
         arrow_y = self.GRID_TOP + grid_height // 2 - arrow_h // 2
         self.arrows = {
@@ -67,7 +74,7 @@ class LevelSelectScreen(BaseScreen):
         self.slide = 0.0  # Kacheln gleiten beim Weltwechsel herein (+1 von rechts, -1 von links)
 
     def show(self):
-        self.sky = Sky.shared(biome=self.world - 1)  # Hintergrund der Welt (Wolken bzw. Blätter)
+        self.sky = Sky.shared(biome=world_biome(self.world))  # Hintergrund der Welt (Wolken bzw. Blätter)
         self.overlay = pygame.Surface((config.WINDOW_WIDTH, config.WINDOW_HEIGHT), pygame.SRCALPHA)
         self.overlay.fill((0, 0, 0, 130))
 
@@ -102,7 +109,7 @@ class LevelSelectScreen(BaseScreen):
             # der Pfeil ist weg - dann ist die Kachel ausgewählt (sonst stürzte das Spiel hier ab)
             self.selected = level
         if self.sky is not None:
-            self.sky = Sky.shared(biome=world - 1)
+            self.sky = Sky.shared(biome=world_biome(world))
 
     # ------------------------------------------------------------------ Eingabe
 
@@ -224,13 +231,15 @@ class LevelSelectScreen(BaseScreen):
     def render(self, surface):
         progress = self.game.progress
         self.sky.render(surface)
+        if self._is_final_world():  # dort wartet THE CORRUPTOR: alles schon etwas schwarz-lila
+            surface.fill((150, 96, 190), special_flags=pygame.BLEND_RGB_MULT)
         surface.blit(self.overlay, (0, 0))
 
         center_x = config.WINDOW_WIDTH // 2
         draw_text(surface, "SELECT LEVEL", (center_x, 74), 6, (255, 255, 255), GLOW_GOLD,
                   0.6 + 0.2 * math.sin(self.time * 2.5))
-        world_name = f"WORLD {self.world}: {BIOMES[self.world - 1]['name']}"
-        draw_text(surface, world_name, (center_x, 128), 3, COLOR_HIGHLIGHT, GLOW_GOLD, 0.7)
+        title = f"WORLD {self.world}: {world_name(self.world)}"
+        draw_text(surface, title, (center_x, 128), 3, COLOR_HIGHLIGHT, GLOW_GOLD, 0.7)
 
         slide_x = int(self.slide * 90)
         for n in self._world_levels():
@@ -245,7 +254,7 @@ class LevelSelectScreen(BaseScreen):
             info = "BACK TO THE TITLE SCREEN"
         elif self.selected in (self.PREV_WORLD, self.NEXT_WORLD) and self._has_world(self.selected):
             world = self.world - 1 if self.selected == self.PREV_WORLD else self.world + 1
-            info = f"WORLD {world}: {BIOMES[world - 1]['name']}"
+            info = f"WORLD {world}: {world_name(world)}"
             if not progress.is_unlocked(first_level(world)):
                 info += " (LOCKED)"
         elif self.selected < 0:
@@ -256,15 +265,22 @@ class LevelSelectScreen(BaseScreen):
             else:
                 info = f"LOCKED - COMPLETE LEVEL {self.selected - 1} FIRST"
         elif progress.is_completed(self.selected):
-            info = f"LEVEL {self.selected} - COMPLETED!"
+            info = f"{self._level_name(self.selected)} - COMPLETED!"
         else:
-            info = f"LEVEL {self.selected} - {'TAP' if self.uses_touch() else 'PRESS ENTER'} TO PLAY"
+            info = f"{self._level_name(self.selected)} - {'TAP' if self.uses_touch() else 'PRESS ENTER'} TO PLAY"
         draw_text(surface, info, (center_x, 432), fit_scale(info, 760, 3), (255, 255, 255))
         draw_text(surface, f"COMPLETED: {len(progress.completed)} / {config.LEVEL_COUNT}",
                   (center_x, 464), 2, (180, 180, 180))
 
         self.back_button.render(surface)
         self.sparks.render(surface)
+
+    def _is_final_world(self):
+        return config.FINAL_LEVEL in self._world_levels()
+
+    @staticmethod
+    def _level_name(n):
+        return FINAL_NAME if n == config.FINAL_LEVEL else f"LEVEL {n}"
 
     def _render_tile(self, surface, n, rect, progress):
         unlocked = progress.is_unlocked(n)
@@ -284,6 +300,9 @@ class LevelSelectScreen(BaseScreen):
                 shake = int(math.sin(t * 55) * 7 * fade)
                 denied = fade
 
+        final = n == config.FINAL_LEVEL
+        if final and unlocked:  # das Level FINAL leuchtet unheimlich lila
+            add_halo(surface, rect.move(shake, 0), (168, 92, 255), 0.45 + 0.25 * math.sin(self.time * 2), spread=22)
         lift = 0
         if selected and not pressed:
             lift = -3 - int(2 + 2 * math.sin(self.time * 4))  # ausgewählt: schwebt leicht
@@ -302,7 +321,15 @@ class LevelSelectScreen(BaseScreen):
         if denied > 0:
             surface.fill((int(120 * denied), 0, 0), inner, special_flags=pygame.BLEND_RGB_ADD)
 
-        if unlocked:
+        if final:  # große Kachel: "FINAL" statt der Nummer
+            if unlocked:
+                glow = THEMES[theme][3] if selected else (168, 92, 255)
+                draw_text(surface, FINAL_NAME, (body.centerx, body.centery - 4),
+                          fit_scale(FINAL_NAME, body.width - 60, 11), (255, 255, 255), glow, 0.8)
+            else:
+                draw_icon(surface, "lock", (body.centerx, body.centery + 6), 9)
+                draw_text(surface, FINAL_NAME, (body.left + 12, body.top + 12), 3, (180, 180, 180), anchor="topleft")
+        elif unlocked:
             glow = THEMES[theme][3] if selected else None
             draw_text(surface, str(n), (body.centerx, body.centery - 2), 6, (255, 255, 255), glow, 0.8)
         else:

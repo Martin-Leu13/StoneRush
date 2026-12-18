@@ -80,8 +80,14 @@ class SpriteManager:
             path = os.path.join(assets_path, biome["background"])
             if os.path.exists(path):
                 sprites["background"] = pygame.image.load(path).convert()
-            else:
+            elif self._sprites["biomes"]:
+                print(f"[WARNUNG] {biome['background']} fehlt - nehme den Hintergrund von Welt 1")
                 sprites["background"] = self._sprites["biomes"][0]["background"]
+            else:
+                # Fehlt sogar das Bild von Welt 1: blauer Himmel statt Absturz
+                print(f"[WARNUNG] {biome['background']} fehlt - nehme einen blauen Himmel")
+                sprites["background"] = pygame.Surface((100, 100)).convert()
+                sprites["background"].fill((0, 51, 255))
             self._sprites["biomes"].append(sprites)
         self._sprites.update(self._sprites["biomes"][0])
 
@@ -129,6 +135,15 @@ class SpriteManager:
         for name in ("crystal", "super_crystal"):
             if os.path.exists(os.path.join(assets_path, name + ".png")):
                 self._sprites[name] = load(name + ".png")
+        # Shooter: unzerstörbares Geschütz, so groß wie ein Block (14x14 wie die Blöcke)
+        if os.path.exists(os.path.join(assets_path, "shooter.png")):
+            self._sprites["shooter"] = load("shooter.png")
+        # Level FINAL (Welt 7): THE CUBE (14x14-Pixel-Art, achtmal so groß gemalt) und THE CORRUPTOR
+        # (Lord Slimer in seiner neuen Maschine - der hellgrüne Hintergrund wird durchsichtig)
+        if os.path.exists(os.path.join(assets_path, "cube.png")):
+            self._sprites["cube"] = load("cube.png")
+        if os.path.exists(os.path.join(assets_path, "corruptor.png")):
+            self._sprites["corruptor"] = _without_green(load("corruptor.png"))
 
         # Boss (Schleim in fliegender Maschine): zwei Bilder, zwischen denen er ständig wechselt
         # (das Feuer flackert). Ein hellgrüner Hintergrund (wie in Martins Originalen) wird durchsichtig.

@@ -37,7 +37,7 @@ LIGHTNING_FPS = 20
 EMIT_INTERVAL = 0.05  # s: so oft kommen beim Dash neue Partikel (wie bisher der Steinstaub)
 
 
-class StoneLook:
+class RockLook:
     """Bilder des Steins mit Skin und seine Dash-Spur. Alle Bilder schauen nach rechts."""
 
     _cache = {}  # (Skin, Spur, Größe) -> Bilder (einmal gemacht, von allen geteilt)
@@ -254,9 +254,9 @@ def _lightning_frame(k, height):
             y = max(0, min(height - 5, y + rng.choice((-1, -1, 0, 1, 1))))
             if abs(y - core_y) <= 1:
                 continue  # (der Strahl bleibt zu sehen)
-            near_stone = x > length * 0.5
-            image.set_at((x, y), WHITE_HOT if near_stone and rng.random() < 0.35 else
-                         (LIGHT_RED if near_stone else RED))
+            near_rock = x > length * 0.5
+            image.set_at((x, y), WHITE_HOT if near_rock and rng.random() < 0.35 else
+                         (LIGHT_RED if near_rock else RED))
 
     # Funken
     for _ in range(3):

@@ -13,7 +13,7 @@ ACCOUNT-Knopf, am SKINS-Knopf und an der Kachel im Skin-Menü.
 import math
 import pygame
 from screens.ui import Sparks, draw_text, draw_new_dot, panel, add_halo, fit_scale, U, COLOR_HIGHLIGHT, GLOW_GOLD
-from entities.stone_look import StoneLook, DENIED_COLORS
+from entities.rock_look import RockLook, DENIED_COLORS
 from particle_system import ParticleSystem
 import skins
 import config
@@ -22,8 +22,8 @@ WIDTH, HEIGHT = 372, 78  # so groß ist das Schild (ein Vielfaches der UI-Pixel)
 TOP = 10  # so weit unter dem oberen Rand steht es
 SLIDE_IN, STAY, SLIDE_OUT = 0.45, 3.6, 0.35  # s: hereinfallen, stehen, hochfahren
 CHECK_INTERVAL = 0.25  # s: so oft wird nachgeschaut, ob etwas neu freigeschaltet ist
-STONE = 48  # so groß ist der Stein auf dem Schild
-STONE_AREA = 100  # links: hier ist der Stein (mit seiner Spur)
+ROCK = 48  # so groß ist der Stein auf dem Schild
+ROCK_AREA = 100  # links: hier ist der Stein (mit seiner Spur)
 PANEL_THEME = ((70, 70, 70), (62, 62, 62), (255, 126, 0), None)  # dunkler Stein, oranger Rand (wie im Skin-Menü)
 
 
@@ -75,7 +75,7 @@ class UnlockBanner:
                 self.sparks.burst(self._rect(), self._colors(), count=36, speed=(90, 300))
             kind, _ = self.current
             if kind == "trail":
-                x, y = self._stone_center()
+                x, y = self._rock_center()
                 self.look.emit(self.particles, x, y, 1, delta)
             self.particles.update(delta)
             if self.time >= SLIDE_IN + STAY + SLIDE_OUT:
@@ -89,9 +89,9 @@ class UnlockBanner:
         self.landed = False
         self.particles.clear()
         if kind == "skin":
-            self.look = StoneLook(item["id"], "standard", size=(STONE, STONE))
+            self.look = RockLook(item["id"], "standard", size=(ROCK, ROCK))
         else:
-            self.look = StoneLook(skins.chosen_skin(), item["id"], size=(STONE, STONE))
+            self.look = RockLook(skins.chosen_skin(), item["id"], size=(ROCK, ROCK))
 
     def _colors(self):
         """Farben der Funken: Gold - bei VEXTAIL Gold-Orange, bei WRONG LEVEL rot"""
@@ -117,10 +117,10 @@ class UnlockBanner:
         rect.midtop = (config.WINDOW_WIDTH // 2, int(y))
         return rect
 
-    def _stone_center(self):
+    def _rock_center(self):
         """Mitte des Steins - in Koordinaten des Schilds. Eine Spur braucht links Platz."""
         kind, _ = self.current
-        x = STONE_AREA - 14 - STONE // 2 if kind == "trail" else STONE_AREA // 2 + 4
+        x = ROCK_AREA - 14 - ROCK // 2 if kind == "trail" else ROCK_AREA // 2 + 4
         return x, HEIGHT // 2 + 1
 
     def render(self, surface):
@@ -146,22 +146,22 @@ class UnlockBanner:
         # links der Stein: mit dem neuen Skin (schwebt leicht) oder beim Dash mit der neuen Spur
         old_clip = surface.get_clip()
         surface.set_clip(inner.clip(old_clip) if old_clip else inner)
-        x, y = self._stone_center()
+        x, y = self._rock_center()
         if kind == "trail":
             image, trail = self.look.dash_image(self.time)
-            surface.blit(image, (rect.x + x - STONE // 2 - trail, rect.y + y - STONE // 2))
+            surface.blit(image, (rect.x + x - ROCK // 2 - trail, rect.y + y - ROCK // 2))
             self.particles.render(surface, (-rect.x, -rect.y))
         else:
             bob = int(round(2 * math.sin(self.time * 4)))
-            surface.blit(self.look.idle, (rect.x + x - STONE // 2, rect.y + y - STONE // 2 + bob))
+            surface.blit(self.look.idle, (rect.x + x - ROCK // 2, rect.y + y - ROCK // 2 + bob))
         surface.set_clip(old_clip)
 
         # rechts der Text
-        text_x = rect.x + STONE_AREA + (WIDTH - STONE_AREA - 16) // 2
+        text_x = rect.x + ROCK_AREA + (WIDTH - ROCK_AREA - 16) // 2
         title = "NEW SKIN UNLOCKED!" if kind == "skin" else "NEW TRAIL UNLOCKED!"
-        draw_text(surface, title, (text_x, rect.y + 23), fit_scale(title, WIDTH - STONE_AREA - 32, 2), COLOR_HIGHLIGHT)
+        draw_text(surface, title, (text_x, rect.y + 23), fit_scale(title, WIDTH - ROCK_AREA - 32, 2), COLOR_HIGHLIGHT)
         name = item["name"]
         color = skins.GIFT_COLORS[0] if item.get("gift") else (255, 255, 255)
-        draw_text(surface, name, (text_x, rect.y + 51), fit_scale(name, WIDTH - STONE_AREA - 32, 4), color,
+        draw_text(surface, name, (text_x, rect.y + 51), fit_scale(name, WIDTH - ROCK_AREA - 32, 4), color,
                   GLOW_GOLD, 0.6 + 0.25 * math.sin(self.time * 4))
         draw_new_dot(surface, (rect.right - 4, rect.top + 4), self.time)

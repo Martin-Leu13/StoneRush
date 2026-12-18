@@ -5,7 +5,8 @@ Gibt es für ein Level eine Datei, lädt das Spiel sie statt des automatisch erz
 Format (Zeile 0 = oben, Spalte 0 = links, ein Feld = ein 32x32-Block):
 {
   "rows": ["....", ...],          20 Zeilen, alle gleich lang (= Breite des Levels, mindestens 100):
-                                  "." leer, "#" Boden, "C" rissiger Block
+                                  "." leer, "#" Boden, "C" rissiger Block, "T" Shooter (unzerstörbares
+                                  Geschütz, fest wie ein Block, schießt rote Laserkugeln - entities/shooter.py)
   "background": ["....", ...],    Hintergrund-Ebene, genauso aufgebaut: "." leer, "B" Hintergrund-Stein
                                   (ohne Hitbox, liegt hinter den Blöcken; fehlt in älteren Dateien)
   "water": ["....", ...],         Wasser-Ebene, genauso aufgebaut: "." leer, "W" Wasser (ohne Hitbox,
@@ -58,8 +59,9 @@ LEVELS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file
 EMPTY = "."
 GROUND = "#"
 CRACKED = "C"
-CHAR_TO_BLOCK = {GROUND: BlockType.GROUND, CRACKED: BlockType.CRACKED}
-BLOCK_TO_CHAR = {BlockType.GROUND: GROUND, BlockType.CRACKED: CRACKED}
+SHOOTER = "T"  # Shooter: ein Block, der schießt (entities/shooter.py)
+CHAR_TO_BLOCK = {GROUND: BlockType.GROUND, CRACKED: BlockType.CRACKED, SHOOTER: BlockType.SHOOTER}
+BLOCK_TO_CHAR = {BlockType.GROUND: GROUND, BlockType.CRACKED: CRACKED, BlockType.SHOOTER: SHOOTER}
 
 # Hintergrund-Ebene: Steine ohne Hitbox, die hinter den normalen Blöcken liegen
 BACK_ROCK = "B"
@@ -308,6 +310,9 @@ def save_layout(level_number, layout):
 
 def generated_layout(level_number):
     """Das automatisch erzeugte Level als Raster (Startpunkt für den Editor)"""
+    if level_number == config.FINAL_LEVEL:
+        from world.final_level import final_layout  # Welt 7: das Level FINAL (hier importiert: Import-Kreis)
+        return final_layout()
     if level_number > config.LEVELS_PER_WORLD:
         # Welt 2 und weiter: Level aus den Bausteinen von level_extend.py
         # (das Skript gibt es nur am PC - im Browser liegen die Level als Dateien bei)

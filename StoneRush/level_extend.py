@@ -123,7 +123,7 @@ class Section:
         if 0 <= col < self.width and 0 <= row < HEIGHT:
             self.cells[row][col] = char
 
-    def stone(self, col, row):
+    def rock(self, col, row):
         """Hintergrund-Stein"""
         if 0 <= col < self.width and 0 <= row < HEIGHT:
             self.back[row][col] = BACK_ROCK
@@ -209,7 +209,7 @@ class Generator:
             self.s.ground(col, self.top, depth=self.depth)
             for r in range(self.top - height, self.top):
                 self.s.block(col, r, CRACKED)
-                self.s.stone(col, r)
+                self.s.rock(col, r)
         self.x += thick
         self.flat(self.rng.randint(3, 5), safe_start=1)
 
@@ -234,7 +234,7 @@ class Generator:
             for r in range(self.top - 2 - thick, self.top - 2):
                 self.s.block(col, r, roof)
             for r in range(self.top - 2, self.top):
-                self.s.stone(col, r)
+                self.s.rock(col, r)
             # Dach oben etwas unregelmäßig, damit es nach Fels aussieht
             if 0 < col - start < length - 1 and self.rng.random() < 0.35:
                 self.s.block(col, self.top - 3 - thick, roof)
@@ -562,7 +562,7 @@ def build_missing_forest_levels():
     """Wald-Level (Welt 2), für die es noch keine Datei gibt, neu bauen und speichern.
     Vorhandene Dateien (z.B. im Editor gebaut) werden NIE überschrieben."""
     first = config.LEVELS_PER_WORLD + 1
-    for n in range(first, config.LEVEL_COUNT + 1):
+    for n in range(first, config.FINAL_LEVEL):  # (das Level FINAL baut world/final_level.py)
         if os.path.exists(level_file.level_path(n)):
             print(f"Level {n}: Datei gibt es schon - bleibt, wie sie ist")
             continue

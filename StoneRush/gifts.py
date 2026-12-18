@@ -13,6 +13,9 @@ Woran das Spiel Martin erkennt:
 Wem Martin folgt, steht im Community-Speicher (community.py, siehe connect). Im Moment ist das
 LocalBackend - nur auf diesem Gerät: Bis der Online-Speicher da ist, bekommen also nur die anderen
 Spieler auf Martins PC den Skin.
+
+Auch der Skin POTATO hängt am Community-Speicher: Den hat jeder, dem mindestens 10 Spieler folgen
+(skins.py, follower_count). Auch hier zählen bis dahin nur die Spieler auf demselben Gerät.
 """
 import json
 import os
@@ -77,6 +80,16 @@ def followed_by_owner(name):
         return False
     request = _community.follows(owner, name)  # (auf dem Gerät gleich fertig)
     return request.done and request.error is None and bool(request.result)
+
+
+def follower_count(name):
+    """Wie viele Spieler diesem Spieler folgen (0, solange es keinen Community-Speicher gibt)"""
+    if name is None or _community is None:
+        return 0
+    request = _community.follower_count(name)  # (auf dem Gerät gleich fertig)
+    if not request.done or request.error is not None:
+        return 0
+    return int(request.result or 0)
 
 
 def has_skin(progress):

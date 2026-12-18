@@ -194,10 +194,13 @@ class BossShot:
             cls._glow = make_glow(9, 2, RED, 120)
         return cls._frames
 
-    def __init__(self, x, y, vx, vy, level):
+    def __init__(self, x, y, vx, vy, level, through_walls=False, forever=False):
         self.position = pygame.Vector2(x, y)  # Mitte
         self.velocity = pygame.Vector2(vx, vy)
         self.level = level
+        self.through_walls = through_walls  # fliegt durch Blöcke hindurch (die Kugeln vom Shooter)
+        # forever: keine Lebenszeit - fliegt, bis sie das Level verlässt (dorthin schaut die Kamera nie)
+        self.lifetime = None if forever else self.LIFETIME
         self.age = 0.0
         self.spin = random.uniform(0, 1)
         self.is_dead = False
@@ -209,9 +212,9 @@ class BossShot:
         x, y = self.position
         level = self.level
         size = config.BLOCK_SIZE
-        if self.age > self.LIFETIME or not (-60 < x < level.pixel_width + 60 and -60 < y < level.pixel_height + 60):
+        if (self.lifetime is not None and self.age > self.lifetime) or not (-60 < x < level.pixel_width + 60 and -60 < y < level.pixel_height + 60):
             self.is_dead = True
-        elif level.is_solid_at(int(x // size), int(y // size)):
+        elif not self.through_walls and level.is_solid_at(int(x // size), int(y // size)):
             self.pop()
 
     def pop(self):

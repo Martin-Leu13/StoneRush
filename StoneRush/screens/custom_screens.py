@@ -21,7 +21,7 @@ import pygame
 from screens.base_screen import BaseScreen
 from screens.ui import (Button, Delayed, Sparks, draw_text, draw_icon, draw_new_dot, draw_popped_text, panel,
                         add_halo, fit_scale, U, COLOR_HIGHLIGHT, GLOW_GOLD)
-from screens.custom_ui import (Backdrop, Keyboard, ListView, Tabs, StonePreview, PlayHost, level_picture,
+from screens.custom_ui import (Backdrop, Keyboard, ListView, Tabs, RockPreview, PlayHost, level_picture,
                                draw_picture, draw_face, GRAY, DIM, ERROR_COLOR, GOOD_COLOR, CARD_THEME,
                                BOX_THEME, DANGER_THEME)
 from screens.level_maker import LevelMakerScreen
@@ -602,7 +602,7 @@ class CreatorScreen(_CustomScreen):
         self.request = None
         self.following = False
         self.follow_request = None
-        self.preview = StonePreview((40, 84, 240, 132))
+        self.preview = RockPreview((40, 84, 240, 132))
         self.preview_look = None
         labels = (["MY LEVELS", "LIKED", "FOLLOWING", "FOLLOWERS"] if own
                   else ["LEVELS", "LIKED", "FOLLOWERS", "FOLLOWING"])

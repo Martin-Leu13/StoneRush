@@ -66,18 +66,38 @@ class ScreenSpin:
             return
         self.angle = self.held * (1 - t * t * (3 - 2 * t))  # sanft zurück
 
-    def render(self, surface, draw_world):
+    COVER_ROLL = 12.0  # Grad: bis hierhin zoomt die Kino-Kamera beim Kippen so weit, dass keine Ecke frei wird
+
+    def render(self, surface, draw_world, roll=0.0, zoom=1.0, focus=None):
         """Spielwelt zeichnen - gedreht, solange der Bildschirm schief steht.
-        draw_world(ziel) zeichnet die Spielwelt auf die Fläche ziel."""
-        if abs(self.angle) < 0.05:
+        draw_world(ziel) zeichnet die Spielwelt auf die Fläche ziel.
+        Dazu die Kino-Kamera (THE CORRUPTOR, entities/corruptor.py): roll = noch etwas mehr drehen
+        (Grad), zoom = näher ran (1 = normal) - auf focus zu (Punkt auf dem Bildschirm, sonst die Mitte).
+        Gezoomt wird ohne Glätten: die Pixel bleiben scharf."""
+        angle = self.angle + roll
+        if abs(angle) < 0.05 and zoom <= 1.001:
             draw_world(surface)
             return
         size = surface.get_size()
         if self._world is None or self._world.get_size() != size:
             self._world = pygame.Surface(size).convert()
-            self._world.set_colorkey(EDGE_COLOR)  # rotate füllt den neuen Rand mit dieser Farbe
+        self._world.set_colorkey(EDGE_COLOR)  # rotate füllt den neuen Rand mit dieser Farbe
         draw_world(self._world)
-        turned = pygame.transform.rotate(self._world, self.angle)
+        world = self._world
+        if abs(roll) >= 0.05:  # leicht gekippt: etwas näher ran, damit keine Ecke frei wird
+            r = math.radians(min(abs(roll), self.COVER_ROLL))
+            zoom = max(zoom, math.cos(r) + size[0] / size[1] * math.sin(r))
+        if zoom > 1.001:
+            crop = pygame.Rect(0, 0, int(size[0] / zoom), int(size[1] / zoom))
+            crop.center = (int(focus[0]), int(focus[1])) if focus is not None else (size[0] // 2, size[1] // 2)
+            crop.clamp_ip(world.get_rect())
+            world = pygame.transform.scale(world.subsurface(crop), size)
+            world.set_colorkey(EDGE_COLOR)
+        if abs(angle) < 0.05:
+            world.set_colorkey(None)
+            surface.blit(world, (0, 0))
+            return
+        turned = pygame.transform.rotate(world, angle)
         turned.set_colorkey(None)  # (der Rand ist schon dunkel: ohne Farbschlüssel geht das Zeichnen schneller)
         surface.fill(EDGE_COLOR)
         surface.blit(turned, turned.get_rect(center=(size[0] // 2, size[1] // 2)))
