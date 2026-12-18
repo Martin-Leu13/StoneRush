@@ -31,6 +31,7 @@ ZIP_PATH = os.path.join(BUILD_DIR, "stonerush_web.zip")
 EXCLUDE_SCRIPTS = {"level_editor.py", "build_web.py", "extract_blocks.py", "process_sprites.py",
                    "level_extend.py", "make_portal.py", "make_empress.py", "make_background3.py",
                    "make_space.py",  # braucht numpy (nur am PC: rechnet assets/space_sky.png aus)
+                   "make_sounds.py",  # braucht numpy (nur am PC: rechnet assets/sounds/*.wav aus)
                    "music_fix.py"}  # braucht 'wave' (gibt es im Browser nicht) - die .ogg sind schon korrigiert
 # Ordner mit Spiel-Code
 CODE_PACKAGES = ["entities", "screens", "systems", "world"]
@@ -112,6 +113,35 @@ def convert_music():
                 ogg_file.write(block * MUSIC_WEB_GAIN)
         print(f"  {wav}: {os.path.getsize(source) / 1e6:.1f} MB -> "
               f"{os.path.relpath(target, STAGE_DIR)}: {os.path.getsize(target) / 1e6:.1f} MB")
+
+
+def convert_sounds():
+    """Soundeffekte (assets/sounds/*.wav, siehe make_sounds.py und sound_effects.py) als OGG - viel kleiner"""
+    import soundfile
+
+    source_dir = os.path.join(ROOT, "assets", "sounds")
+    if not os.path.isdir(source_dir):
+        print("  [WARNUNG] keine Soundeffekte (assets/sounds fehlt - make_sounds.py starten)")
+        return
+    target_dir = os.path.join(STAGE_DIR, "assets", "sounds")
+    os.makedirs(target_dir, exist_ok=True)
+    before = after = 0
+    for name in sorted(os.listdir(source_dir)):
+        if not name.endswith(".wav"):
+            continue
+        source = os.path.join(source_dir, name)
+        target = os.path.join(target_dir, os.path.splitext(name)[0] + ".ogg")
+        data, rate = soundfile.read(source)
+        gain = MUSIC_WEB_GAIN
+        for _ in range(4):  # OGG schießt bei harten Knallen etwas über 100 % - dann etwas leiser nochmal
+            soundfile.write(target, data * gain, rate, format="OGG", subtype="VORBIS")
+            peak = abs(soundfile.read(target)[0]).max()
+            if peak <= 0.99:
+                break
+            gain *= 0.97 / peak
+        before += os.path.getsize(source)
+        after += os.path.getsize(target)
+    print(f"  Soundeffekte: {before / 1e6:.1f} MB -> {after / 1e6:.2f} MB")
 
 
 def make_icon():
@@ -200,6 +230,8 @@ NO_SCROLL_KEYS = """
 # Browser spielt sie dagegen in einem eigenen Faden ab, unabhängig davon, wie viel das Spiel gerade
 # zu tun hat, und wiederholt sie nahtlos. main.py ruft window.rockrushMusic.play(pfad) auf.
 # Kann der Browser das Format nicht (state() == "failed"), nimmt main.py wieder pygame.
+# Die Soundeffekte (sound_effects.py) spielt er genauso: effect(pfad, lautstärke, höchstens gleichzeitig),
+# preloadEffect, stopEffects, pauseEffects (Pause-Menü: anhalten und an derselben Stelle weiter).
 WEB_MUSIC = """
 <script id="rockrush-music">
 window.rockrushMusic = (function () {
@@ -253,6 +285,40 @@ window.rockrushMusic = (function () {
         current.source.stop(t + 0.3);
         current = null;
     }
+    // Soundeffekte: kurze Töne, einmal entpackt bleiben sie im Speicher
+    var effects = {}, playing = [], effectsPaused = false;
+    function effectBuffer(path) {
+        if (!effects[path]) {
+            effects[path] = new Promise(function (resolve, reject) {
+                var bytes = readFile(path);
+                var data = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+                var result = context().decodeAudioData(data, resolve, reject);
+                if (result && result.catch) { result.catch(function () {}); }
+            });
+            effects[path].catch(function (error) {
+                console.warn("Rock Rush: Browser kann den Soundeffekt nicht abspielen", path, error);
+            });
+        }
+        return effects[path];
+    }
+    function startEffect(item, offset) {
+        var source = ctx.createBufferSource();
+        source.buffer = item.buffer;
+        source.connect(item.gain);
+        source.onended = function () {
+            var i = playing.indexOf(item);
+            if (item.source === source && i >= 0) { playing.splice(i, 1); }
+        };
+        item.source = source;
+        item.started = ctx.currentTime - offset;
+        source.start(0, offset);
+    }
+    function silence(item) {
+        if (!item.source) { return; }
+        item.source.onended = null;
+        try { item.source.stop(); } catch (e) {}
+        item.source = null;
+    }
     return {
         play: function (path) {
             var my = ++token;
@@ -281,7 +347,48 @@ window.rockrushMusic = (function () {
             }
         },
         stop: function () { token++; if (ctx) { fadeOut(); } state = "idle"; },
-        state: function () { return state; }
+        state: function () { return state; },
+        effect: function (path, volume, limit) {
+            if (!context()) { return; }
+            try {
+                effectBuffer(path).then(function (buffer) {
+                    if (effectsPaused) { return; }
+                    var count = 0;
+                    for (var i = 0; i < playing.length; i++) { if (playing[i].path === path) { count++; } }
+                    if (limit > 0 && count >= limit) { return; }
+                    var gain = ctx.createGain();
+                    gain.gain.value = volume;
+                    gain.connect(out);
+                    var item = {path: path, buffer: buffer, gain: gain, source: null, started: 0, offset: 0};
+                    playing.push(item);
+                    startEffect(item, 0);
+                }, function () {});
+            } catch (error) {
+                console.warn("Rock Rush: Soundeffekt nicht gefunden", path, error);
+            }
+        },
+        preloadEffect: function (path) {
+            if (!context()) { return; }
+            try { effectBuffer(path); } catch (error) { console.warn("Rock Rush: Soundeffekt nicht gefunden", path, error); }
+        },
+        stopEffects: function () {
+            effectsPaused = false;
+            var old = playing;
+            playing = [];
+            old.forEach(silence);
+        },
+        pauseEffects: function (on) {
+            on = !!on;
+            if (!ctx || on === effectsPaused) { effectsPaused = on; return; }
+            effectsPaused = on;
+            if (on) {
+                playing.forEach(function (item) { item.offset = ctx.currentTime - item.started; silence(item); });
+            } else {
+                playing = playing.filter(function (item) { return item.offset < item.buffer.duration; });
+                playing.forEach(function (item) { startEffect(item, item.offset); });
+            }
+        },
+        effectsReady: function () { return "yes"; }
     };
 })();
 </script>
@@ -424,8 +531,9 @@ def main():
     os.makedirs(BUILD_DIR, exist_ok=True)
     print("1/4 Spieldateien zusammenstellen ...")
     copy_game_files()
-    print("2/4 Musik umwandeln (WAV -> OGG) ...")
+    print("2/4 Musik und Soundeffekte umwandeln (WAV -> OGG) ...")
     convert_music()
+    convert_sounds()
     print("3/4 Symbol für den Browser-Tab ...")
     icon_path = make_icon()
     print("4/4 Browser-Version bauen (pygbag) ...")

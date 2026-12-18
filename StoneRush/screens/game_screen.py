@@ -34,6 +34,7 @@ from world.sky import Sky
 from world.biome import world_of, BIOMES
 from world.corruption import Corruption
 import config
+import sound_effects
 
 
 class GameScreen(BaseScreen):
@@ -92,6 +93,7 @@ class GameScreen(BaseScreen):
 
     def _load_level(self, lives, invulnerable=False):
         """(Re)build the level. On respawn the remaining lives are carried over."""
+        sound_effects.stop_all()  # (neu gestartet: keine Töne vom letzten Versuch mehr)
         self.level = Level(self.current_level, self.layout)
         self.player = self.level.get_player()
         self.player.lives = lives
@@ -219,6 +221,7 @@ class GameScreen(BaseScreen):
         """Update game logic"""
         self.pause_button.update(delta)
         self.ui_sparks.update(delta)
+        sound_effects.set_paused(self.pause_menu.is_open)  # in der Pause halten die Soundeffekte an
         if self.pause_menu.is_open:
             self.pause_menu.update(delta)  # das Spiel steht still
             return

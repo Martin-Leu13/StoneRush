@@ -43,6 +43,11 @@ corruption (die Welt wird schwarz-lila) und fire (lila Feuer im Hintergrund, wor
 
 Alles außer Martins zwei Bildern (Kugeln, Laser, Düsenfeuer, Herzen, Blitze, Tore) ist Pixel-Art,
 die hier im Programm gezeichnet wird.
+
+Töne (sound_effects.py, gemacht von make_sounds.py - die Längen passen zu den Zeiten hier): Anflug,
+Aufsaugen + Lachen, Verwandlung mit Blitzen, der lila Knall, Brüllen, Biom-Wechsel, der letzte
+Treffer, Aufheulen und Explosionen, die gewaltige Explosion, Nachbeben, THE CUBE springt und wird
+aufgesammelt.
 """
 import math
 import random
@@ -56,6 +61,7 @@ from systems import enemy_bodies
 from systems.physics_system import hop
 from world.biome import BIOMES
 import config
+import sound_effects
 
 # Farben: Lila in allen Helligkeiten (wie das Auge und der Kern in corruptor.png)
 PALE = (246, 230, 255)  # fast weiß
@@ -134,6 +140,8 @@ CUBE_FRAMES = 36  # Bilder für eine ganze Drehung
 FIGHT_STATES = ("emerge", "fight", "overload", "crash", "down", "wake", "roar")
 HEART_STATES = ("fight", "overload", "crash", "down", "wake", "roar")
 CINEMA_STATES = ("arrive", "grab", "transform", "emerge", "roar", "defeated")  # Kinobalken
+CUTSCENE_SOUNDS = ["slimer_arrive", "cube_grab", "slimer_laugh", "transform", "zap", "emerge_boom", "roar",
+                   "biome_shift", "final_hit", "death_rumble", "blast", "aftershock", "cube_bounce", "cube_collect"]
 MOVES = {1: ["orbs", "laser", "slimes", "rain", "slam"],
          2: ["orbs", "laser", "slimes", "rain", "slam", "crystals", "gravity", "twist", "laser_rain"],
          3: ["orbs", "laser", "slimes", "rain", "slam", "crystals", "gravity", "twist", "laser_rain", "vortex"]}
@@ -337,6 +345,8 @@ class Corruptor(Boss):
         self.letterbox = 0.0  # Kinobalken: 0 = weg, 1 = ganz da
         self.slowmo = 0.0  # s Zeitlupe (der letzte Treffer)
         self.caption = None  # großer Titel: {"text", "sub", "time", "duration", "color", "glow"}
+        self.rumbling = False  # besiegt: heult die Maschine schon auf (Ton)?
+        sound_effects.preload(CUTSCENE_SOUNDS)  # sonst käme der erste Ton zu spät
 
     # ------------------------------------------------------------ Bilder
 
@@ -615,6 +625,7 @@ class Corruptor(Boss):
             self.slimer_from = pygame.Vector2(self.home.x + side * 520, -90)
             self.slimer = pygame.Vector2(self.slimer_from)
             self.slimer_to = self._grab_spot(side)
+            sound_effects.play("slimer_arrive")
             self._set_state("arrive")
 
     def _float_cube(self, delta, y, spin=70.0):
@@ -652,6 +663,8 @@ class Corruptor(Boss):
                                                 size=random.uniform(2, 3), gravity=0.0)
         if t >= 1.0:
             self.shake = max(self.shake, 4)
+            sound_effects.play("cube_grab")
+            sound_effects.play("slimer_laugh")
             self._set_state("grab")
 
     def _update_grab(self, delta, player, target):
@@ -668,6 +681,7 @@ class Corruptor(Boss):
             self.shake = max(self.shake, 6)
             self._puff(chest, 24, CUBE_COLORS + [PURPLE], speed=200)
             self.rings.append([chest.x, chest.y, 0.0, 0.35, 70.0, MAGENTA])
+            sound_effects.play("transform")
             self._set_state("transform")
 
     def _slimer_chest(self):
@@ -704,6 +718,7 @@ class Corruptor(Boss):
             x = center.x + random.uniform(-260, 260)
             self.strikes.append([x, self.ground_y, 0.0])
             self._puff(pygame.Vector2(x, self.ground_y - 4), 8, CORRUPT_COLORS + [PALE], speed=140)
+            sound_effects.play("zap", volume=0.5, limit=2)
         if p >= 1.0:
             self._emerge(center)
 
@@ -723,6 +738,7 @@ class Corruptor(Boss):
         self.screen_flash = self.flash_time = 0.5
         self.flash_color = LIGHT_PURPLE
         self._show_caption("THE CORRUPTOR", "LORD SLIMER HAS THE CUBE", duration=2.8)
+        sound_effects.play("emerge_boom")
         for radius, duration, color in ((420, 0.8, PALE), (280, 0.6, MAGENTA), (160, 0.45, PURPLE)):
             self.rings.append([center.x, center.y, 0.0, duration, float(radius), color])
         self._puff(center, 90, SPARKS + CORRUPT_COLORS, speed=420)
@@ -1420,12 +1436,14 @@ class Corruptor(Boss):
             self.rings.append([c.x, c.y, 0.0, duration, float(radius), color])
         if self.state != "restore":
             self._show_caption(BIOMES[biome]["name"], "CORRUPTED", duration=1.8, scale=5)
+            sound_effects.play("biome_shift")
 
     def _start_roar(self):
         """Neue Stufe: er brüllt - schneller und gemeiner - und reißt die Welt in ein anderes Biom"""
         self.stage = self._stage_for(self.health)
         self._shift_biome()
         self._show_caption("FINAL PHASE" if self.stage == 3 else "PHASE 2", "THE CORRUPTOR IS FURIOUS", duration=2.2)
+        sound_effects.play("roar")
         self._kick(8.0)
         self.shielded = True
         self.jets = 1.0
@@ -1537,6 +1555,7 @@ class Corruptor(Boss):
         self._kick(2.5)
         if self.health <= 0:
             self.slowmo = self.SLOWMO_TIME  # der letzte Treffer: Zeitlupe
+            sound_effects.play("final_hit")
             self.screen_flash = self.flash_time = 0.25
             self.flash_color = (255, 255, 255)
             self._start_death()
@@ -1589,6 +1608,9 @@ class Corruptor(Boss):
     def _update_defeated(self, delta, player, target):
         """Zittert immer stärker, Blitze und Explosionen - dann die gewaltige Explosion"""
         t = self.state_time
+        if not self.rumbling and self.slowmo <= 0:  # nach der Zeitlupe: Aufheulen + Explosionen bis zum Knall
+            self.rumbling = True
+            sound_effects.play("death_rumble")
         self.shake = max(self.shake, 2 + 6 * t / self.DEATH_BREAK)
         self.corruption_pulse = max(self.corruption_pulse, 0.5 + 0.5 * math.sin(t * 20))
         self.explosion_timer -= delta
@@ -1610,6 +1632,7 @@ class Corruptor(Boss):
         und THE CUBE fällt heraus"""
         self.blown_up = True
         self.active = False  # Leiste weg
+        sound_effects.play("blast")
         c = self.center()
         self.screen_flash = self.flash_time = self.BLAST_FLASH
         self.flash_color = (255, 255, 255)
@@ -1684,6 +1707,7 @@ class Corruptor(Boss):
             self._puff(c, 40, EXPLOSION, speed=300)
             self.rings.append([c.x, c.y, 0.0, 0.45, random.uniform(90, 150), random.choice([PALE, MAGENTA])])
             self.shake = max(self.shake, 9)
+            sound_effects.play("aftershock", volume=random.uniform(0.6, 0.85))
 
         half = 7 * CUBE_SCALE
         if not self.cube_landed:
@@ -1694,6 +1718,7 @@ class Corruptor(Boss):
             if self.cube.y + half >= self.ground_y and self.cube_velocity.y > 0:
                 self.cube.y = self.ground_y - half
                 self._puff(pygame.Vector2(self.cube.x, self.ground_y), 10, CUBE_COLORS, speed=120)
+                sound_effects.play("cube_bounce", volume=min(1.0, 0.3 + self.cube_velocity.y / 700))
                 if self.cube_velocity.y < 160:
                     self.cube_landed = True
                     self.cube_float_y = self.ground_y - half - 22
@@ -1716,6 +1741,7 @@ class Corruptor(Boss):
     def _collect_cube(self):
         """Aufgesammelt: Glitzer - und die Welt wird wieder normal"""
         self.cube_visible = False
+        sound_effects.play("cube_collect")
         self._puff(self.cube, 50, CUBE_COLORS + HEAL_COLORS, speed=260)
         self.rings.append([self.cube.x, self.cube.y, 0.0, 0.5, 120.0, (255, 255, 255)])
         self.rings.append([self.cube.x, self.cube.y, 0.0, 0.8, 700.0, (255, 236, 160)])

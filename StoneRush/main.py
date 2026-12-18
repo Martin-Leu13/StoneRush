@@ -41,6 +41,7 @@ import importlib
 import gifts
 import skins
 import config
+import sound_effects
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -362,6 +363,7 @@ class RockRushGame:
 
     def change_screen(self, screen):
         """Switch screens at the start of the next frame"""
+        sound_effects.stop_all()  # Töne vom alten Bildschirm (z.B. die Cutscene) aus
         self._next_screen = screen
 
     def show_title(self):
