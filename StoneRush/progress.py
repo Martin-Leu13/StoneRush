@@ -164,6 +164,8 @@ class Progress:
         er der Boss) - so zählen auch Bosse, die vor dem Skin-Menü besiegt wurden."""
         if boss_id in self.bosses:
             return True
+        if boss_id == "corruptor":  # der Endboss: im Level FINAL
+            return config.FINAL_LEVEL in self.completed
         for world, biome in enumerate(BIOMES, start=1):
             if biome["boss"] == boss_id and world * config.LEVELS_PER_WORLD in self.completed:
                 return True

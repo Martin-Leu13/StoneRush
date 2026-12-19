@@ -10,6 +10,8 @@ Controls:
 - P: Pause
 - F: Vollbild an/aus (am PC, F11 geht auch; im Browser über das Pause-Menü)
 
+Beim Start: erst der Vorspann (schwarz, VEXTAIL PRESENTS - screens/intro_screen.py), dann das Spiel.
+
 Spieler: jeder hat einen Namen und seinen eigenen Spielstand (profiles.py). Beim Start ist der
 dran, der zuletzt gespielt hat - gibt es noch keinen, fragt das Spiel zuerst nach dem Namen.
 
@@ -35,12 +37,16 @@ from screens.skin_screen import SkinScreen
 from screens.profile_screen import ProfileScreen, NameScreen
 from screens.custom_screens import CustomHubScreen, LevelPageScreen, CreatorScreen
 from screens.unlock_banner import UnlockBanner
+from screens.lore_screen import LoreScreen
+from screens.settings_screen import SettingsScreen
+from screens.intro_screen import IntroScreen
 from systems.touch_controls import TouchControls
 from world.biome import BIOMES
 import importlib
 import gifts
 import skins
 import config
+import settings
 import sound_effects
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -126,6 +132,9 @@ class RockRushGame:
 
         # Game clock
         self.clock = pygame.time.Clock()
+
+        # Einstellungen dieses Geräts (settings.json): Sprache und Tasten - vor dem ersten Bildschirm
+        self.settings = settings.current()
 
         # Spieler und ihr Spielstand (profiles.json, übersteht Game Over): der, der zuletzt gespielt hat
         self.profiles = Profiles()
@@ -307,7 +316,7 @@ class RockRushGame:
 
     def play_level_music(self, boss, biome=0):
         """Vom Spielbildschirm aufgerufen: Musik der Welt (biome, siehe world/biome.py),
-        im Level mit Boss die Boss-Musik"""
+        im Level mit Boss (oder mit Rettungskapsel) die Boss-Musik"""
         self.play_music(BOSS_MUSIC if boss else LEVEL_MUSIC[max(0, min(len(LEVEL_MUSIC) - 1, biome))])
 
     def play_final_music(self, on):
@@ -440,6 +449,14 @@ class RockRushGame:
         self.register_player()
         self.open_screen(CustomHubScreen(self, tab))
 
+    def show_lore(self):
+        """LORE: die Geschichte als altes Buch (erst nach THE CORRUPTOR frei, siehe title_screen.py)"""
+        self.open_screen(LoreScreen(self))
+
+    def show_settings(self):
+        """SETTINGS: Sprache und Steuerung (screens/settings_screen.py)"""
+        self.open_screen(SettingsScreen(self))
+
     def show_account(self):
         """ACCOUNT: man selbst - Stein, Level, Likes, Folgen, dazu SKINS"""
         self.open_screen(CreatorScreen(self, self.profiles.current, own=True))
@@ -455,20 +472,29 @@ class RockRushGame:
         # (die Musik startet der Spielbildschirm: er weiß, ob es einen Boss gibt)
         self.change_screen(GameScreen(self, level_number))
 
-    def show_game_over(self, level_number):
-        self.change_screen(GameOverScreen(self, level_number))
+    def show_game_over(self, level_number, reason=None):
+        self.change_screen(GameOverScreen(self, level_number, reason=reason))
 
     def quit(self):
         self.running = False
 
     # -------------------------------------------------------------- Game loop
 
-    async def run(self):
-        """Main game loop"""
+    def show_intro(self):
+        """Vorspann: schwarz, VEXTAIL PRESENTS - danach geht es los (start_menus)"""
+        self.change_screen(IntroScreen(self, then=self.start_menus))
+
+    def start_menus(self):
+        """Der erste richtige Bildschirm: der Titel - oder erst die Frage, wer spielt"""
         if self.profiles.current is not None:
             self.show_title()
         else:
             self.show_profiles()  # noch kein Spieler gewählt
+
+    async def run(self):
+        """Main game loop"""
+        sound_effects.preload(sound_effects.UI_SOUNDS)  # (Knöpfe: der erste Klick kommt pünktlich)
+        self.show_intro()
 
         while self.running:
             # Calculate delta time (in seconds), capped to avoid huge jumps

@@ -49,8 +49,9 @@ WORLD_TOOLS = {
     "slider": 2, "demon": 2,  # Welt 3 MOSSY RUINS: Gleitstein, Wall Demon
     "alpha": 3, "desert": 3, "sphere": 3,  # Welt 4 HOT DESERT: Alpha-Gleitstein, Wüstenschleim, Mumien-Sphere
     "killer": 4, "crystal": 4,  # Welt 5 MAGIC MOUNTAINS: Killer Crystal, Super Crystal
-    "shooter": 5,  # Welt 6 SPACE STATION: Shooter
+    "shooter": 5, "minion": 5,  # Welt 6 SPACE STATION: Shooter, SLIMERS MINION
     "invincible": None,  # Power-up INVINCIBLE: gibt es gleich
+    "heart": 1,  # Power-up HEART (heilt ein Leben): sobald Welt 2 FOREST geschafft ist
 }
 
 
@@ -113,8 +114,10 @@ def danger_points(layout):
     hinauf auf dem leichtesten Weg zum Ziel (world/jump_danger.py) - ein Boss macht es mindestens HARD"""
     lotuses = sum(row.count(SUSPICIOUS_WATER) for row in layout.water)
     crystals = sum(1 for cell in layout.guards if layout.is_crystal(cell))  # (schlauer als ein Wächter)
+    minions = sum(1 for cell in layout.guards if layout.is_minion(cell))  # (schießen von weitem)
     shooters = sum(row.count(SHOOTER) for row in layout.cells)  # (schießen von weitem, unzerstörbar)
     enemies = (len(layout.enemies) + 0.5 * len(layout.desert_slimes) + 1.5 * len(layout.guards) + 0.5 * crystals
+               + 0.5 * minions
                + len(layout.sliders) + 0.5 * len(layout.alpha_sliders) + lotuses + 1.5 * shooters)
     danger = (enemies + jump_danger(layout)) * 100.0 / max(1, layout.width)
     if layout.boss is not None:

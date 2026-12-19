@@ -13,6 +13,7 @@ from screens.ui import (Button, Delayed, Sparks, draw_text, draw_icon, panel, ad
 from world.sky import Sky
 from world.biome import world_of, first_level, world_name, world_biome, FINAL_NAME
 import config
+import sound_effects
 
 
 class LevelSelectScreen(BaseScreen):
@@ -193,10 +194,12 @@ class LevelSelectScreen(BaseScreen):
                 self.arrow_anim[item] = 0.0
                 rect = self.arrows[item]
                 self.sparks.burst(rect, [GLOW_GOLD, COLOR_HIGHLIGHT, (255, 255, 255)], count=14, speed=(60, 200))
+                sound_effects.play("click", volume=0.45, limit=2)
                 self._go_to_world(self.world - 1 if item == self.PREV_WORLD else self.world + 1)
         elif self.game.progress.is_unlocked(item):
             # Kachel wird eingedrückt, blitzt und sprüht Funken - dann geht es los
             self.tile_anim[item] = ["press", 0.0]
+            sound_effects.play("click", volume=0.45, limit=2)
             rect = self.tiles[item]
             theme = THEMES["done" if self.game.progress.is_completed(item) else "button"]
             self.sparks.burst(rect, [theme[2], GLOW_GOLD, COLOR_HIGHLIGHT, (255, 255, 255)], count=40,
@@ -205,6 +208,7 @@ class LevelSelectScreen(BaseScreen):
         else:
             # gesperrt: Kachel schüttelt sich (nein!)
             self.tile_anim[item] = ["denied", 0.0]
+            sound_effects.play("locked", volume=0.5, limit=1)
             add_click = getattr(self.game.progress, "add_locked_click", None)
             if add_click is not None:
                 add_click()  # nach 100 Mal: Spur WRONG LEVEL (skins.py)

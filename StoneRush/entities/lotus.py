@@ -18,6 +18,7 @@ from entities.game_object import GameObject
 from sprite_manager import SpriteManager
 from systems import enemy_bodies
 import config
+import sound_effects
 
 
 class Lotus(GameObject):
@@ -126,6 +127,8 @@ class Lotus(GameObject):
         height = max(config.LOTUS_MIN_JUMP, min(config.LOTUS_MAX_JUMP, wanted))
         self.velocity.y = -math.sqrt(2 * self._gravity() * height)
         self.is_out = True
+        x, y = self._center()
+        sound_effects.play_at("splash", x, y, volume=0.4, limit=2)  # springt aus dem Wasser
 
     def _gravity(self):
         """Raumstation (Welt 6): schwache Schwerkraft wie im Wasser - er springt genauso hoch,
@@ -142,9 +145,46 @@ class Lotus(GameObject):
         return self.bounds.inflate(-2 * self.HITBOX_INSET, -2 * self.HITBOX_INSET)
 
     def die(self):
+        """Gerammt: Plopp, Blütenblätter fliegen (kein Wasserspritzer: er ist ja gerade draußen)"""
+        if not self.is_dead:
+            x, y = self._center()
+            sound_effects.play_at("guard_poof", x, y, volume=0.5, limit=3)
+            self._burst()
         self.is_dead = True  # kein Wasserspritzer: er ist ja gerade draußen, nicht im Wasser
 
     # ---------------------------------------------------------------- Partikel
+
+    _petal_colors = None
+
+    @classmethod
+    def petal_colors(cls):
+        """Die Farben aus seinem Bild (für die Blütenblätter beim Zerplatzen)"""
+        if cls._petal_colors is None:
+            image = cls._sprites[0] if cls._sprites else None
+            colors = set()
+            if image is not None:
+                for x in range(0, image.get_width(), 2):
+                    for y in range(0, image.get_height(), 2):
+                        pixel = image.get_at((x, y))
+                        if pixel.a > 200:
+                            colors.add(tuple(pixel)[:3])
+            cls._petal_colors = sorted(colors) or [(255, 150, 200), (120, 200, 90)]
+        return cls._petal_colors
+
+    def _burst(self):
+        """Gerammt: er zerplatzt in Blütenblätter (in seinen Farben) - kein Wasserspritzer, er ist ja
+        gerade draußen, nicht im Wasser"""
+        if self.particle_system is None:
+            return
+        x, y = self._center()
+        colors = self.petal_colors()
+        for _ in range(24):
+            angle = random.uniform(0, 2 * math.pi)
+            v = random.uniform(70, 230)
+            self.particle_system.spawn_particle(x + random.uniform(-6, 6), y + random.uniform(-6, 6), random.choice(colors),
+                                                vx=math.cos(angle) * v, vy=math.sin(angle) * v - 90,
+                                                lifetime=random.uniform(0.5, 0.9), size=random.uniform(2.5, 4.5),
+                                                gravity=420.0)
 
     def _bubbles(self, delta):
         """Ab und zu steigt eine Blase auf - so merkt man, dass in dem Wasser etwas wohnt"""

@@ -10,6 +10,13 @@ solange die Welt infiziert ist.
 Dazu brennt im Hintergrund lila Feuer (PurpleFire): eine lodernde Feuerwand hinter dem Boden, in
 Pixeln so groß wie die Pixel der Hintergründe (100 x 100 Pixel auf 800 x 600). Sie bewegt sich langsamer
 als der Boden (weiter hinten) und wird dazuaddiert - sie leuchtet in der dunklen Welt.
+
+Und überall schwebt lila Glut (Motes), in zwei Schichten:
+  hinten  viele kleine Funken hinter dem Boden (wie das Feuer) - sie bewegen sich langsamer als der
+          Boden (weit weg), steigen langsam auf, schwanken und funkeln
+  vorne   wenige große, leuchtende Partikel VOR allem (render_front) - sie bewegen sich schneller als
+          der Boden (ganz nah), manche als kleines Kreuz
+Je infizierter die Welt, desto mehr (und heller) sind es - ist sie wieder gesund, sind sie weg.
 """
 import math
 import random
@@ -35,6 +42,57 @@ FIRE_COLORS = [(0, 0, 0), (0, 0, 0), (22, 2, 38), (22, 2, 38), (44, 8, 78), (44,
                (74, 16, 128), (74, 16, 128), (74, 16, 128), (108, 28, 176), (108, 28, 176), (108, 28, 176),
                (146, 46, 214), (146, 46, 214), (184, 84, 238), (184, 84, 238), (214, 140, 250), (214, 140, 250),
                (236, 196, 255)]
+
+
+# Lila Glut (wird dazuaddiert: schwarz = nichts), wenige Stufen wie bei Pixel-Art
+MOTE_COLORS = [(0, 0, 0), (26, 4, 46), (52, 12, 94), (92, 26, 160), (140, 54, 220), (196, 120, 252),
+               (236, 196, 255)]
+
+
+class Motes:
+    """Eine Schicht lila Glut. Wo jedes Teilchen gerade ist, wird aus der Zeit ausgerechnet (es gibt
+    nichts weiterzuschieben): es steigt auf, schwankt hin und her und funkelt. Pixel-Art: Jedes
+    Teilchen ist ein Pixel (pixel x pixel) im Raster des Bildschirms."""
+
+    def __init__(self, count, pixel, parallax, rise, sway, bright, cross=0.0, halo=False, seed=1):
+        rng = random.Random(seed)
+        self.pixel, self.parallax, self.bright, self.halo = pixel, parallax, bright, halo
+        self.motes = []
+        for _ in range(count):
+            self.motes.append((rng.random(), rng.random(), rng.uniform(*rise), rng.uniform(*sway),
+                               rng.uniform(0.35, 1.1), rng.uniform(0, 2 * math.pi), rng.uniform(1.5, 4.5),
+                               rng.random() < cross))
+
+    def render(self, surface, amount, camera_offset, time, bottom=None, pulse=0.0):
+        """amount: 0..1 (wie infiziert) - so viele der Teilchen sind da; bottom: nur darüber (Bildschirm-px)"""
+        visible = int(len(self.motes) * max(0.0, min(1.0, amount)) + 0.5)
+        if visible <= 0:
+            return
+        w, h = surface.get_size()
+        p = self.pixel
+        span_w, span_h = w + 8 * p, h + 8 * p  # etwas größer als der Bildschirm: sie kommen von außen herein
+        ox, oy = camera_offset
+        last = len(MOTE_COLORS) - 1
+        bright = self.bright * (0.6 + 0.4 * amount) * (1.0 + 0.5 * pulse)
+        add = pygame.BLEND_RGB_ADD
+        for fx, fy, rise, sway, freq, phase, twinkle, cross in self.motes[:visible]:
+            x = (fx * span_w - ox * self.parallax + math.sin(time * freq + phase) * sway) % span_w - 4 * p
+            y = (fy * span_h - oy * self.parallax - rise * time) % span_h - 4 * p
+            x, y = int(x // p * p), int(y // p * p)  # im Pixel-Raster
+            if x < p or y < p or x > w - 2 * p or y > h - 2 * p or (bottom is not None and y + p > bottom):
+                continue  # (am Rand nicht: fill() verschiebt Rechtecke, die über den Rand ragen)
+            shine = (0.6 + 0.4 * math.sin(time * twinkle + phase)) * bright
+            i = min(last, int(shine * last + 0.5))
+            if i <= 0:
+                continue
+            if self.halo and i >= 2 and x >= 2 * p and y >= 2 * p:  # ganz nah: weicher Schein drumherum
+                surface.fill(MOTE_COLORS[1], (x - p, y - p, 3 * p, 3 * p), special_flags=add)
+            surface.fill(MOTE_COLORS[i], (x, y, p, p), special_flags=add)
+            if cross and i >= 3:  # kleines leuchtendes Kreuz
+                arm = MOTE_COLORS[i - 2]
+                for dx, dy in ((-p, 0), (p, 0), (0, -p), (0, p)):
+                    if bottom is None or y + dy + p <= bottom:
+                        surface.fill(arm, (x + dx, y + dy, p, p), special_flags=add)
 
 
 class PurpleFire:
@@ -124,6 +182,9 @@ class Corruption:
         self.edge.fill(EDGE)
         self._lit = {}
         self.fire = PurpleFire()
+        # lila Glut: hinten klein und langsam (weit weg), vorne groß und schnell (ganz nah)
+        self.back = Motes(100, 4, 0.35, rise=(10, 28), sway=(4, 14), bright=0.72, cross=0.18, seed=11)
+        self.front = Motes(22, 8, 1.6, rise=(26, 60), sway=(16, 40), bright=0.88, cross=0.5, halo=True, seed=12)
 
     def render(self, surface, amount, camera_offset, level, time, pulse=0.0, fire=0.0, floor=None):
         """fire: wie stark das lila Feuer im Hintergrund brennt (0 = gar nicht), floor: worauf es steht
@@ -138,9 +199,18 @@ class Corruption:
         surface.fill(tuple(min(255, int(g * k * glow)) for g in GLOW), special_flags=pygame.BLEND_RGB_ADD)
         if fire > 0 and floor is not None:
             self.fire.render(surface, fire, camera_offset, floor, time)
+        # lila Glut hinten: hinter dem Boden (nur darüber)
+        bottom = None if floor is None else floor - camera_offset[1]
+        self.back.render(surface, k, camera_offset, time, bottom=bottom, pulse=pulse)
         if k < 0.25:
             return
         self._render_veins(surface, k, camera_offset, level, time)
+
+    def render_front(self, surface, amount, camera_offset, time, pulse=0.0):
+        """Lila Glut VOR allem (nach den Figuren, Kugeln und Partikeln zeichnen)"""
+        amount = max(0.0, min(1.0, amount))
+        if amount > 0.001:
+            self.front.render(surface, amount, camera_offset, time, pulse=pulse)
 
     def _render_veins(self, surface, k, camera_offset, level, time):
         size = config.BLOCK_SIZE

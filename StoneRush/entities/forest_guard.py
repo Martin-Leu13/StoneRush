@@ -39,6 +39,7 @@ from systems import enemy_bodies
 from world.biome import BIOMES
 from systems.physics_system import speed_factor
 import config
+import sound_effects
 
 
 # ---------------------------------------------------------------- Bilder
@@ -479,6 +480,8 @@ class ForestGuard(GameObject):
         self._drop_leaves(delta)
 
     def _set_state(self, state):
+        if state == "dive":  # stößt herab: Wusch
+            sound_effects.play_at("swoosh", self.center.x, self.center.y, volume=0.3, limit=2)
         self.state = state
         self.state_time = 0.0
 
@@ -590,6 +593,7 @@ class ForestGuard(GameObject):
         if self.is_dead:
             return
         self.is_dead = True
+        sound_effects.play_at("guard_poof", self.center.x, self.center.y, volume=0.5, limit=3)
         if self.particle_system is None:
             return
         butterfly = self.style == "butterfly"

@@ -31,6 +31,7 @@ import pygame
 from entities.forest_guard import ForestGuard, DustParticle, make_light
 from sprite_manager import SpriteManager
 import config
+import sound_effects
 
 # Farben aus crystal.png (und super_crystal.png)
 PINK = (247, 174, 184)
@@ -433,6 +434,7 @@ class KillerCrystal(ForestGuard):
         if self.is_dead:
             return
         self.is_dead = True
+        sound_effects.play_at("crystal_shatter", self.center.x, self.center.y, volume=0.5, limit=3)
         particles = self.particle_system
         if particles is None:
             return

@@ -132,12 +132,12 @@ class PlayHost:
     def show_level_select(self, selected=None):
         self._on_end(self._won())
 
-    def show_game_over(self, level_number):
+    def show_game_over(self, level_number, reason=None):
         if self.test:
             self._on_end(False)
         else:
             title = self.screen.title if self.screen is not None else None
-            self._game.change_screen(GameOverScreen(self, level_number, title=title))
+            self._game.change_screen(GameOverScreen(self, level_number, title=title, reason=reason))
 
     def show_title(self):
         self._on_end(False)
@@ -447,10 +447,11 @@ def level_picture(layout, cell, key=None):
                 image.blit(layer, (col * cell, row * cell))
     for col, row in layout.enemies:
         fill((255, 242, 0) if layout.is_desert_slime((col, row)) else (255, 0, 85), col, row)
-    for col, row in layout.guards:  # Waldwächter orange, Killer Crystals rosa
-        fill((247, 174, 184) if layout.is_crystal((col, row)) else (255, 170, 60), col, row)
-    for col, row in layout.powerups:
-        fill((255, 150, 255), col, row)  # Power-up: rosa
+    for col, row in layout.guards:  # Waldwächter orange, Killer Crystals rosa, SLIMERS MINIONS hellgrau
+        kind = layout.guard_kind((col, row))
+        fill((247, 174, 184) if kind == "crystal" else (180, 180, 180) if kind == "minion" else (255, 170, 60), col, row)
+    for (col, row), kind in layout.powerups.items():
+        fill((255, 0, 85) if kind == "heart" else (255, 150, 255), col, row)  # Power-up: rosa, Herz rot
     for col, row in layout.sliders:
         fill((146, 107, 183) if layout.is_alpha_slider((col, row)) else (110, 130, 160), col, row)
     if layout.boss is not None:

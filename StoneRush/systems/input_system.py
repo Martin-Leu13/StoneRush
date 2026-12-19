@@ -2,9 +2,11 @@
 Input system for keyboard handling
 Ported from InputSystem.java
 
-Steuerung: Pfeiltasten oder A / D laufen, Leertaste, Pfeil hoch oder W springen, Shift rammen
+Steuerung: Pfeiltasten oder A / D laufen, Leertaste, Pfeil hoch oder W springen, Shift rammen -
+so am Anfang; umstellen kann man es unter SETTINGS (settings.py, screens/settings_screen.py)
 """
 import pygame
+import settings
 
 
 class InputSystem:
@@ -17,7 +19,8 @@ class InputSystem:
     def update(self, delta):
         """Process keyboard input"""
         keys = self.controls.get_pressed() if self.controls else pygame.key.get_pressed()
-        shift_held = keys[pygame.K_LSHIFT] or keys[pygame.K_RSHIFT]
+        prefs = settings.current()
+        shift_held = prefs.pressed(keys, "dash")
 
         # Handle impact freeze state
         if self.player.is_frozen():
@@ -47,16 +50,16 @@ class InputSystem:
         if not shift_held:
             self.player.clear_ram_block()
 
-        # Horizontal movement (only when not ramming) - Pfeiltasten oder A / D
-        if keys[pygame.K_LEFT] or keys[pygame.K_a]:
+        # Horizontal movement (only when not ramming) - Pfeiltasten oder A / D (SETTINGS)
+        if prefs.pressed(keys, "left"):
             self.player.move_left()
-        elif keys[pygame.K_RIGHT] or keys[pygame.K_d]:
+        elif prefs.pressed(keys, "right"):
             self.player.move_right()
         else:
             self.player.stop_horizontal_movement()
 
-        # Jump (Space, Up Arrow OR W)
-        if keys[pygame.K_SPACE] or keys[pygame.K_UP] or keys[pygame.K_w]:
+        # Jump (Space, Up Arrow OR W - SETTINGS)
+        if prefs.pressed(keys, "jump"):
             self.player.jump()
 
         # Ram (Shift) - start dash

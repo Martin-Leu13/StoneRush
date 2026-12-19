@@ -32,6 +32,7 @@ from sprite_manager import SpriteManager
 from systems import enemy_bodies
 from systems.physics_system import speed_factor, hop
 import config
+import sound_effects
 
 PINK = (255, 0, 85)  # Farbe der Schleime (enemy.png)
 DARK_PINK = (196, 0, 65)
@@ -218,6 +219,8 @@ class BossShot:
             self.pop()
 
     def pop(self):
+        if not self.is_dead:
+            sound_effects.play_at("shot_pop", self.position.x, self.position.y, volume=0.25, limit=3)
         self.is_dead = True
         self.popped = True
 
@@ -258,7 +261,13 @@ class Boss:
     INSET_BOTTOM = 10  # ... und das Feuer unten gehört nicht dazu
     CHEST = (15, 11)  # Grafik-Pixel: der rote Punkt auf seiner Brust (hier kommen die Kugeln raus)
     SHOT_CLASS = BossShot  # seine Kugeln (der Wall Demon schießt blaue)
+    SHOT_SOUND = "shot_fire"  # so klingt ein Schuss (der GameScreen spielt ihn, sobald neue Kugeln da sind)
+    # ... und so, wenn in diesen Listen etwas Neues auftaucht (Tore, Schockwellen, Herzen, Regen vom Himmel)
+    LIST_SOUNDS = {"portals": "portal_open", "waves": "shockwave", "hearts": "twinkle", "rain": "rumble"}
+    ALERT_SOUND = "slimer_laugh"  # der Kampf beginnt (Lord Slimer lacht - die anderen: boss_alert)
+    HIT_SOUND = "boss_hit"  # gerammt (CollisionSystem) - None: er spielt selbst etwas
     PILOT = (8, 0, 14, 9)  # Grafik-Pixel: der Schleim oben in der Maschine (fliegt am Ende davon)
+    FIRE_ROWS = 9  # die untersten 9 Grafik-Zeilen: nur das Feuer unter der Düse (gehört nicht zu den Trümmern)
     BUBBLE_MARGIN = 14  # px: so weit steht die Blase über das Bild hinaus
     BUBBLE_FPS = 14
     STEER = 3.0  # wie schnell er die Richtung wechselt (größer = zackiger)
@@ -568,6 +577,7 @@ class Boss:
         slime.set_particle_system(self.slime_particle_system)
         level.enemies.append(slime)
         self.slimes.append(slime)
+        sound_effects.play("slime_hop", volume=0.5, limit=2)  # Plopp: fällt aus der Maschine
         self.slimes_to_drop -= 1
         self._puff(pygame.Vector2(x + slime.width / 2, y + slime.height / 2), 12, [PINK, DARK_PINK, (255, 130, 175)], speed=110)
 
@@ -576,12 +586,14 @@ class Boss:
         self.shielded = False
         self.shield_anim = ("pop", 0.0)
         self._discharge(30)
+        sound_effects.play("bubble_pop", volume=0.5, limit=2)
         self.low_target = self._low_spot(player)
         self._set_state("descend")
 
     def _raise_shield(self):
         self.shielded = True
         self.shield_anim = ("form", 0.0)
+        sound_effects.play("shield_up", volume=0.4, limit=2)
         self._set_state("rise")
         self.shot_timer = 0.8
         self._discharge(14, inward=True)
@@ -636,6 +648,7 @@ class Boss:
         contact = pygame.Vector2(min(max(c.x, bounds.left), bounds.right), min(max(c.y, bounds.top), bounds.bottom))
         self._sparks(contact, 18, speed=200)
         self.shake = max(self.shake, 3)
+        sound_effects.play("spark_shot", volume=0.3, limit=1)  # britzelt
         side = 1 if player.position.x + player.width / 2 >= c.x else -1
         for _ in range(40):
             if not self.bubble_touches(player.get_bounds()):
@@ -674,6 +687,7 @@ class Boss:
                 self.explosion_timer = random.uniform(0.08, 0.16)
                 box = self.get_hitbox()
                 point = pygame.Vector2(random.uniform(box.left, box.right), random.uniform(box.top, box.bottom))
+                sound_effects.play("boom_small", volume=0.35, limit=2)
                 self._puff(point, 12, self.EXPLOSION_COLORS, speed=170)
                 self._smoke(point, 3)
                 self.rings.append([point.x, point.y, 0.0, 0.3, random.uniform(18, 32), self.BOOM_RING])
@@ -699,6 +713,7 @@ class Boss:
         c = self.center()
         self.screen_flash = self.FLASH_TIME
         self.shake = 14
+        sound_effects.play("blast", volume=0.7)
         self.rings.append([c.x, c.y, 0.0, 0.7, 320.0, self.BLAST_RINGS[0]])
         self.rings.append([c.x, c.y, 0.0, 0.5, 170.0, self.BLAST_RINGS[1]])
         self._puff(c, 70, self.EXPLOSION_COLORS, speed=380)

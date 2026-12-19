@@ -295,6 +295,8 @@ class MummifiedSphere(Boss):
     MAP_COLORS = (BANDAGE, ORANGE)
     DROPS_SLIMES = True  # beschwört Wüstenschleime (das Level bereitet dafür das Schleim-Gehirn vor)
     SHOT_CLASS = LightningRing
+    SHOT_SOUND = "spark_shot"  # Blitzringe
+    ALERT_SOUND = "boss_alert"  # der Kampf beginnt
     SPARK_COLORS = SPARKS
     HIT_COLORS = [WHITE, HOT, LIGHT_ORANGE]
     EXPLOSION_COLORS = [BANDAGE, DARK_BANDAGE, ORANGE, LIGHT_ORANGE, SOCKET_RIM]

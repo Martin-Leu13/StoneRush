@@ -11,6 +11,7 @@ from sprite_manager import SpriteManager
 from entities.rock_look import RockLook
 from entities import power_up
 import config
+import sound_effects
 
 
 class AnimationController:
@@ -240,6 +241,8 @@ class Player(GameObject):
         """Vom GameScreen jedes Bild gesetzt: steckt der Stein (mit seiner Mitte) im Wasser?
         space: in der Raumstation (Welt 6) - dort ist die Physik überall wie im Wasser (langsamer,
         langsam fallen), schwimmen kann er aber nur im echten Wasser (und das ist dort noch langsamer)"""
+        if in_water and not self.in_water and self.velocity.y > 150:
+            sound_effects.play("splash", volume=0.4, limit=2)
         if in_water and not self.in_water and self.velocity.y > 150 and self.particle_system:
             # Platsch! (beim Hineinfallen)
             x, y = self.position.x + self.width / 2, self.position.y + self.height / 2
@@ -282,6 +285,7 @@ class Player(GameObject):
             if self.swim_cooldown <= 0 and self.state != PlayerState.RAMMING:
                 self.velocity.y = config.WATER_SWIM_VELOCITY * (config.SPACE_WATER_FACTOR if self.in_space else 1.0)
                 self.swim_cooldown = config.WATER_SWIM_COOLDOWN
+                sound_effects.play("swim", volume=0.35, limit=2)  # Blubb
                 self.is_grounded = False
                 self.coyote_time = 0
             return
@@ -292,6 +296,7 @@ class Player(GameObject):
             self.velocity.y = config.SPACE_JUMP_VELOCITY if self.in_space else config.PLAYER_JUMP_VELOCITY
             self.is_grounded = False
             self.coyote_time = 0  # Coyote Time sofort verbrauchen nach Sprung
+            sound_effects.play("jump", volume=0.55, limit=2)  # Hupp
 
     def start_ram(self):
         """Start ramming attack"""
@@ -309,6 +314,7 @@ class Player(GameObject):
             # Dash-Richtung beim Start einmalig speichern
             self.locked_dash_direction = self.facing_direction
             self.velocity.x = self.locked_dash_direction.get_value() * config.PLAYER_RAM_SPEED * self._speed_factor()
+            sound_effects.play("dash", volume=0.35, limit=2)  # Wusch
             print(f"[DASH START] Energy: {self.dash_energy:.1f}, Direction: {self.locked_dash_direction.name}")
 
     def keep_ramming(self):
@@ -337,7 +343,9 @@ class Player(GameObject):
         self.locked_dash_direction = None  # Dash-Richtung freigeben
 
     def stop_ram(self):
-        """Public method to stop ramming (called from collision system)"""
+        """Public method to stop ramming (called from collision system) - gegen etwas Festes: Klonk"""
+        if self.state == PlayerState.RAMMING:
+            sound_effects.play("wall_bonk", volume=0.4, limit=1)
         self._stop_ramming()
         # Block ram from restarting until shift is released
         self.ram_blocked = True
@@ -416,6 +424,13 @@ class Player(GameObject):
                 area.width //= 2
             power_up.spawn_glitter(self.particle_system, area, count, speed=25.0, lifetime=(0.4, 0.9))
 
+    def heal(self):
+        """Ein Leben zurück (Power-up HEART) - True, wenn ihm eins gefehlt hat"""
+        if self.lives >= config.PLAYER_MAX_LIVES:
+            return False
+        self.lives += 1
+        return True
+
     def take_damage(self):
         """Take damage (lose a life) - True, wenn es wirklich ein Leben gekostet hat"""
         if self.is_invincible():
@@ -424,6 +439,7 @@ class Player(GameObject):
             self.lives -= 1
             self.is_invulnerable = True
             self.invulnerability_timer = self.INVULNERABILITY_DURATION
+            sound_effects.play("hurt", volume=0.6, limit=2)
             return True
         return False
 

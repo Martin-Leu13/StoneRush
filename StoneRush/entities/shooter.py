@@ -25,6 +25,7 @@ from entities.boss import BossShot, make_glow, RED, DARK_RED, WHITE_HOT, SPARK_C
 from enums import BlockType
 from sprite_manager import SpriteManager
 import config
+import sound_effects
 
 LENS = pygame.Rect(5, 5, 4, 4)  # die rote Linse in shooter.png (Grafik-Pixel)
 LENS_LIGHT = (255, 74, 86)  # oben links: angeleuchtet
@@ -177,6 +178,7 @@ class Shooter(Block):
         self.charge = 0.0
         self.cooldown = config.SHOOTER_SHOT_INTERVAL
         self.flash = 1.0
+        sound_effects.play_at("shot_fire", self.center.x, self.center.y, volume=0.25, limit=3)
         if self.particle_system is not None:  # Mündungsfeuer in Schussrichtung
             angle = math.atan2(direction.y, direction.x)
             for _ in range(8):

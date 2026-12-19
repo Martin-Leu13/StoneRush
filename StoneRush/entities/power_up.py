@@ -1,6 +1,12 @@
 """
 Power-ups: Dinge im Level, die der Stein einsammeln kann (in der Level-Datei: "powerups", siehe
-world/level_file.py). Das erste ist INVINCIBLE.
+world/level_file.py): INVINCIBLE und HEART.
+
+HEART: ein rotes Pixel-Herz, das an seinem Platz schwebt, im Herzschlag leuchtet und rote Funken
+sprüht. Der Stein geht hindurch (es ist nicht fest). Fehlt ihm ein Leben, heilt es ihn: ein Herz
+zurück (oben in der Anzeige ploppt es wieder auf, screens/hud.py) - das Herz zerplatzt in rote Funken,
+dazu ein heller Klang (assets/sounds/heart_heal.wav). Hat er alle Herzen, bleibt es einfach da (man
+kann später wiederkommen). Im Level Maker gibt es das Herz, sobald Welt 2 (FOREST) geschafft ist.
 
 INVINCIBLE (assets/invincible_smiley.png): ein rosa Smiley, der leuchtet und glitzert.
 - Er fliegt (und schwebt dabei sanft auf und ab) und flieht vor dem Stein, sobald der ungefähr im
@@ -30,7 +36,8 @@ from entities.forest_guard import DustParticle
 from systems.physics_system import speed_factor
 
 INVINCIBLE = "invincible"
-KINDS = (INVINCIBLE,)  # alle Arten (Namen wie in der Level-Datei)
+HEART = "heart"
+KINDS = (INVINCIBLE, HEART)  # alle Arten (Namen wie in der Level-Datei)
 
 SIZE = 28  # px: das Bild hat 14 x 14 Pixel, im Spiel doppelt so groß (etwas kleiner als ein Block)
 COLOR = (255, 187, 255)  # rosa wie das Bild - in dieser Farbe flackert der Stein
@@ -76,14 +83,63 @@ def smiley_image():
     return _images["smiley"]
 
 
-def glow_image(strength=1.0):
-    """Rosa Lichtschein (mit BLEND_RGB_ADD zeichnen) - strength 0..1, in 8 Stufen vorbereitet"""
+def glow_image(strength=1.0, kind=INVINCIBLE):
+    """Lichtschein (rosa, beim Herz rot - mit BLEND_RGB_ADD zeichnen) - strength 0..1, in 8 Stufen vorbereitet"""
     step = max(0, min(8, int(round(strength * 8))))
-    key = ("glow", step)
+    key = ("glow", kind, step)
     if key not in _images:
-        color = tuple(int(c * step / 8) for c in GLOW_COLOR)
+        color = tuple(int(c * step / 8) for c in (HEART_GLOW_COLOR if kind == HEART else GLOW_COLOR))
         _images[key] = make_glow((GLOW_SIZE, GLOW_SIZE), color)
     return _images[key]
+
+
+def image_of(kind):
+    """Das Bild eines Power-ups in Spielgröße (für die Editoren) - None, wenn es fehlt"""
+    return heart_image() if kind == HEART else smiley_image()
+
+
+# ------------------------------------------------------------------ HEART
+
+# Das Herz sieht genau so aus wie die Leben oben links (screens/hud.py): das Symbol "heart" aus
+# screens/ui.py, mit schwarzem Umriss, dreifach vergrößert (27 x 24 px)
+HEART_SCALE = 3
+HEART_GLOW_COLOR = (150, 0, 50)  # rotes Licht (wie der Schein um die Leben oben links)
+HEART_SPARK_COLORS = [(255, 0, 85), (255, 90, 150), (255, 190, 215), (196, 0, 65)]
+HEART_BEAT = 1.1  # Sekunden pro Herzschlag (zwei schnelle Schläge: bumm-bumm)
+HEART_SPARK_RATE = 3.0  # so viele Funken pro Sekunde, wenn es nur schwebt
+HEART_SOUND = "heart_heal"
+
+
+def heart_image():
+    """Das rote Herz in Spielgröße: wie ein Leben oben links"""
+    if "heart" not in _images:
+        from screens.ui import icon
+        _images["heart"] = icon("heart", HEART_SCALE)
+    return _images["heart"]
+
+
+def _heart_sparks():
+    """Rote Funken (Pixel-Kreuze und Körner)"""
+    if "heart_sparks" not in _images:
+        images = []
+        for shape, weight in GLITTER_SHAPES:
+            rows = shape.split("\n")
+            for color in HEART_SPARK_COLORS:
+                image = pygame.Surface((len(rows[0]) * GLITTER_PIXEL, len(rows) * GLITTER_PIXEL), pygame.SRCALPHA)
+                for y, row in enumerate(rows):
+                    for x, char in enumerate(row):
+                        if char in "LW":
+                            image.fill(color if char == "L" else GLITTER_WHITE,
+                                       (x * GLITTER_PIXEL, y * GLITTER_PIXEL, GLITTER_PIXEL, GLITTER_PIXEL))
+                images.extend([image] * weight)
+        _images["heart_sparks"] = images
+    return _images["heart_sparks"]
+
+
+def heartbeat(time):
+    """0..1: wie stark das Herz gerade schlägt (bumm-bumm, Pause)"""
+    t = time % HEART_BEAT
+    return max(math.exp(-((t - 0.08) / 0.06) ** 2), 0.7 * math.exp(-((t - 0.3) / 0.06) ** 2))
 
 
 def glitter_images():
@@ -112,16 +168,19 @@ class GlitterParticle(DustParticle):
         self.image = random.choice(glitter_images())
 
 
-def spawn_glitter(particle_system, rect, count, speed=40.0, lifetime=(0.6, 1.3)):
-    """count Glitzer irgendwo in rect, die langsam auseinander fliegen"""
+def spawn_glitter(particle_system, rect, count, speed=40.0, lifetime=(0.6, 1.3), images=None):
+    """count Glitzer irgendwo in rect, die langsam auseinander fliegen (images: andere Körner, z.B. rote)"""
     if particle_system is None:
         return
     for _ in range(count):
         angle = random.uniform(0, 2 * math.pi)
         v = random.uniform(0.3, 1.0) * speed
-        particle_system.add(GlitterParticle(random.uniform(rect.left, rect.right), random.uniform(rect.top, rect.bottom),
-                                            math.cos(angle) * v, math.sin(angle) * v - speed * 0.3,
-                                            random.uniform(*lifetime)))
+        particle = GlitterParticle(random.uniform(rect.left, rect.right), random.uniform(rect.top, rect.bottom),
+                                   math.cos(angle) * v, math.sin(angle) * v - speed * 0.3,
+                                   random.uniform(*lifetime))
+        if images:
+            particle.image = random.choice(images)
+        particle_system.add(particle)
 
 
 def music_path():
@@ -420,6 +479,8 @@ class InvinciblePowerUp:
         self.collected = True
         spawn_glitter(self.particle_system, self.bounds, 46, speed=160.0, lifetime=(0.7, 1.6))
         player.start_invincible(invincible_seconds())
+        import sound_effects
+        sound_effects.play("powerup", volume=0.6)
 
     def render(self, surface, camera_offset):
         if self.collected or self.lost:
@@ -440,4 +501,72 @@ class InvinciblePowerUp:
         surface.blit(image, (int(x), int(y + bob)))
 
 
-POWER_UPS = {INVINCIBLE: InvinciblePowerUp}
+class HeartPowerUp:
+    """Das rote Herz (siehe oben): schwebt an seinem Platz (unten mittig im Feld), nicht fest - wer
+    ein Leben verloren hat und es berührt, bekommt eins zurück"""
+
+    KIND = HEART
+    SOLID = False  # der Stein geht hindurch (systems/collision_system.py)
+
+    def __init__(self, col, row, level):
+        size = config.BLOCK_SIZE
+        self.level = level
+        self.width = self.height = SIZE
+        self.position = pygame.Vector2(col * size + (size - SIZE) / 2, (row + 1) * size - SIZE)
+        self.bounds = pygame.Rect(int(self.position.x), int(self.position.y), SIZE, SIZE)
+        self.collected = False
+        self.lost = False
+        self.particle_system = None
+        self.time = random.uniform(0, 10)
+        self.sparks = 0.0
+
+    def set_particle_system(self, particle_system):
+        self.particle_system = particle_system
+
+    def get_bounds(self):
+        return self.bounds
+
+    def update(self, delta, player):
+        if self.collected:
+            return
+        self.time += delta
+        self.sparks += delta * HEART_SPARK_RATE
+        count = int(self.sparks)
+        if count:
+            self.sparks -= count
+            spawn_glitter(self.particle_system, self.bounds.inflate(-6, -6), count, speed=22.0,
+                          lifetime=(0.5, 1.0), images=_heart_sparks())
+
+    def push_out_of(self, rect):
+        """(Gleitsteine schieben es nicht - es schwebt an seinem Platz)"""
+
+    def touch(self, player):
+        """Der Stein berührt es: fehlt ihm ein Leben, bekommt er es zurück (sonst bleibt das Herz da)"""
+        if self.collected or not player.heal():
+            return False
+        self.collected = True
+        spawn_glitter(self.particle_system, self.bounds, 40, speed=150.0, lifetime=(0.6, 1.3), images=_heart_sparks())
+        import sound_effects
+        sound_effects.play(HEART_SOUND)
+        return True
+
+    collect = touch  # (auch im Dash: einfach berühren)
+
+    def render(self, surface, camera_offset):
+        if self.collected:
+            return
+        x = self.bounds.x - camera_offset[0]
+        y = self.bounds.y - camera_offset[1]
+        if not (-GLOW_SIZE < x < surface.get_width() + GLOW_SIZE):
+            return
+        bob = round(math.sin(self.time * 2.5) * BOB)
+        beat = heartbeat(self.time)
+        glow = glow_image(0.55 + 0.45 * beat, HEART)
+        surface.blit(glow, (x + SIZE // 2 - GLOW_SIZE // 2, y + bob + SIZE // 2 - GLOW_SIZE // 2),
+                     special_flags=pygame.BLEND_RGB_ADD)
+        image = heart_image()
+        lift = round(beat * 2)  # bei jedem Schlag hüpft es ein kleines Stück
+        surface.blit(image, image.get_rect(midbottom=(int(x + SIZE / 2), int(y + SIZE + bob - lift))))
+
+
+POWER_UPS = {INVINCIBLE: InvinciblePowerUp, HEART: HeartPowerUp}

@@ -15,11 +15,16 @@ Taste W setzt Waldwächter (fliegen dem Stein hinterher) - die gibt es in jeder 
 Taste G setzt Gleitsteine, Taste L Alpha-Gleitsteine (schneller, gleiten erst los, wenn sie den Stein sehen).
 Taste U setzt Wüstenschleime (ihr Treffer lässt den Bildschirm 5 Sekunden lang schief stehen).
 Taste I setzt das Power-up INVINCIBLE: einen rosa Smiley, der vor dem Stein davonläuft - wer ihn rammt,
-ist unschlagbar, solange invincible.wav läuft.
+ist unschlagbar, solange invincible.wav läuft. Taste J setzt das Power-up HEART: ein rotes Herz - wer ein
+Leben verloren hat und es berührt, bekommt es zurück.
+Taste P setzt statt des Ziels die RETTUNGSKAPSEL (für die Raumstation): Der Stein muss in 120 Sekunden
+drin sein, sonst fliegt sie ohne ihn weg (GAME OVER). Taste 4 macht daraus wieder das normale Ziel.
 Taste T (oder F5) testet das Level.
 Auf "LEVEL 9" unten klicken (oder Taste N): Level-Nummer eintippen, Enter öffnet das Level.
 Taste K setzt Killer Crystals (zeigen immer auf den Stein und verfolgen ihn schlau) - auf einem Waldwächter
 macht K ihn zum Killer Crystal (und W wieder zurück).
+Taste Y setzt SLIMERS MINIONS (Lord Slimers kleine Helfer in fliegenden Untertassen - kommen auf den Stein
+zu und schießen rote Kugeln, ein Schlag erledigt sie). Auch Y, W und K tauschen die Art.
 Bosse: 0 = Lord Slimer, E = Wild Empress, M = Wall Demon, X = Mumien-Sphere, C = Super Crystal -
 jeder Boss geht in jedem Biom.
 Die Werkzeuge stehen rechts in einer Liste, die man mit dem Mausrad scrollen kann.
@@ -32,17 +37,21 @@ from entities.enemy import Enemy
 from entities.lotus import Lotus
 from entities.forest_guard import load_art as load_guard_art
 from entities import killer_crystal
+from entities import slimer_minion
 from entities.sliding_block import make_images as make_slider_images, next_direction, FALLBACK_COLOR as SLIDER_COLOR
 from entities.sliding_block import ALPHA_DUST_COLORS
 from entities import power_up
-from entities.sliding_block import DIRECTIONS as SLIDER_DIRECTIONS
+from      entities.sliding_block import DIRECTIONS as SLIDER_DIRECTIONS
 from screens.game_screen import GameScreen
 from world.level import portal_frame, BOSS_TYPES, boss_id, layout_biome
 from world import level_file
 from world.level_file import EMPTY, GROUND, CRACKED, SHOOTER, BACK_ROCK, WATER, SUSPICIOUS_WATER, WATER_CHARS
 from entities.shooter import Shooter
+from entities.escape_pod import EscapePod
 from world.water import water_frame
 from world.biome import BIOMES, biome_of
+from world.sky import Sky
+from systems.effects import BlockShadows, PortalGlow, shadow_sides
 from main import LEVEL_MUSIC, BOSS_MUSIC, INVINCIBLE_MUSIC  # dieselbe Musik wie im Spiel
 from music_fix import loop_safe  # WAV ohne Knacken beim Wiederholen (der Editor läuft nur am PC)
 
@@ -85,15 +94,20 @@ TOOLS = [
     ("killer", "Killer Crystal", pygame.K_k),  # zeigt immer auf den Stein, verfolgt ihn schlau
     ("crystal", "Super Crystal", pygame.K_c),  # Boss von Welt 5
     ("shooter", "Shooter", pygame.K_o),  # unzerstörbarer Block, der rote Laserkugeln schießt
+    ("minion", "Slimers Minion", pygame.K_y),  # Welt 6: fliegt auf den Stein zu, schießt rote Kugeln
     ("invincible", "Unschlagbar", pygame.K_i),  # Power-up: rosa Smiley - rammen = unschlagbar
+    ("heart", "Herz", pygame.K_j),  # Power-up: rotes Herz - berühren = ein Leben zurück
+    ("pod", "Rettungskapsel", pygame.K_p),  # statt des Ziels: in 120 s einsteigen, sonst fliegt sie weg
 ]
 # Zu lange Wörter dürfen in der Werkzeug-Liste hier umbrochen werden ("Wüsten-" / "schleim")
-WORD_BREAKS = {"Wüstenschleim": "Wüsten-schleim"}
+WORD_BREAKS = {"Wüstenschleim": "Wüsten-schleim", "Rettungskapsel": "Rettungs-kapsel"}
 SLIME_TOOLS = ("enemy", "desert")  # Schleim und Wüstenschleim (anklicken macht ihn zur anderen Art)
 DESERT_SLIME_COLOR = (255, 242, 0)  # gelb (Minimap)
 SLIDER_TOOLS = ("slider", "alpha")  # Gleitstein und Alpha-Gleitstein (werden gleich gesetzt und gedreht)
-GUARD_TOOLS = ("guard", "killer")  # Waldwächter und Killer Crystal (anklicken macht ihn zur anderen Art)
+# Waldwächter, Killer Crystal, SLIMERS MINION: Werkzeug -> Art (anklicken macht ihn zur anderen Art)
+GUARD_TOOLS = {"guard": "guard", "killer": "crystal", "minion": "minion"}
 CRYSTAL_COLOR = killer_crystal.PINK  # rosa (Minimap)
+MINION_COLOR = (180, 180, 180)  # hellgrau wie seine Untertasse (Minimap)
 ALPHA_SLIDER_COLOR = ALPHA_DUST_COLORS[0]  # lila (Minimap, falls das Bild fehlt)
 # Boss-Werkzeuge und welchen Boss sie setzen (Name wie in der Level-Datei, siehe world/biome.py)
 BOSS_TOOLS = {"boss": "slimer", "empress": "empress", "demon": "demon", "sphere": "sphere", "crystal": "crystal"}
@@ -102,16 +116,18 @@ BOSS_TOOLS = {"boss": "slimer", "empress": "empress", "demon": "demon", "sphere"
 BACK_TOOLS = {"background": BACK_ROCK}
 WATER_TOOLS = {"water": WATER, "suspicious": SUSPICIOUS_WATER}
 LAYER_TOOLS = {**BACK_TOOLS, **WATER_TOOLS}
+SOLID_CHARS = {GROUND: "ground", CRACKED: "cracked", SHOOTER: "shooter"}  # feste Blöcke (werfen Schatten)
 KEY_LABELS = [pygame.key.name(key).upper() for _, _, key in TOOLS]  # "1" ... "0", "E", "W"
 TOOL_INDEX = {tool: i for i, (tool, _, _) in enumerate(TOOLS)}
 
 # Die Werkzeug-Liste rechts: Überschriften und Werkzeuge untereinander (scrollbar)
 PALETTE_GROUPS = [
     ("Blöcke", ["ground", "cracked", "eraser"]),
-    ("Figuren", ["player", "goal", "enemy", "desert", "guard", "killer", "shooter", "slider", "alpha"]),
+    ("Figuren", ["player", "goal", "pod", "enemy", "desert", "guard", "killer", "minion", "shooter", "slider",
+                 "alpha"]),
     ("Ebenen ohne Hitbox", ["background", "water", "suspicious"]),
     ("Bosse", ["boss", "empress", "demon", "sphere", "crystal"]),
-    ("Power-ups", ["invincible"]),
+    ("Power-ups", ["invincible", "heart"]),
 ]
 PALETTE_TOP = 30  # darüber steht "WERKZEUGE"
 PALETTE_HEADING = 26  # Höhe einer Überschrift
@@ -152,14 +168,16 @@ HELP_LINES = [
     "   ersetzt das Ziel (besiegt = Level geschafft; jeder Boss geht in jeder Welt; Ziel setzen = Boss weg)",
     "W: Waldwächter - fliegt dem Stein hinterher und stößt herab (Rammen erledigt ihn)",
     "K: Killer Crystal - zeigt immer auf den Stein, verfolgt ihn schlau und stößt zu (K/W tauscht die Art)",
+    "Y: Slimers Minion - fliegt auf den Stein zu und schießt rote Kugeln, ein Schlag erledigt ihn (Y/W/K tauscht)",
     "O: Shooter - unzerstörbarer Block (man kann draufstehen), schießt rote Laserkugeln durch Wände, wenn der Stein nah ist",
     "G: Gleitstein - gleitet in Pfeilrichtung bis zum nächsten Boden-Block und zurück,",
     "   zerbricht rissige Blöcke, schiebt Schleime und zerquetscht sie (nochmal anklicken = drehen)",
     "L: Alpha-Gleitstein - wie G, aber schneller: gleitet erst los, wenn er den Stein sieht",
     "U: Wüstenschleim - wie der Schleim, aber sein Treffer dreht den Bildschirm 5 Sekunden lang",
     "I: Power-up Unschlagbar - rosa Smiley, läuft davon; rammen = unschlagbar (so lang wie invincible.wav)",
-    "Mausrad / Pfeiltasten: scrollen            Pos1 / Ende: Anfang / Ende",
-    "+ / -: Level 10 Blöcke länger / kürzer (rechts)",
+    "J: Power-up Herz - rotes Herz; wer ein Leben verloren hat und es berührt, bekommt es zurück",
+    "P: Rettungskapsel - statt des Ziels: in 2 Minuten einsteigen, sonst fliegt sie weg (4 = wieder das Ziel)",
+    "Mausrad / Pfeiltasten: scrollen     Pos1 / Ende: Anfang / Ende     + / -: Level 10 Blöcke länger / kürzer",
     "Bild auf / Bild ab: anderes Level   N (oder Klick auf LEVEL): Nummer eintippen   Strg+S: speichern",
     "B: Biom (Aussehen, Blöcke, Musik) - unten links, auch zum Anklicken",
     "   (Standard: Level 1-10 Steinberge, 11-20 Wald, 21-30 Ruinen, 31-40 Wüste, 41-50 Zauberberge,",
@@ -203,8 +221,8 @@ class _TestHost:
         reached = "Boss besiegt!" if boss else "Ziel erreicht!"
         self.editor.end_test(f"{reached} Test beendet." if won else "Test beendet.")
 
-    def show_game_over(self, level_number):
-        self.editor.end_test("Game Over im Test.")
+    def show_game_over(self, level_number, reason=None):
+        self.editor.end_test("Game Over im Test." if reason is None else "Game Over im Test: Kapsel weg!")
 
     def play_level_music(self, boss, biome=0):
         """Vom GameScreen: Level-Musik (läuft sie schon, läuft sie einfach weiter)"""
@@ -268,7 +286,9 @@ class LevelEditor:
     def _load_images(self):
         sprites = SpriteManager()
         scale = pygame.transform.scale
-        self.background = scale(sprites.get_sprite("background"), (VIEW_WIDTH, VIEW_HEIGHT))
+        self.sky = Sky((VIEW_WIDTH, VIEW_HEIGHT), biome=0)  # wie im Spiel: Licht, Wolken, Vignette
+        self.shadows = BlockShadows(CELL)  # Schatten der Blöcke nach rechts unten (wie im Spiel)
+        self.portal_glow = None  # grünes Leuchten ums Portal (in der Größe des Portal-Bilds)
         self.img = {
             "ground": scale(sprites.get_sprite("block_ground"), (CELL, CELL)),
             "cracked": scale(sprites.get_sprite("block_cracked"), (CELL, CELL)),
@@ -308,6 +328,15 @@ class LevelEditor:
         self.guard_body = guard["body_center"]  # die Mitte seines Körpers liegt in der Mitte des Felds
         self.img["guard"] = self.guard_frames[0]
         self.img["killer"] = killer_crystal.preview_image()  # Killer Crystal: Spitze nach oben
+        minion_art = slimer_minion.load_art()  # SLIMERS MINION: das Feuer flackert auch im Editor
+        if minion_art["frames"] is not None:
+            self.minion_frames = minion_art["frames"][False]
+        else:
+            image = pygame.Surface((int(minion_art["body_size"][0]), int(minion_art["body_size"][1])))
+            image.fill(MINION_COLOR)
+            self.minion_frames = [image]
+        self.minion_body = minion_art["body_center"]  # die Mitte seines Körpers liegt in der Mitte des Felds
+        self.img["minion"] = self.minion_frames[0]
         # Gleitstein und Alpha-Gleitstein: ein Bild pro Richtung (Auge schaut dorthin, dazu ein Pfeil)
         self.slider_imgs, self.slider_ghosts = {}, {}  # Werkzeug ("slider"/"alpha") -> {Richtung: Bild}
         for tool, sprite, color in (("slider", "sliding_block", SLIDER_COLOR),
@@ -333,6 +362,8 @@ class LevelEditor:
             smiley = pygame.Surface((power_up.SIZE, power_up.SIZE))
             smiley.fill(power_up.COLOR)
         self.img["invincible"] = smiley
+        self.img["heart"] = power_up.heart_image()  # Power-up HEART: das rote Herz
+        self.img["pod"] = self._make_pod_image()  # Rettungskapsel (statt des Ziels)
 
         # Halbdurchsichtige Vorschau unter dem Mauszeiger
         self.ghost = {}
@@ -388,6 +419,16 @@ class LevelEditor:
             surface.blit(dot, (c * CELL - scroll + CELL // 2 - 3, r * CELL + CELL // 2 - 3))
 
     @staticmethod
+    def _make_pod_image():
+        """Die Rettungskapsel (wie im Spiel, mit offener Tür)"""
+        width = level_file.GOAL_WIDTH_CELLS * CELL
+        height = level_file.GOAL_HEIGHT_CELLS * CELL
+        pod = EscapePod(pygame.Rect(0, 0, width, height))
+        image = pygame.Surface(pod.rect.size, pygame.SRCALPHA)
+        pod.render(image, (pod.rect.x, pod.rect.y))
+        return image
+
+    @staticmethod
     def _make_goal_image():
         width = level_file.GOAL_WIDTH_CELLS * CELL
         height = level_file.GOAL_HEIGHT_CELLS * CELL
@@ -421,7 +462,7 @@ class LevelEditor:
         self.biome = biome
         sprites = SpriteManager()
         scale = pygame.transform.scale
-        self.background = scale(sprites.get_biome_sprite(biome, "background"), (VIEW_WIDTH, VIEW_HEIGHT))
+        self.sky = Sky((VIEW_WIDTH, VIEW_HEIGHT), biome=biome)  # Himmel der Welt (Wüste: Sonne, Flimmern)
         for name, sprite in (("ground", "block_ground"), ("cracked", "block_cracked"),
                              ("background", "block_background")):
             image = scale(sprites.get_biome_sprite(biome, sprite), (CELL, CELL))
@@ -503,6 +544,7 @@ class LevelEditor:
         sys.exit()
 
     def _update_editor(self, delta):
+        self.sky.update(delta)  # Wolken, Blätter, Sterne
         keys = pygame.key.get_pressed()
         if self.confirm is None:
             if keys[pygame.K_LEFT] or keys[pygame.K_a]:
@@ -721,8 +763,7 @@ class LevelEditor:
             layout.set(col, row, char)
             layout.enemies.discard(cell)
             layout.desert_slimes.discard(cell)
-            layout.guards.discard(cell)
-            layout.crystals.discard(cell)
+            layout.remove_guard(cell)
             layout.sliders.pop(cell, None)
             layout.alpha_sliders.discard(cell)
             layout.powerups.pop(cell, None)
@@ -743,27 +784,29 @@ class LevelEditor:
             return True
         if tool in GUARD_TOOLS:
             # schwebt in der Mitte des Felds: nicht in einem Block, nicht auf Start oder Schleim
-            crystal = tool == "killer"
+            kind = GUARD_TOOLS[tool]
             if cell in layout.guards:
                 # ein Wächter der anderen Art wird zu dieser Art
-                if layout.is_crystal(cell) == crystal:
+                if layout.guard_kind(cell) == kind:
                     return False
-                self._set_crystal(cell, crystal)
+                layout.set_guard_kind(cell, kind)
                 return True
             if (layout.get(col, row) != EMPTY or cell == layout.player or cell in layout.enemies
                     or cell in layout.sliders or cell in layout.powerups):
                 return False
-            layout.guards.add(cell)
-            self._set_crystal(cell, crystal)
+            layout.set_guard_kind(cell, kind)
             return True
-        if tool == "invincible":
+        if tool in power_up.KINDS:
             # steht unten mittig im Feld (wie ein Schleim): nicht in einem Block, nicht auf anderen Figuren
-            if cell in layout.powerups:
-                return False
+            if cell in layout.powerups:  # ein anderes Power-up wird zu diesem
+                if layout.powerups[cell] == tool:
+                    return False
+                layout.powerups[cell] = tool
+                return True
             if (layout.get(col, row) != EMPTY or cell == layout.player or cell in layout.enemies
                     or cell in layout.guards or cell in layout.sliders):
                 return False
-            layout.powerups[cell] = "invincible"
+            layout.powerups[cell] = tool
             return True
         if tool in SLIDER_TOOLS:
             alpha = tool == "alpha"
@@ -788,18 +831,19 @@ class LevelEditor:
                 return False
             layout.enemies.discard(cell)
             layout.desert_slimes.discard(cell)
-            layout.guards.discard(cell)
-            layout.crystals.discard(cell)
+            layout.remove_guard(cell)
             layout.sliders.pop(cell, None)
             layout.alpha_sliders.discard(cell)
             layout.powerups.pop(cell, None)
             layout.player = cell
             return True
-        if tool == "goal":
+        if tool in ("goal", "pod"):
             goal = layout.clamp_goal(col, row)
-            if goal == layout.goal and layout.boss is None:
+            pod = tool == "pod"  # Rettungskapsel statt des Portals
+            if goal == layout.goal and layout.boss is None and layout.escape_pod == pod:
                 return False
             layout.goal = goal
+            layout.escape_pod = pod
             layout.boss = None  # Ziel statt Boss
             return True
         if tool in BOSS_TOOLS:
@@ -866,8 +910,7 @@ class LevelEditor:
             layout.desert_slimes.discard((col, row))
             return True
         if (col, row) in layout.guards:
-            layout.guards.discard((col, row))
-            layout.crystals.discard((col, row))
+            layout.remove_guard((col, row))
             return True
         if (col, row) in layout.sliders:
             del layout.sliders[(col, row)]
@@ -884,13 +927,6 @@ class LevelEditor:
             self.layout.desert_slimes.add(cell)
         else:
             self.layout.desert_slimes.discard(cell)
-
-    def _set_crystal(self, cell, crystal):
-        """Wächter auf diesem Feld zum Killer Crystal machen (oder zum Waldwächter)"""
-        if crystal:
-            self.layout.crystals.add(cell)
-        else:
-            self.layout.crystals.discard(cell)
 
     def _set_alpha(self, cell, alpha):
         """Gleitstein auf diesem Feld zum Alpha-Gleitstein machen (oder zum normalen)"""
@@ -1136,7 +1172,8 @@ class LevelEditor:
     def _play_test_music(self, path=None):
         """Beim Testen läuft die Level-Musik (jedes Mal von vorne), im Editor ist es still.
         path: ein anderes Stück (invincible.wav nach dem Power-up) - läuft es schon, passiert nichts"""
-        path = path or (BOSS_MUSIC if self.layout.boss is not None else LEVEL_MUSIC[self.biome])
+        boss = self.layout.boss is not None or self.layout.escape_pod  # (Rettungskapsel: auch Boss-Musik)
+        path = path or (BOSS_MUSIC if boss else LEVEL_MUSIC[self.biome])
         if path == getattr(self, "test_music", None):
             return
         self.test_music = path
@@ -1189,7 +1226,7 @@ class LevelEditor:
     def _render_view(self):
         surface = self.screen
         surface.set_clip(pygame.Rect(0, 0, VIEW_WIDTH, VIEW_HEIGHT))
-        surface.blit(self.background, (0, 0))
+        self.sky.render(surface)  # Himmel wie im Spiel (Lichtstrahlen, Vignette, Wolken ...)
 
         layout = self.layout
         scroll = int(self.scroll_x)
@@ -1204,21 +1241,35 @@ class LevelEditor:
             for row in range(layout.height):
                 if layout.back[row][col] == BACK_ROCK:
                     surface.blit(self.img["background"], (x, row * CELL))
+        # (Schatten wie im Spiel - nicht, wenn die Blöcke gerade durchsichtig sind)
+        shadows = self.shadows if config.EFFECTS and blocks is self.img else None
+        for col in range(first_col, last_col + 1):
+            x = col * CELL - scroll
+            for row in range(layout.height):
                 char = layout.cells[row][col]
-                if char == GROUND:
-                    surface.blit(blocks["ground"], (x, row * CELL))
-                elif char == CRACKED:
-                    surface.blit(blocks["cracked"], (x, row * CELL))
-                elif char == SHOOTER:
-                    surface.blit(blocks["shooter"], (x, row * CELL))
+                if char not in SOLID_CHARS:
+                    continue
+                surface.blit(blocks[SOLID_CHARS[char]], (x, row * CELL))
+                if shadows is not None:
+                    free = shadow_sides(self._is_solid, col, row)
+                    if free:
+                        shadows.render(surface, x, row * CELL, *free)
 
         surface.blit(self.grid_overlay, (-(scroll % CELL), 0))
 
         # Ziel (oder Boss statt Ziel), Schleime, Start
         if layout.boss is None:
             goal_col, goal_row = layout.goal
-            goal_image = portal_frame(self.img["goal"].get_size()) or self.img["goal"]  # Portal dreht sich
-            surface.blit(goal_image, self._goal_screen_pos(goal_col, goal_row, scroll))
+            if layout.escape_pod:  # Rettungskapsel statt des Portals
+                surface.blit(self.img["pod"], self._pod_screen_pos(goal_col, goal_row, scroll))
+            else:
+                goal_image = portal_frame(self.img["goal"].get_size()) or self.img["goal"]  # Portal dreht sich
+                pos = self._goal_screen_pos(goal_col, goal_row, scroll)
+                if config.EFFECTS:  # grünes Leuchten ums Portal (wie im Spiel)
+                    if self.portal_glow is None:
+                        self.portal_glow = PortalGlow(goal_image.get_size())
+                    self.portal_glow.render(surface, pygame.Rect(pos, goal_image.get_size()))
+                surface.blit(goal_image, pos)
         for col, row in layout.enemies:
             if first_col - 1 <= col <= last_col:
                 image = self.img["desert" if layout.is_desert_slime((col, row)) else "enemy"]
@@ -1228,19 +1279,24 @@ class LevelEditor:
         guard = self.guard_frames[pygame.time.get_ticks() // int(config.GUARD_FRAME_TIME * 1000)
                                   % len(self.guard_frames)]
         crystal = self.img["killer"]
+        minion = self.minion_frames[pygame.time.get_ticks() // int(config.MINION_FRAME_TIME * 1000)
+                                    % len(self.minion_frames)]
         for col, row in layout.guards:
             if first_col - 1 <= col <= last_col + 1:
                 if layout.is_crystal((col, row)):  # Killer Crystal: Mitte in der Mitte des Felds
                     surface.blit(crystal, crystal.get_rect(center=((col + 0.5) * CELL - scroll, (row + 0.5) * CELL)))
+                elif layout.is_minion((col, row)):  # SLIMERS MINION: sein Körper in der Mitte des Felds
+                    surface.blit(minion, self._minion_screen_pos(col, row, scroll))
                 else:
                     surface.blit(guard, self._guard_screen_pos(col, row, scroll))
         for (col, row), kind in layout.powerups.items():  # Power-ups: leuchten wie im Spiel
             if first_col - 1 <= col <= last_col + 1:
                 x, y = self._power_up_screen_pos(col, row, scroll)
-                glow = power_up.glow_image(0.7)
+                glow = power_up.glow_image(0.7, kind)
                 center = (x + power_up.SIZE // 2, y + power_up.SIZE // 2)
                 surface.blit(glow, glow.get_rect(center=center), special_flags=pygame.BLEND_RGB_ADD)
-                surface.blit(self.img[kind if kind in self.img else "invincible"], (x, y))
+                image = self.img[kind if kind in self.img else "invincible"]
+                surface.blit(image, image.get_rect(midbottom=(center[0], y + power_up.SIZE)))
         for (col, row), direction in layout.sliders.items():  # erst die Wege, dann die Gleitsteine
             self._render_slider_path(surface, col, row, direction, scroll)
         for (col, row), direction in layout.sliders.items():
@@ -1269,12 +1325,28 @@ class LevelEditor:
         self._render_hover(surface, scroll)
         surface.set_clip(None)
 
+    def _is_solid(self, col, row):
+        """Ist dort ein fester Block? (für die Schatten)"""
+        layout = self.layout
+        return 0 <= col < layout.width and 0 <= row < layout.height and layout.cells[row][col] in SOLID_CHARS
+
     def _goal_screen_pos(self, col, row, scroll):
         return col * CELL - scroll, (row + 1) * CELL - self.img["goal"].get_height()
+
+    def _pod_screen_pos(self, col, row, scroll):
+        """Die Kapsel steht unten mittig auf dem Ziel-Feld (sie ist etwas breiter als das Portal)"""
+        x, y = self._goal_screen_pos(col, row, scroll)
+        width = level_file.GOAL_WIDTH_CELLS * CELL
+        return x + (width - self.img["pod"].get_width()) // 2, (row + 1) * CELL - self.img["pod"].get_height()
 
     def _guard_screen_pos(self, col, row, scroll):
         """Wie im Spiel: die Mitte seines Körpers liegt in der Mitte des Felds (der Flügel steht über)"""
         body_x, body_y = self.guard_body
+        return int((col + 0.5) * CELL - body_x) - scroll, int((row + 0.5) * CELL - body_y)
+
+    def _minion_screen_pos(self, col, row, scroll):
+        """Wie im Spiel: die Mitte seines Körpers (Schleim und Untertasse) liegt in der Mitte des Felds"""
+        body_x, body_y = self.minion_body
         return int((col + 0.5) * CELL - body_x) - scroll, int((row + 0.5) * CELL - body_y)
 
     def _power_up_screen_pos(self, col, row, scroll):
@@ -1299,11 +1371,11 @@ class LevelEditor:
             outline = pygame.Rect(col * CELL - scroll, row * CELL, CELL, CELL)
             pygame.draw.rect(surface, (255, 60, 60), outline, 2)
             return
-        if tool == "goal":
+        if tool in ("goal", "pod"):
             goal_col, goal_row = self.layout.clamp_goal(col, row)
-            pos = self._goal_screen_pos(goal_col, goal_row, scroll)
-            surface.blit(self.ghost["goal"], pos)
-            pygame.draw.rect(surface, config.COLOR_WHITE, pygame.Rect(pos, self.img["goal"].get_size()), 2)
+            pos = (self._goal_screen_pos if tool == "goal" else self._pod_screen_pos)(goal_col, goal_row, scroll)
+            surface.blit(self.ghost[tool], pos)
+            pygame.draw.rect(surface, config.COLOR_WHITE, pygame.Rect(pos, self.img[tool].get_size()), 2)
             return
         if tool in BOSS_TOOLS:
             cell = self.layout.clamp_boss(col, row)
@@ -1318,8 +1390,13 @@ class LevelEditor:
         elif tool == "killer":
             ghost = self.ghost["killer"]
             surface.blit(ghost, ghost.get_rect(center=((col + 0.5) * CELL - scroll, (row + 0.5) * CELL)))
-        elif tool == "invincible":
-            surface.blit(self.ghost[tool], self._power_up_screen_pos(col, row, scroll))
+        elif tool == "minion":
+            surface.blit(self.ghost["minion"], self._minion_screen_pos(col, row, scroll))
+        elif tool in power_up.KINDS:
+            x, y = self._power_up_screen_pos(col, row, scroll)
+            ghost = self.ghost[tool]
+            surface.blit(ghost, ghost.get_rect(midbottom=(x + power_up.SIZE // 2,
+                                                          y + power_up.SIZE)))
         elif tool in SLIDER_TOOLS:
             # Vorschau: so gleitet er (auf einem Gleitstein derselben Art: so gleitet er nach dem Drehen)
             existing = self.layout.sliders.get((col, row))
@@ -1509,10 +1586,12 @@ class LevelEditor:
                 image.fill(config.COLOR_GOAL, cell(goal_col, goal_row - 2, 2, 3))
             for col, row in layout.enemies:  # Schleime pink, Wüstenschleime gelb
                 image.fill(DESERT_SLIME_COLOR if layout.is_desert_slime((col, row)) else (255, 0, 85), cell(col, row))
-            for col, row in layout.guards:  # Waldwächter: orange, Killer Crystals: rosa
-                image.fill(CRYSTAL_COLOR if layout.is_crystal((col, row)) else (255, 170, 60), cell(col, row))
-            for col, row in layout.powerups:
-                image.fill((255, 150, 255), cell(col, row))  # Power-ups: rosa
+            for col, row in layout.guards:  # Waldwächter: orange, Killer Crystals: rosa, Minions: hellgrau
+                kind = layout.guard_kind((col, row))
+                image.fill(CRYSTAL_COLOR if kind == "crystal" else MINION_COLOR if kind == "minion" else (255, 170, 60),
+                           cell(col, row))
+            for (col, row), kind in layout.powerups.items():  # Power-ups: rosa, das Herz rot
+                image.fill((255, 0, 85) if kind == "heart" else (255, 150, 255), cell(col, row))
             for col, row in layout.sliders:
                 # Gleitsteine: blaugrau, Alpha-Gleitsteine: lila
                 image.fill(ALPHA_SLIDER_COLOR if layout.is_alpha_slider((col, row)) else SLIDER_COLOR, cell(col, row))

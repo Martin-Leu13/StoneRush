@@ -7,12 +7,14 @@ Im Wasser ist er halb so schnell und schwimmt (siehe _swim).
 Wüstenschleim (DesertSlime, ganz unten): blau-gelb, sonst wie der Schleim - trifft er den Stein,
 steht der Bildschirm ein paar Sekunden schief (GameScreen, systems/effects.py ScreenSpin).
 """
+import math
 import random
 import pygame
 from entities.game_object import GameObject
 from enums import Direction
 from sprite_manager import SpriteManager
 import config
+import sound_effects
 
 
 class Enemy(GameObject):
@@ -462,6 +464,8 @@ class Enemy(GameObject):
         self.is_grounded = False
         self.hop_timer = random.uniform(1.0, 2.2) if self.is_chasing else random.uniform(2.0, 4.0)
         self._spawn_puff(count=8)
+        sound_effects.play_at("slime_hop", self.position.x + self.width / 2, self.position.y + self.height,
+                              volume=0.35, limit=2)  # Schlurp-Boing (glibberig)
 
     # ------------------------------------------------------- Sprung planen
 
@@ -721,6 +725,20 @@ class Enemy(GameObject):
                 gravity=150.0,
             )
 
+    def _spawn_burst(self):
+        """Zerplatzt: Schleim spritzt in alle Richtungen (in seinen Farben) - große Tropfen und kleine"""
+        if self.particle_system is None:
+            return
+        cx, cy = self.position.x + self.width / 2, self.position.y + self.height / 2
+        for count, speed, size, gravity in ((18, (90, 260), (2.5, 4.0), 650.0), (7, (40, 140), (4.0, 6.0), 500.0)):
+            for _ in range(count):
+                angle = random.uniform(0, 2 * math.pi)
+                v = random.uniform(*speed)
+                self.particle_system.spawn_particle(
+                    cx + random.uniform(-5, 5), cy + random.uniform(-4, 4), random.choice(self.PARTICLE_COLORS),
+                    vx=math.cos(angle) * v, vy=math.sin(angle) * v * 0.7 - 110,
+                    lifetime=random.uniform(0.4, 0.8), size=random.uniform(*size), gravity=gravity)
+
     def _spawn_puff(self, count):
         """Kleine Wolke an den Füßen (beim Absprung und bei der Landung)"""
         if self.particle_system is None:
@@ -772,7 +790,11 @@ class Enemy(GameObject):
         self.is_grounded = grounded
 
     def die(self):
-        """Kill the enemy"""
+        """Kill the enemy (er zerplatzt: schmatzt, gurgelt, Blorp, Tropfen klatschen)"""
+        if not self.is_dead:
+            sound_effects.play_at("slime_splat", self.position.x + self.width / 2, self.position.y + self.height / 2,
+                                  volume=0.6, limit=3)
+            self._spawn_burst()
         self.is_dead = True
         self.velocity.x = 0
         self.velocity.y = 0

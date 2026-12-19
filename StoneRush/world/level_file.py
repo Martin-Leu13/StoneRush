@@ -15,12 +15,16 @@ Format (Zeile 0 = oben, Spalte 0 = links, ein Feld = ein 32x32-Block):
                                   Wasser liegen. (Dateien vom 8.12. hatten W/S noch im "background".)
   "player": [spalte, zeile],      Startfeld des Spielers
   "goal": [spalte, zeile],        Feld unten links des Ziels (Ziel ist 2 Felder breit, 3 hoch)
+  "escape_pod": true              optional: statt des Portals steht dort eine Rettungskapsel - der Stein
+                                  muss in config.ESCAPE_POD_TIME (120) Sekunden drin sein, sonst fliegt
+                                  sie ohne ihn weg: GAME OVER (entities/escape_pod.py, Editor: Taste P)
   "enemies": [[spalte, zeile]]    ein Schleim pro Feld - steht dahinter "desert" ([spalte, zeile, "desert"]),
                                   ist es ein Wüstenschleim (sein Treffer dreht den Bildschirm)
   "guards": [[spalte, zeile]]     optional: ein Waldwächter pro Feld (schwebt in der Mitte des Felds
                                   und fliegt dem Stein hinterher, siehe entities/forest_guard.py) - steht
                                   dahinter "crystal" ([spalte, zeile, "crystal"]), ist es ein Killer Crystal
-                                  (entities/killer_crystal.py)
+                                  (entities/killer_crystal.py), mit "minion" ein SLIMERS MINION
+                                  (entities/slimer_minion.py)
   "sliders": [[spalte, zeile, "right"]]
                                   optional: ein Gleitstein pro Feld mit seiner Richtung ("right", "down",
                                   "left", "up") - gleitet bis zum nächsten festen Block und zurück
@@ -52,7 +56,7 @@ from entities.sliding_block import DIRECTIONS as SLIDER_DIRECTIONS
 import config
 
 BIOME_IDS = [entry["id"] for entry in BIOMES]
-POWERUP_KINDS = ("invincible",)  # Arten von Power-ups (entities/power_up.py: KINDS)
+POWERUP_KINDS = ("invincible", "heart")  # Arten von Power-ups (entities/power_up.py: KINDS)
 
 LEVELS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "levels")
 
@@ -93,9 +97,11 @@ class LevelLayout:
         self.water = [[EMPTY] * self.width for _ in range(self.height)]  # Wasser-Ebene, genauso
         self.player = (2, self.height - 4)
         self.goal = (self.width - 4, self.height - 4)
+        self.escape_pod = False  # True: das Ziel ist eine Rettungskapsel (mit Countdown)
         self.enemies = set()
         self.guards = set()  # Waldwächter: (Spalte, Zeile) des Felds, in dem er schwebt
         self.crystals = set()  # Felder aus guards, in denen statt des Waldwächters ein Killer Crystal schwebt
+        self.minions = set()  # Felder aus guards, in denen statt des Waldwächters ein SLIMERS MINION schwebt
         self.sliders = {}  # Gleitsteine: (Spalte, Zeile) -> Richtung ("right", "down", "left", "up")
         # Felder der Gleitsteine, die Alpha-Gleitsteine sind (zählt nur, wo auch in sliders einer steht)
         self.alpha_sliders = set()
@@ -112,9 +118,11 @@ class LevelLayout:
         other.water = [row[:] for row in self.water]
         other.player = self.player
         other.goal = self.goal
+        other.escape_pod = self.escape_pod
         other.enemies = set(self.enemies)
         other.guards = set(self.guards)
         other.crystals = set(self.crystals)
+        other.minions = set(self.minions)
         other.sliders = dict(self.sliders)
         other.alpha_sliders = set(self.alpha_sliders)
         other.desert_slimes = set(self.desert_slimes)
@@ -136,6 +144,7 @@ class LevelLayout:
         self.desert_slimes = {cell for cell in self.desert_slimes if cell in self.enemies}
         self.guards = {(c, r) for c, r in self.guards if c < width}
         self.crystals = {cell for cell in self.crystals if cell in self.guards}
+        self.minions = {cell for cell in self.minions if cell in self.guards}
         self.sliders = {(c, r): d for (c, r), d in self.sliders.items() if c < width}
         self.alpha_sliders = {cell for cell in self.alpha_sliders if cell in self.sliders}
         self.powerups = {(c, r): kind for (c, r), kind in self.powerups.items() if c < width}
@@ -154,6 +163,27 @@ class LevelLayout:
     def is_crystal(self, cell):
         """Schwebt auf diesem Feld ein Killer Crystal (statt eines Waldwächters)?"""
         return cell in self.guards and cell in self.crystals
+
+    def is_minion(self, cell):
+        """Schwebt auf diesem Feld ein SLIMERS MINION (statt eines Waldwächters)?"""
+        return cell in self.guards and cell in self.minions and cell not in self.crystals
+
+    def guard_kind(self, cell):
+        """Was auf diesem Wächter-Feld schwebt: "guard" (Waldwächter), "crystal" oder "minion" - None: nichts"""
+        if cell not in self.guards:
+            return None
+        return "crystal" if self.is_crystal(cell) else "minion" if self.is_minion(cell) else "guard"
+
+    def set_guard_kind(self, cell, kind):
+        """Auf diesem Feld schwebt ab jetzt ein Wächter dieser Art ("guard", "crystal", "minion")"""
+        self.guards.add(cell)
+        (self.crystals.add if kind == "crystal" else self.crystals.discard)(cell)
+        (self.minions.add if kind == "minion" else self.minions.discard)(cell)
+
+    def remove_guard(self, cell):
+        self.guards.discard(cell)
+        self.crystals.discard(cell)
+        self.minions.discard(cell)
 
     def is_alpha_slider(self, cell):
         """Steht auf diesem Feld ein Alpha-Gleitstein?"""
@@ -212,7 +242,7 @@ class LevelLayout:
                         for cell in sorted(self.enemies)],
         }
         if self.guards:  # (nur wenn es welche gibt - ältere Level bleiben beim Speichern gleich)
-            data["guards"] = [list(cell) + (["crystal"] if self.is_crystal(cell) else [])
+            data["guards"] = [list(cell) + ([] if self.guard_kind(cell) == "guard" else [self.guard_kind(cell)])
                               for cell in sorted(self.guards)]
         if self.sliders:  # (genauso)
             data["sliders"] = [[col, row, direction] + (["alpha"] if self.is_alpha_slider((col, row)) else [])
@@ -225,6 +255,8 @@ class LevelLayout:
                 data["boss_type"] = self.boss_type
         if self.biome is not None:  # (nur wenn es anders ist - ältere Level bleiben gleich)
             data["biome"] = self.biome
+        if self.escape_pod:  # (genauso)
+            data["escape_pod"] = True
         return data
 
     @classmethod
@@ -264,6 +296,8 @@ class LevelLayout:
                 layout.guards.add((col, row))
                 if len(cell) > 2 and cell[2] == "crystal":
                     layout.crystals.add((col, row))  # Killer Crystal
+                elif len(cell) > 2 and cell[2] == "minion":
+                    layout.minions.add((col, row))  # SLIMERS MINION
         for entry in data.get("sliders", []):  # (ältere Level-Dateien haben keine Gleitsteine)
             col, row = int(entry[0]), int(entry[1])
             direction = entry[2] if len(entry) > 2 and entry[2] in SLIDER_DIRECTIONS else "right"
@@ -282,6 +316,7 @@ class LevelLayout:
             layout.boss_type = data["boss_type"]
         if data.get("biome") in BIOME_IDS:
             layout.biome = data["biome"]
+        layout.escape_pod = data.get("escape_pod") is True
         return layout
 
 

@@ -17,11 +17,14 @@ die Welt in andere Biome (dann gibt es hier den Hintergrund des neuen Bioms).
 Custom Levels (screens/custom_screens.py) und der Test im Level-Maker spielen auch hier: mit dem
 Level (layout) und seinem Namen (title) - "game" ist dann ein Stellvertreter, der weiß, wohin es danach geht.
 """
+import math
+import os
 import pygame
 from screens.base_screen import BaseScreen
 from screens.hud import Hud
 from screens.pause_menu import PauseMenu
-from screens.ui import Button, Sparks, draw_text, draw_popped_text, fit_scale, COLOR_HIGHLIGHT, GLOW_GOLD
+from screens.ui import (Button, Sparks, draw_text, draw_popped_text, draw_icon, fit_scale, pop_scale,
+                        COLOR_HIGHLIGHT, GLOW_GOLD)
 from world.level import Level
 from world.camera import Camera
 from systems.physics_system import PhysicsSystem
@@ -34,7 +37,14 @@ from world.sky import Sky
 from world.biome import world_of, BIOMES
 from world.corruption import Corruption
 import config
+import settings
 import sound_effects
+from entities import slimer_minion
+
+
+POD_MISSED = "THE ESCAPE POD LEFT WITHOUT YOU"  # Game Over: die Rettungskapsel ist ohne den Stein weg
+POD_ALERT = 20.0  # s: so lange vor dem Abflug blinkt die Raumstation rot (Alarm)
+POD_BEEPS = 10  # s: ab da piept es jede Sekunde
 
 
 class GameScreen(BaseScreen):
@@ -76,8 +86,16 @@ class GameScreen(BaseScreen):
         self.spin = ScreenSpin()  # schiefer Bildschirm nach einem Treffer vom Wüstenschleim
         self.power_music = False  # läuft gerade invincible.wav? (dann ist der Stein unschlagbar)
         self.boss_music = None  # Level FINAL: welche Musik der Endboss gerade will ("silent" / "final")
+        self._black = None  # Endboss besiegt: schwarzes Bild über der Welt
         self.corruption = None  # Level FINAL: die schwarz-lila Welt (world/corruption.py)
         self._dark = None
+        # Rettungskapsel (entities/escape_pod.py) statt des Ziels: Countdown bis zum Abflug
+        self.pod = None
+        self.pod_time = 0.0  # s bis die Kapsel wegfliegt (fängt bei jedem Neustart neu an)
+        self._pod_second = None  # (piepen: einmal pro Sekunde)
+        self._pod_over = False
+        self._pod_event = 0.0  # s seit sie die Tür schließt (für die Meldung)
+        self._red = None  # Alarm: rotes Blinken
 
     def show(self):
         """Initialize the game screen"""
@@ -96,6 +114,10 @@ class GameScreen(BaseScreen):
         sound_effects.stop_all()  # (neu gestartet: keine Töne vom letzten Versuch mehr)
         self.level = Level(self.current_level, self.layout)
         self.player = self.level.get_player()
+        self.pod = self.level.escape_pod  # Rettungskapsel: der Countdown beginnt (neu)
+        self.pod_time = config.ESCAPE_POD_TIME
+        self._pod_second = None
+        self._pod_event = 0.0
         self.player.lives = lives
         self.spin.stop()  # (neu gestartet: wieder gerade)
         if invulnerable:
@@ -111,6 +133,7 @@ class GameScreen(BaseScreen):
         self.enemy_particle_system = ParticleSystem()
 
         # Set particle systems
+        self.level.particle_system = self.particle_system  # (Brocken, wenn ein Block zerbricht)
         self.player.set_particle_system(self.particle_system)
         for enemy in self.level.get_enemies():
             enemy.set_particle_system(self.enemy_particle_system)
@@ -124,10 +147,15 @@ class GameScreen(BaseScreen):
             power_up.set_particle_system(self.particle_system)  # Glitzer
         for shooter in self.level.get_shooters():
             shooter.set_particle_system(self.particle_system)  # Mündungsfeuer, zerplatzte Kugeln
+        sound_effects.preload(sound_effects.GAME_SOUNDS)  # (dann kommen die Töne pünktlich)
+        if self.pod is not None:
+            self.pod.set_particle_system(self.particle_system)  # Dampf, Rauch, Feuer
+            sound_effects.preload(["pod_beep", "pod_launch"])
         if self.level.boss is not None:
             self.level.boss.set_particle_system(self.particle_system, self.enemy_particle_system)
 
-        # Musik: im Level mit Boss die Boss-Musik (läuft beim Neustart nach einem Absturz einfach weiter)
+        # Musik: im Level mit Boss (oder Rettungskapsel) die Boss-Musik (läuft beim Neustart nach einem
+        # Absturz einfach weiter)
         self.power_music = False
         self._play_level_music()
 
@@ -136,6 +164,7 @@ class GameScreen(BaseScreen):
         self._camera_offset_x = self.camera.offset_x  # Abstand ohne Touch-Knöpfe
         self._adjust_camera_for_touch()
         self.camera.snap_to_target()
+        self._listen()  # (Töne im Level: so weit weg vom Bild)
 
     def _play_level_music(self):
         music = getattr(self.level.boss, "music", None)
@@ -146,8 +175,8 @@ class GameScreen(BaseScreen):
                 play_final_music(music == "final")
             return
         play_level_music = getattr(self.game, "play_level_music", None)
-        if play_level_music is not None:
-            play_level_music(self.level.boss is not None, self.level.biome)
+        if play_level_music is not None:  # (Rettungskapsel: der Countdown läuft - Boss-Musik)
+            play_level_music(self.level.boss is not None or self.pod is not None, self.level.biome)
 
     def _update_power_music(self):
         """Power-up eingesammelt: invincible.wav (von vorne) - ist die Kraft vorbei: wieder die Level-Musik"""
@@ -178,7 +207,7 @@ class GameScreen(BaseScreen):
             self.pause_menu.handle_event(event)
             return
         if event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_p:
+            if settings.current().is_key(event.key, "pause"):  # P (SETTINGS)
                 self.pause()
             elif event.key == pygame.K_ESCAPE:
                 if getattr(self.game, "ESC_LEAVES_LEVEL", False):
@@ -243,9 +272,15 @@ class GameScreen(BaseScreen):
                 next_level = min(self.current_level + 1, config.LEVEL_COUNT)
                 self.game.show_level_select(next_level)
             return
+        if self.pod is not None and not self.pod.waiting:  # die Rettungskapsel fliegt weg
+            self._update_pod_launch(delta)
+            return
 
-        # Handle input
-        self.input_system.update(delta)
+        # Handle input (in der Filmszene des Endbosses steht der Stein still)
+        if getattr(self.level.boss, "holds_player", False):
+            self._hold_player()
+        else:
+            self.input_system.update(delta)
 
         # Steckt der Stein im Wasser? (dann ist er langsamer und kann schwimmen)
         player = self.player
@@ -280,13 +315,14 @@ class GameScreen(BaseScreen):
             slider.update(delta)  # Gleitsteine schieben die Schleime vor der Physik
         for shooter in self.level.get_shooters():
             shooter.update(enemy_delta, player)  # zielt und schießt (Raumstation: langsamer)
+        slimer_minion.update_shots(self.level, enemy_delta, self.particle_system)  # Kugeln der Minions (genauso)
         for power_up in self.level.get_power_ups():
             power_up.update(delta, self.player)  # läuft vor dem Stein davon
             for slider in self.level.get_sliders():
                 power_up.push_out_of(slider.get_hitbox())  # Gleitsteine schieben ihn
         self.level.remove_dead_enemies()  # (zerquetschte Schleime)
         if self.level.boss is not None:
-            self.level.boss.update(delta)
+            self._update_boss(delta)
             if getattr(self.level.boss, "music", None) not in (None, self.boss_music) and not self.power_music:
                 self._play_level_music()  # THE CORRUPTOR ist erschienen: final.wav
 
@@ -300,18 +336,76 @@ class GameScreen(BaseScreen):
         if self.player.dizzy_hit:  # ein Wüstenschleim hat getroffen: der Bildschirm kippt
             self.player.dizzy_hit = False
             self.spin.start()
+            sound_effects.play("dizzy", volume=0.5)
         self._update_power_music()
 
         # Update camera
         self._adjust_camera_for_touch()
         self.camera.update(delta)
+        self._listen()
 
         # Update particle systems
         self.particle_system.update(delta)
         self.enemy_particle_system.update(delta)
 
+        # Rettungskapsel: Countdown - ist der Stein an der Tür, steigt er ein
+        if self.pod is not None:
+            self._update_pod(delta)
+            if not self.pod.waiting:
+                return
+
         # Check win/lose conditions
         self._check_game_state()
+
+    def _update_boss(self, delta):
+        """Boss bewegen - und hören: Kampfbeginn, neue Kugeln, Tore, Schockwellen, Herzen, Regen
+        (jeder Boss sagt in SHOT_SOUND / LIST_SOUNDS / ALERT_SOUND, wie das bei ihm klingt)"""
+        boss = self.level.boss
+        lists = {"shots": getattr(boss, "SHOT_SOUND", None)}
+        lists.update(getattr(boss, "LIST_SOUNDS", {}))
+        known = {name: {id(item) for item in getattr(boss, name, ())} for name in lists}
+        was_active = boss.active
+        boss.update(delta)
+        c = boss.center()
+        if boss.active and not was_active and getattr(boss, "ALERT_SOUND", None):
+            sound_effects.play(boss.ALERT_SOUND, volume=0.6)
+        for name, sound in lists.items():
+            if sound and any(id(item) not in known[name] for item in getattr(boss, name, ())):
+                sound_effects.play_at(sound, c.x, c.y, volume=0.4 if name != "shots" else 0.3, limit=2)
+
+    def _listen(self):
+        """Soundeffekte im Level: so weit weg vom Bild ist ein Ton (sound_effects.play_at)"""
+        sound_effects.listen_at(self.camera.position.x + config.WINDOW_WIDTH / 2,
+                                self.camera.position.y + config.WINDOW_HEIGHT / 2)
+
+    def _update_pod(self, delta):
+        """Rettungskapsel: Countdown (die letzten Sekunden piepen), einsteigen - oder sie fliegt weg"""
+        self.pod_time = max(0.0, self.pod_time - delta)
+        self.pod.update(delta, self.pod_time)
+        second = math.ceil(self.pod_time)
+        if 0 < second <= POD_BEEPS and second != self._pod_second:
+            sound_effects.play("pod_beep", volume=0.45 + 0.05 * (POD_BEEPS - second))
+        self._pod_second = second
+        if self.player.get_lives() > 0 and self.player.get_bounds().colliderect(self.pod.door_rect()):
+            self.pod.board()  # eingestiegen: Tür zu und los
+            self.player.velocity.update(0, 0)
+        elif self.pod_time <= 0:
+            self.pod.leave()  # zu spät: sie fliegt ohne den Stein
+
+    def _update_pod_launch(self, delta):
+        """Die Kapsel schließt die Tür und fliegt weg - mit dem Stein: geschafft, ohne ihn: GAME OVER"""
+        self._pod_event += delta
+        self.pod.update(delta, self.pod_time)
+        self.particle_system.update(delta)
+        self.enemy_particle_system.update(delta)
+        self.camera.update(delta)
+        if self.pod.done and not self._pod_over:
+            self._pod_over = True
+            if self.pod.boarded:
+                self._complete_level()
+            else:
+                self._count_death()
+                self.game.show_game_over(self.current_level, reason=POD_MISSED)
 
     def _wake_or_sleep(self):
         """Welche Gegner werden in diesem Bild berechnet? Weit außerhalb des Bildes
@@ -342,21 +436,13 @@ class GameScreen(BaseScreen):
 
     def _check_game_state(self):
         """Check if the level is complete, the player fell or has no lives left"""
-        # Check if player reached goal (oder den Boss besiegt hat - dann gibt es kein Ziel)
-        goal = self.level.get_goal_bounds()
+        # Check if player reached goal (oder den Boss besiegt hat - dann gibt es kein Ziel; mit
+        # Rettungskapsel ist geschafft, wenn sie mit dem Stein weggeflogen ist, siehe _update_pod_launch)
+        goal = self.level.get_goal_bounds() if self.pod is None else None
         boss = self.level.boss
         if ((goal is not None and self.player.get_bounds().colliderect(goal))
                 or (boss is not None and boss.finished)):
-            self.level_complete = True
-            self.victory = self.current_level >= config.LEVEL_COUNT
-            progress = self.game.progress
-            # "Level ... unlocked!" nur zeigen, wenn das nächste Level vorher noch zu war
-            self.newly_unlocked = (not self.victory and hasattr(progress, "is_unlocked")
-                                   and not progress.is_unlocked(self.current_level + 1))
-            progress.complete_level(self.current_level)  # schaltet das nächste Level frei
-            defeat_boss = getattr(progress, "defeat_boss", None)
-            if boss is not None and boss.finished and defeat_boss is not None and self.rewards:
-                defeat_boss(boss.ID)  # schaltet Skins und Dash-Spuren frei (skins.py)
+            self._complete_level()
             return
 
         # Fell into the abyss: lose ONE life and restart the level
@@ -365,6 +451,7 @@ class GameScreen(BaseScreen):
             remaining_lives = self.player.get_lives() - 1
             if remaining_lives > 0:
                 self._load_level(remaining_lives, invulnerable=True)
+                sound_effects.play("hurt", volume=0.6)  # (nach dem Neustart - der hält alle Töne an)
             else:
                 self.game.show_game_over(self.current_level)
             return
@@ -373,6 +460,47 @@ class GameScreen(BaseScreen):
         if self.player.get_lives() <= 0:
             self._count_death()
             self.game.show_game_over(self.current_level)
+
+    def _complete_level(self):
+        """Geschafft: Ziel erreicht, Boss besiegt oder mit der Rettungskapsel entkommen"""
+        boss = self.level.boss
+        self.level_complete = True
+        sound_effects.play("level_complete", volume=0.7)  # Fanfare
+        self.victory = self.current_level >= config.LEVEL_COUNT
+        progress = self.game.progress
+        # "Level ... unlocked!" nur zeigen, wenn das nächste Level vorher noch zu war
+        self.newly_unlocked = (not self.victory and hasattr(progress, "is_unlocked")
+                               and not progress.is_unlocked(self.current_level + 1))
+        progress.complete_level(self.current_level)  # schaltet das nächste Level frei
+        defeat_boss = getattr(progress, "defeat_boss", None)
+        if boss is not None and boss.finished and defeat_boss is not None and self.rewards:
+            defeat_boss(boss.ID)  # schaltet Skins und Dash-Spuren frei (skins.py)
+
+    def _hold_player(self):
+        """Filmszene: keine Tasten - ein Dash hört auf, der Stein bleibt stehen (fällt aber weiter)"""
+        player = self.player
+        player.stop_ram_if_active()
+        player.cancel_dash_continuation()
+        player.stop_horizontal_movement()
+
+    def _render_alert(self, surface, camera_offset, t, duration):
+        """"!" über dem Stein: ploppt auf, wippt - und schrumpft am Ende wieder weg"""
+        size = pop_scale(t, 0.3)
+        left = duration - t
+        if left < ALERT_OUT:
+            size *= max(0.0, left / ALERT_OUT)
+        if size < 0.05:
+            return
+        image = alert_image()
+        if image is None:
+            return
+        if abs(size - 1.0) > 0.01:
+            image = pygame.transform.scale(image, (max(1, int(image.get_width() * size)),
+                                                   max(1, int(image.get_height() * size))))
+        player = self.player
+        x = player.position.x + player.width / 2 - camera_offset[0]
+        bottom = player.position.y - camera_offset[1] - 6 + math.sin(t * 7) * 2
+        surface.blit(image, image.get_rect(midbottom=(int(x), int(bottom))))
 
     def _count_death(self):
         """Gestorben (in den Abgrund gefallen oder Game Over): zählt für den Skin FAILURE (skins.py) -
@@ -445,6 +573,15 @@ class GameScreen(BaseScreen):
                                    getattr(boss, "corruption_pulse", 0.0), fire=getattr(boss, "fire", 0.0),
                                    floor=getattr(boss, "ground_y", None))  # (mit lila Feuer im Hintergrund)
 
+        # Endboss besiegt: die Welt wird schwarz (er, THE CUBE, der Stein und die Partikel nicht)
+        blackout = getattr(boss, "blackout", 0.0)
+        if blackout > 0.001:
+            if self._black is None or self._black.get_size() != surface.get_size():
+                self._black = pygame.Surface(surface.get_size())
+                self._black.fill((0, 0, 0))
+            self._black.set_alpha(int(255 * min(1.0, blackout)))
+            surface.blit(self._black, (0, 0))
+
         # Enemy particles behind the enemies ("hinter sich")
         self.enemy_particle_system.render(surface, camera_offset)
 
@@ -473,13 +610,19 @@ class GameScreen(BaseScreen):
         if boss is not None:
             boss.render(surface, camera_offset)
 
-        # Render player
-        self.player.render(surface, camera_offset)
+        # Render player (in der Rettungskapsel sieht man ihn nicht mehr)
+        if self.pod is None or not self.pod.boarded:
+            self.player.render(surface, camera_offset)
+
+        alert = getattr(boss, "player_alert", None)
+        if alert is not None:  # der Stein hat Lord Slimer bemerkt: "!" über ihm
+            self._render_alert(surface, camera_offset, alert, boss.ALERT_TIME)
 
         if boss is not None:
             boss.render_shots(surface, camera_offset)  # Kugeln vor allem anderen: man muss sie sehen
         for shooter in self.level.get_shooters():
             shooter.render_shots(surface, camera_offset)  # (genauso)
+        slimer_minion.render_shots(self.level, surface, camera_offset)  # (die Kugeln der Minions auch)
 
         # Render particles
         self.particle_system.render(surface, camera_offset)
@@ -487,9 +630,25 @@ class GameScreen(BaseScreen):
         # Wasser zuletzt, halb durchsichtig: was darin ist, sieht untergetaucht aus
         self.level.render_water(surface, camera_offset)
 
+        # Level FINAL: lila Glut ganz vorne (vor allem - die hintere ist in Corruption.render)
+        if amount > 0 and self.corruption is not None:
+            self.corruption.render_front(surface, amount * (1.0 - min(1.0, blackout)), camera_offset, boss.time,
+                                         getattr(boss, "corruption_pulse", 0.0))
+
+        # Rettungskapsel: die letzten Sekunden blinkt die Raumstation rot (Alarm)
+        if self.pod is not None and self.pod.waiting and self.pod_time < POD_ALERT:
+            if self._red is None or self._red.get_size() != surface.get_size():
+                self._red = pygame.Surface(surface.get_size())
+                self._red.fill((255, 0, 24))
+            k = (1 - self.pod_time / POD_ALERT) * (0.5 + 0.5 * math.sin(self.pod.time * 7))
+            self._red.set_alpha(int(10 + 50 * k))
+            surface.blit(self._red, (0, 0))
+
     def _render_ui(self, surface):
         """Anzeige: Herzen, Level, Ausdauer, Boss-Leiste, Pause-Knopf und Meldungen"""
         self.hud.render(surface, self.title if self.title is not None else self.current_level)
+        if self.pod is not None and not self.level_complete:
+            self._render_pod_hud(surface)
 
         touch = self._touch()
         if touch is not None and touch.active and not self.pause_menu.is_open:
@@ -506,6 +665,40 @@ class GameScreen(BaseScreen):
         self._render_messages(surface)
         if self.pause_menu.is_open:
             self.pause_menu.render(surface)
+
+    def _render_pod_hud(self, surface):
+        """Rettungskapsel: oben der Countdown (unter 30 s gelb, unter 10 s rot und blinkend), am Rand
+        ein Pfeil zur Kapsel, wenn man sie nicht sieht - fliegt sie weg: LIFT OFF! / TOO LATE!"""
+        pod = self.pod
+        cx = config.WINDOW_WIDTH // 2
+        if not pod.waiting:
+            if pod.boarded:
+                draw_popped_text(surface, "LIFT OFF!", (cx, 150), 6, COLOR_HIGHLIGHT, GLOW_GOLD, self._pod_event)
+            else:
+                draw_popped_text(surface, "TOO LATE!", (cx, 150), 6, (255, 60, 50), (255, 0, 13), self._pod_event)
+            return
+        left = self.pod_time
+        seconds = int(math.ceil(left))
+        if left < POD_BEEPS:
+            color, glow = (255, 60, 50), (255, 0, 13)
+            strength = 0.6 + 0.4 * math.sin(pod.time * 12)
+        elif left < 30:
+            color, glow, strength = (255, 194, 14), GLOW_GOLD, 0.6
+        else:
+            color, glow, strength = (255, 255, 255), (60, 150, 255), 0.5
+        draw_text(surface, "ESCAPE POD", (cx, 22), 2, (190, 215, 255))
+        draw_text(surface, f"{seconds // 60}:{seconds % 60:02d}", (cx, 54), 5, color, glow, strength)
+        # Pfeil zur Kapsel, wenn sie nicht im Bild ist
+        offset = self.camera.get_offset()
+        rect = pod.rect.move(-offset[0], -offset[1])
+        width, height = surface.get_size()
+        if rect.right < 0 or rect.left > width:
+            right = rect.left > width
+            y = max(130, min(height - 70, rect.centery))
+            bob = math.sin(pod.time * 6) * 4
+            x = width - 26 + bob if right else 26 - bob
+            draw_icon(surface, "arrow_right", (x, y), 3, flip=not right)
+            draw_text(surface, "POD", (x - 38 if right else x + 38, y), 2, (190, 215, 255))
 
     def _finale(self):
         """Endboss besiegt (Level FINAL)? Dann wird der Bildschirm dunkler und es steht da: VICTORY!"""
@@ -550,3 +743,25 @@ class GameScreen(BaseScreen):
             appear = t - i * 0.18  # nacheinander
             if appear > 0:
                 draw_popped_text(surface, text, (cx, cy + dy), scale, color, glow, appear)
+
+
+ALERT_OUT = 0.18  # s: so lange schrumpft das "!" am Ende weg
+ALERT_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "exclamation.png")
+ALERT_PIXEL = 3  # ein Pixel von Martins !.png (14 x 14) = 3 x 3 Bildschirm-Pixel
+_alert = []
+
+
+def alert_image():
+    """Das "!" über dem Stein: Martins !.png (assets/exclamation.png), scharf vergrößert und ohne den
+    leeren Rand - None, wenn es die Datei nicht gibt"""
+    if not _alert:
+        image = None
+        try:
+            source = pygame.image.load(ALERT_FILE).convert_alpha()
+            source = source.subsurface(source.get_bounding_rect()).copy()
+            image = pygame.transform.scale(source, (source.get_width() * ALERT_PIXEL,
+                                                    source.get_height() * ALERT_PIXEL))
+        except (pygame.error, OSError, ValueError) as e:
+            print(f"[WARNUNG] {ALERT_FILE} fehlt: kein \"!\" über dem Stein ({e})")
+        _alert.append(image)
+    return _alert[0]

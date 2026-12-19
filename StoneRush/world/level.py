@@ -2,6 +2,7 @@
 Level management
 Ported from Level.java
 """
+import random
 import pygame
 from entities.block import Block
 from entities.enemy import Enemy, DesertSlime
@@ -12,11 +13,13 @@ from entities.wall_demon import WallDemon
 from entities.mummified_sphere import MummifiedSphere
 from entities.forest_guard import ForestGuard
 from entities.killer_crystal import KillerCrystal
+from entities.slimer_minion import SlimerMinion
 from entities.shooter import Shooter
 from entities.super_crystal import SuperCrystal
 from entities.corruptor import Corruptor
 from entities.sliding_block import SlidingBlock, AlphaSlidingBlock
 from entities.power_up import POWER_UPS
+from entities.escape_pod import EscapePod
 from entities.player import Player
 from enums import BlockType
 from world.level_data import LevelData
@@ -28,6 +31,7 @@ from systems.slime_brain import SlimeBrain
 from world.water import water_strip, STRIP_CELLS
 from world.biome import BIOMES, biome_of, biome_index
 import config
+import sound_effects
 
 # Die Bosse (Namen wie in der Level-Datei, siehe world/biome.py: BOSS_IDS)
 BOSS_TYPES = {"slimer": Boss, "empress": WildEmpress, "demon": WallDemon, "sphere": MummifiedSphere,
@@ -125,9 +129,11 @@ class Level:
         self.sliders = []  # Gleitsteine (gleiten hin und zurück, schieben Schleime, zerbrechen rissige Blöcke)
         self.power_ups = []  # Power-ups (entities/power_up.py) - noch nicht eingesammelt
         self.shooters = []  # Shooter (entities/shooter.py): stehen auch als Block in block_grid
+        self.enemy_shots = []  # die roten Kugeln der SLIMERS MINIONS (fliegen weiter, auch wenn er erledigt ist)
         self.frame = 0  # zählt der GameScreen hoch (für systems/enemy_bodies.py)
         self.player = None
         self.goal_bounds = None  # Ziel (None, wenn es einen Boss gibt)
+        self.escape_pod = None  # Rettungskapsel statt des Portals (entities/escape_pod.py)
         self.boss = None  # Boss (entities/boss.py), ersetzt das Ziel
         self.level_data = None
         self.level_number = level_number
@@ -199,9 +205,10 @@ class Level:
             enemy.update_bounds()
             self.enemies.append(enemy)
 
-        # Waldwächter (und Killer Crystals) schweben in der Mitte ihres Felds
+        # Waldwächter (und Killer Crystals, SLIMERS MINIONS) schweben in der Mitte ihres Felds
         for col, row in sorted(layout.guards):
-            kind = KillerCrystal if layout.is_crystal((col, row)) else ForestGuard
+            kind = (KillerCrystal if layout.is_crystal((col, row)) else
+                    SlimerMinion if layout.is_minion((col, row)) else ForestGuard)
             self.guards.append(kind(col, row, self))
 
         # Gleitsteine liegen genau in ihrem Feld (Alpha-Gleitsteine: schneller, gleiten erst, wenn sie den Stein sehen)
@@ -227,6 +234,8 @@ class Level:
         goal_height = level_file.GOAL_HEIGHT_CELLS * size
         self.goal_bounds = pygame.Rect(goal_col * size, (goal_row + 1) * size - goal_height,
                                        goal_width, goal_height)
+        if getattr(layout, "escape_pod", False):  # statt des Portals: die Rettungskapsel (mit Countdown)
+            self.escape_pod = EscapePod(self.goal_bounds)
 
     @staticmethod
     def _create_level_data(level_number):
@@ -390,6 +399,9 @@ class Level:
         # Ziel: animiertes Portal (ohne Bilddatei wie früher: grünes Rechteck mit Fahnenstange)
         if self.goal_bounds is None:
             return  # kein Ziel: es gibt einen Boss
+        if self.escape_pod is not None:  # statt des Portals: die Rettungskapsel
+            self.escape_pod.render(surface, camera_offset)
+            return
         screen_x = self.goal_bounds.x - camera_offset[0]
         screen_y = self.goal_bounds.y - camera_offset[1]
         frame = portal_frame(self.goal_bounds.size)
@@ -423,10 +435,15 @@ class Level:
                 return
         self._shadows.pop((col, row), None)
 
-    def destroy_block(self, block):
-        """Block zerbricht (Rammen): die Schatten der Blöcke links und darüber neu berechnen
-        und die Schleime über die Wege in der Nähe neu nachdenken lassen"""
+    def destroy_block(self, block, push=None):
+        """Block zerbricht (Rammen, Gleitstein, unschlagbar): es kracht, Brocken in den Farben des Blocks
+        fliegen weg (push: in diese Richtung, z.B. die des Dashs - (x, y)), Staub. Dann die Schatten der
+        Blöcke links und darüber neu berechnen und die Schleime über die Wege in der Nähe neu
+        nachdenken lassen"""
         block.destroy()
+        self._block_chunks(block, push)
+        sound_effects.play_at("block_break", block.position.x + block.width / 2, block.position.y + block.height / 2,
+                              volume=0.55, limit=3)  # Krachen, Brocken prasseln
         size = config.BLOCK_SIZE
         col, row = int(block.position.x // size), int(block.position.y // size)
         if self._shadows is not None:
@@ -434,6 +451,31 @@ class Level:
                 self._update_shadow(c, r)
         if self.slime_brain is not None:
             self.slime_brain.forget_around(col, row)
+
+    def _block_chunks(self, block, push):
+        """Brocken und Staub (in den Partikeln des GameScreens: level.particle_system)"""
+        particles = getattr(self, "particle_system", None)
+        if particles is None:
+            return
+        dx, dy = (push[0], push[1]) if push is not None else (0.0, 0.0)
+        sprite = block.sprite
+        bx, by = block.position.x, block.position.y
+        for _ in range(20):  # Brocken (in den Farben des Blocks) - fliegen in Stoßrichtung weg
+            px, py = random.uniform(2, block.width - 2), random.uniform(2, block.height - 2)
+            color = config.COLOR_CRACKED_BLOCK
+            if sprite is not None:
+                pixel = sprite.get_at((int(px) % sprite.get_width(), int(py) % sprite.get_height()))
+                if pixel.a > 100:
+                    color = tuple(pixel)[:3]
+            particles.spawn_particle(bx + px, by + py, color,
+                                     vx=dx * random.uniform(60, 240) + random.uniform(-90, 90),
+                                     vy=dy * random.uniform(60, 240) + random.uniform(-230, -40),
+                                     lifetime=random.uniform(0.4, 0.8), size=random.uniform(2.5, 5.0), gravity=850.0)
+        for _ in range(10):  # Staub: steigt langsam auf
+            particles.spawn_particle(bx + random.uniform(0, block.width), by + random.uniform(0, block.height),
+                                     random.choice([(150, 140, 130), (120, 112, 104), (185, 175, 165)]),
+                                     vx=dx * 30 + random.uniform(-40, 40), vy=random.uniform(-60, -10),
+                                     lifetime=random.uniform(0.4, 0.8), size=random.uniform(3, 5), gravity=-20.0)
 
     def get_slime_brain(self, width, height):
         """Das Gehirn der Schleime (eins für alle Schleime des Levels, wird beim ersten Mal erstellt)"""

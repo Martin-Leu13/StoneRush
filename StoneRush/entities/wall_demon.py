@@ -32,6 +32,7 @@ from entities.sliding_block import SlidingBlock
 from systems.physics_system import speed_factor
 from sprite_manager import SpriteManager
 import config
+import sound_effects
 
 ROCK = (84, 109, 142)  # Farben aus wall_demon.png / slidingblock.png
 DARK_ROCK = (53, 69, 91)
@@ -212,6 +213,7 @@ class WallDemon(Boss):
     MAP_COLORS = (ROCK, BLUE)
     DROPS_SLIMES = False
     SHOT_CLASS = BlueShot
+    ALERT_SOUND = "boss_alert"  # der Kampf beginnt
     SPARK_COLORS = BLUE_SPARKS
     HIT_COLORS = [WHITE, ICE, LIGHT_BLUE]
     EXPLOSION_COLORS = [ROCK, DARK_ROCK, LIGHT_BLUE, BLUE, (150, 160, 175)]
@@ -234,6 +236,7 @@ class WallDemon(Boss):
 
     def __init__(self, col, row, level):
         super().__init__(col, row, level)
+        sound_effects.preload(["laser_charge", "laser_fire"])  # (im Browser kommt der erste Ton sonst zu spät)
         art = self._load_art()
         self.eyes = art["eyes"]
         self.eye_center = art["eye_center"]  # Grafik-Pixel: Mitte des Auges
@@ -438,10 +441,12 @@ class WallDemon(Boss):
                 laser["aim"] = self._direction_to(target)
             elif "origin" not in laser:
                 laser["origin"] = origin  # ab jetzt steht der Strahl fest
+                sound_effects.play("laser_charge", volume=0.4, limit=1)  # lädt auf (wie bei THE CORRUPTOR)
             if laser["time"] >= self._cfg("LASER_CHARGE"):
                 laser["phase"], laser["time"] = "fire", 0.0
                 self.shake = max(self.shake, 2)
                 self._sparks(origin, 10, speed=160)
+                sound_effects.play("laser_fire", volume=0.35, limit=2)
         elif laser["time"] >= self._cfg("LASER_TIME"):
             self.laser = None
             lost = self.max_health - self.health

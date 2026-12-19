@@ -32,6 +32,7 @@ from entities.enemy import Enemy
 from entities.lotus import Lotus
 from entities.forest_guard import load_art as load_guard_art
 from entities import killer_crystal
+from entities import slimer_minion
 from entities.shooter import Shooter
 from entities.boss import RED as SHOT_RED
 from entities.sliding_block import make_images as make_slider_images, DIRECTIONS as SLIDER_DIRECTIONS
@@ -42,9 +43,12 @@ from world.level_file import (LevelLayout, MIN_WIDTH, MAX_WIDTH, EMPTY, GROUND, 
 from world.layout_tools import Placer, BOSS_TOOLS, BACK_TOOLS, WATER_TOOLS, POWERUP_TOOLS, boss_cells
 from world.water import water_frame
 from world.biome import BIOMES
+from world.sky import Sky
+from systems.effects import BlockShadows, PortalGlow, shadow_sides, SHADOW_OFFSET
 import community
 import skins
 import config
+import sound_effects
 
 CELL = 24  # Pixel pro Feld (im Spiel 32)
 ZOOM = CELL / config.BLOCK_SIZE
@@ -85,14 +89,17 @@ TOOLS = [  # (id, Name) - zwei nebeneinander, in der Reihenfolge der Welten
     ("goal", "GOAL"), ("enemy", "SLIME"),
     ("slimer", "LORD SLIMER"), ("guard", "FOREST GUARD"),
     ("water", "WATER"), ("suspicious", "SUSPICIOUS WATER"),
-    ("empress", "WILD EMPRESS"), ("slider", "SLIDING ROCK"),
+    ("empress", "WILD EMPRESS"), ("heart", "HEART"),
+    ("slider", "SLIDING ROCK"),
     ("demon", "WALL DEMON"), ("alpha", "ALPHA SLIDER"),
     ("desert", "DESERT SLIME"), ("sphere", "MUMMIFIED SPHERE"),
     ("killer", "KILLER CRYSTAL"), ("crystal", "SUPER CRYSTAL"),
-    ("shooter", "SHOOTER"), ("invincible", "INVINCIBLE"),
+    ("shooter", "SHOOTER"), ("minion", "SLIMERS MINION"),
+    ("invincible", "INVINCIBLE"),
 ]
 TOOL_NAMES = dict(TOOLS)
 LAYER_TOOLS = set(BACK_TOOLS) | set(WATER_TOOLS)  # damit werden die Blöcke durchsichtig
+SOLID_CHARS = {GROUND: "ground", CRACKED: "cracked", SHOOTER: "shooter"}  # feste Blöcke (werfen Schatten)
 SPARK_COLORS = {  # Funken beim Setzen
     "enemy": [(255, 0, 85), (196, 0, 65), (255, 255, 255)],
     "desert": list(config.DESERT_SLIME_PARTICLE_COLORS),
@@ -106,7 +113,9 @@ SPARK_COLORS = {  # Funken beim Setzen
     "killer": [killer_crystal.PINK, killer_crystal.YELLOW, (255, 255, 255)],
     "crystal": [killer_crystal.PINK, killer_crystal.PEACH, (255, 255, 255)],
     "invincible": [power_up.COLOR, (255, 140, 230), (255, 255, 255)],
+    "heart": power_up.HEART_SPARK_COLORS + [(255, 255, 255)],
     "shooter": [SHOT_RED, (180, 180, 180), (255, 255, 255)],
+    "minion": [(255, 0, 85), (180, 180, 180), (255, 126, 0), (255, 242, 0)],
 }
 
 
@@ -161,6 +170,7 @@ class LevelMakerScreen(BaseScreen):
         self.undo_button = Button("", (420, 26), size=(66, 42), scale=3, icon_name="undo")
         self.test_button = Button("TEST", (510, 26), size=(102, 42), scale=3)
         self.publish_button = Button("PUBLISH", (689, 26), size=(210, 42), scale=3)
+        self.publish_button.text_inset = 36  # links ein Schloss / Haken
         y = BOTTOM.centery
         self.world_prev = Button("<", (24, y), size=(36, 42), scale=3)
         self.world_next = Button(">", (238, y), size=(36, 42), scale=3)
@@ -203,6 +213,15 @@ class LevelMakerScreen(BaseScreen):
         self.guard_body = (guard["body_center"][0] * ZOOM, guard["body_center"][1] * ZOOM)
         self.img["guard"] = self.guard_frames[0]
         self.img["shooter"] = scale(Shooter.images()[(0, 0)], (CELL, CELL))  # Shooter: wie ein Block
+        minion = slimer_minion.load_art()  # SLIMERS MINION: das Feuer flackert auch hier
+        if minion["frames"] is not None:
+            self.minion_frames = [self._zoom(f) for f in minion["frames"][False]]
+        else:
+            image = pygame.Surface((CELL, CELL * 2 // 3))
+            image.fill((180, 180, 180))
+            self.minion_frames = [image]
+        self.minion_body = (minion["body_center"][0] * ZOOM, minion["body_center"][1] * ZOOM)
+        self.img["minion"] = self.minion_frames[0]
         small = killer_crystal.load_art()["small"]  # Killer Crystal: doppelt so groß (bleibt scharf)
         self.img["killer"] = killer_crystal.outlined(scale(small, (small.get_width() * 2, small.get_height() * 2)))
         self.slider_imgs = {}
@@ -238,8 +257,8 @@ class LevelMakerScreen(BaseScreen):
         for name in ("slimer", "empress", "demon", "sphere", "crystal"):
             frame = self.boss_art[name][0][0]
             self.img[name] = frame.subsurface(frame.get_bounding_rect()).copy()
-        for tool in POWERUP_TOOLS:
-            image = power_up.smiley_image()
+        for tool, kind in POWERUP_TOOLS.items():
+            image = power_up.image_of(kind)
             if image is None:
                 image = pygame.Surface((power_up.SIZE, power_up.SIZE))
                 image.fill(power_up.COLOR)
@@ -259,10 +278,11 @@ class LevelMakerScreen(BaseScreen):
         self.art_biome = biome
         sprites = SpriteManager()
         scale = pygame.transform.scale
-        self.background = scale(sprites.get_biome_sprite(biome, "background"), VIEW.size)
-        dark = pygame.Surface(VIEW.size, pygame.SRCALPHA)
-        dark.fill((10, 8, 20, 85))  # etwas dunkler: die Blöcke davor fallen auf
-        self.background.blit(dark, (0, 0))
+        self.sky = Sky(VIEW.size, biome=biome)  # wie im Spiel: Licht, Wolken, Vignette (Wüste: Sonne, Flimmern)
+        self.dark = pygame.Surface(VIEW.size, pygame.SRCALPHA)
+        self.dark.fill((10, 8, 20, 85))  # etwas dunkler: die Blöcke davor fallen auf
+        self.shadows = BlockShadows(CELL, offset=max(2, round(SHADOW_OFFSET * ZOOM)))  # wie im Spiel, kleiner
+        self.portal_glow = None  # grünes Leuchten ums Portal (in der Größe des Portal-Bilds)
         for name, sprite in (("ground", "block_ground"), ("cracked", "block_cracked"),
                              ("background", "block_background")):
             self.img[name] = scale(sprites.get_biome_sprite(biome, sprite), (CELL, CELL))
@@ -355,6 +375,8 @@ class LevelMakerScreen(BaseScreen):
 
     def _say(self, text, color=GRAY, seconds=2.6):
         self.message, self.message_color, self.message_timer = text, color, seconds
+        if color == ERROR_COLOR:
+            sound_effects.play("locked", volume=0.5, limit=1)  # gesperrt / geht nicht
 
     # ------------------------------------------------------------------ Scrollen
 
@@ -372,6 +394,11 @@ class LevelMakerScreen(BaseScreen):
         col = int((pos[0] - VIEW.x + self.scroll_x) // CELL)
         row = int((pos[1] - VIEW.y) // CELL)
         return (col, row) if self.layout.in_bounds(col, row) else None
+
+    def _is_solid(self, col, row):
+        """Ist dort ein fester Block? (für die Schatten)"""
+        layout = self.layout
+        return 0 <= col < layout.width and 0 <= row < layout.height and layout.cells[row][col] in SOLID_CHARS
 
     def _cell_rect(self, col, row, cols=1, rows=1):
         """Feld auf dem Bildschirm"""
@@ -507,6 +534,7 @@ class LevelMakerScreen(BaseScreen):
         if not changed:
             return
         self.stroke_changed = True
+        sound_effects.play("place_pop", volume=0.3 if self.stroke == "erase" else 0.4, limit=1)
         self.version += 1
         self.tip = False
         rect = self._cell_rect(*cell)
@@ -772,6 +800,7 @@ class LevelMakerScreen(BaseScreen):
 
     def update(self, delta):
         self.time += delta
+        self.sky.update(delta)  # Wolken, Blätter, Sterne
         keys = pygame.key.get_pressed()
         if self.keyboard is None and self.confirm is None:
             direction = (keys[pygame.K_RIGHT] or keys[pygame.K_d]) - (keys[pygame.K_LEFT] or keys[pygame.K_a])
@@ -831,7 +860,8 @@ class LevelMakerScreen(BaseScreen):
     def _render_view(self, surface):
         layout = self.layout
         surface.set_clip(VIEW)
-        surface.blit(self.background, VIEW.topleft)
+        self.sky.render(surface.subsurface(VIEW))  # Himmel wie im Spiel
+        surface.blit(self.dark, VIEW.topleft)
         scroll = int(self.scroll_x)
         first = max(0, scroll // CELL)
         last = min(layout.width - 1, (scroll + VIEW.width) // CELL)
@@ -840,16 +870,22 @@ class LevelMakerScreen(BaseScreen):
         for col in range(first, last + 1):
             x = VIEW.x + col * CELL - scroll
             for row in range(layout.height):
-                y = VIEW.y + row * CELL
                 if layout.back[row][col] == BACK_ROCK:
-                    surface.blit(self.img["background"], (x, y))
+                    surface.blit(self.img["background"], (x, VIEW.y + row * CELL))
+        # (Schatten wie im Spiel - nicht, wenn die Blöcke gerade durchsichtig sind)
+        shadows = self.shadows if config.EFFECTS and blocks is self.img else None
+        for col in range(first, last + 1):
+            x = VIEW.x + col * CELL - scroll
+            for row in range(layout.height):
                 char = layout.cells[row][col]
-                if char == GROUND:
-                    surface.blit(blocks["ground"], (x, y))
-                elif char == CRACKED:
-                    surface.blit(blocks["cracked"], (x, y))
-                elif char == SHOOTER:
-                    surface.blit(blocks["shooter"], (x, y))
+                if char not in SOLID_CHARS:
+                    continue
+                y = VIEW.y + row * CELL
+                surface.blit(blocks[SOLID_CHARS[char]], (x, y))
+                if shadows is not None:
+                    free = shadow_sides(self._is_solid, col, row)
+                    if free:
+                        shadows.render(surface, x, y, *free)
         surface.blit(self.grid, (VIEW.x - scroll % CELL, VIEW.y))
 
         def visible(col, margin=2):
@@ -858,7 +894,12 @@ class LevelMakerScreen(BaseScreen):
         if layout.boss is None:
             col, row = layout.goal
             image = portal_frame(self.img["goal"].get_size(), ticks) or self.img["goal"]
-            surface.blit(image, (VIEW.x + col * CELL - scroll, VIEW.y + (row + 1) * CELL - image.get_height()))
+            pos = (VIEW.x + col * CELL - scroll, VIEW.y + (row + 1) * CELL - image.get_height())
+            if config.EFFECTS:  # grünes Leuchten ums Portal (wie im Spiel)
+                if self.portal_glow is None:
+                    self.portal_glow = PortalGlow(image.get_size())
+                self.portal_glow.render(surface, pygame.Rect(pos, image.get_size()))
+            surface.blit(image, pos)
         for (col, row), direction in layout.sliders.items():
             if visible(col, 30):
                 self._render_slider_path(surface, col, row, direction, scroll)
@@ -874,12 +915,16 @@ class LevelMakerScreen(BaseScreen):
                 surface.blit(image, (rect.centerx - image.get_width() // 2, rect.bottom - image.get_height() - hop))
         guard = self.guard_frames[ticks // int(config.GUARD_FRAME_TIME * 1000) % len(self.guard_frames)]
         crystal = self.img["killer"]
+        minion = self.minion_frames[ticks // int(config.MINION_FRAME_TIME * 1000) % len(self.minion_frames)]
         for col, row in layout.guards:
             if visible(col):
                 rect = self._cell_rect(col, row)
                 if layout.is_crystal((col, row)):  # Killer Crystal: schwebt in der Mitte des Felds
                     bob = round(math.sin(self.time * 4 + col) * 1.5)
                     surface.blit(crystal, crystal.get_rect(center=(rect.centerx, rect.centery + bob)))
+                elif layout.is_minion((col, row)):  # SLIMERS MINION: sein Körper in der Mitte des Felds
+                    bob = round(math.sin(self.time * 4 + col) * 1.5)
+                    surface.blit(minion, (rect.centerx - self.minion_body[0], rect.centery - self.minion_body[1] + bob))
                 else:
                     surface.blit(guard, (rect.centerx - self.guard_body[0], rect.centery - self.guard_body[1]))
         for (col, row), kind in layout.powerups.items():
@@ -887,7 +932,7 @@ class LevelMakerScreen(BaseScreen):
                 image = self.img.get(kind, self.img["invincible"])
                 rect = self._cell_rect(col, row)
                 bob = round(math.sin(self.time * 3 + col) * 1.5)
-                glow = power_up.glow_image(0.5 + 0.15 * math.sin(self.time * 5))
+                glow = power_up.glow_image(0.5 + 0.15 * math.sin(self.time * 5), kind)
                 glow = pygame.transform.scale(glow, (int(glow.get_width() * ZOOM), int(glow.get_height() * ZOOM)))
                 surface.blit(glow, glow.get_rect(center=(rect.centerx, rect.bottom - image.get_height() // 2 + bob)),
                              special_flags=pygame.BLEND_RGB_ADD)
@@ -1019,7 +1064,7 @@ class LevelMakerScreen(BaseScreen):
                 text += f" - BEAT WORLD {self._unlock_world(tool)}"
             index = next(i for i, (t, _) in enumerate(TOOLS) if t == tool)
             rect = self._tool_rect(index)
-            width = len(text) * 12 + 20
+            width = pixel_font.text_width(text, 2) + 20  # (übersetzt vielleicht länger)
             tip = pygame.Rect(PALETTE.x - width - 6, rect.centery - 15, width, 30)
             surface.blit(panel(tip.width, tip.height, CARD_THEME, depth=1), tip.topleft)
             draw_text(surface, text, (tip.centerx, tip.centery - 1), 2,

@@ -6,6 +6,7 @@ import pygame
 from enums import BlockType
 from systems import enemy_bodies
 import config
+import sound_effects
 
 
 class CollisionSystem:
@@ -133,13 +134,16 @@ class CollisionSystem:
         # dagegen springt - nicht die, auf denen er steht (sonst fiele er vielleicht in einen Abgrund)
         if (player.is_invincible() and block.get_type() == BlockType.CRACKED
                 and min_overlap != overlap_top):
-            self.level.destroy_block(block)
+            push = ((vel.x > 0) - (vel.x < 0), -1 if min_overlap == overlap_bottom else 0)
+            self.level.destroy_block(block, push=push)
             return
 
         # Resolve based on minimum overlap
         if min_overlap == overlap_top:
             # Push player UP (landing on block)
             pos.y = b_bounds.top - p_bounds.height
+            if vel.y > 220:  # gelandet (nicht nur stehen geblieben): Plock - lauter, je schneller
+                sound_effects.play("land", volume=min(0.35, 0.1 + (vel.y - 220) / 2000), limit=1)
             vel.y = 0
             player.set_grounded(True)
             player.update_bounds()
@@ -160,7 +164,7 @@ class CollisionSystem:
 
             if player.is_ramming():
                 if block.get_type() == BlockType.CRACKED:
-                    self.level.destroy_block(block)
+                    self.level.destroy_block(block, push=(1, 0))
                 else:
                     player.stop_ram()
 
@@ -172,7 +176,7 @@ class CollisionSystem:
 
             if player.is_ramming():
                 if block.get_type() == BlockType.CRACKED:
-                    self.level.destroy_block(block)
+                    self.level.destroy_block(block, push=(-1, 0))
                 else:
                     player.stop_ram()
 
@@ -185,6 +189,9 @@ class CollisionSystem:
                 continue
             p_bounds, b_bounds = player.get_bounds(), power_up.get_bounds()
             if not p_bounds.colliderect(b_bounds):
+                continue
+            if not getattr(power_up, "SOLID", True):  # HEART: nicht fest - berühren genügt
+                power_up.touch(player)
                 continue
             if player.is_ramming():
                 power_up.collect(player)
@@ -280,6 +287,12 @@ class CollisionSystem:
                     shot.pop()
                     if not player.is_ramming():
                         player.take_damage()
+        # die roten Kugeln der SLIMERS MINIONS (entities/slimer_minion.py): genauso
+        for shot in self.level.enemy_shots:
+            if not shot.is_dead and player.get_bounds().colliderect(shot.get_hitbox()):
+                shot.pop()
+                if not player.is_ramming():
+                    player.take_damage()
 
         self._handle_boss(player)
 
@@ -313,6 +326,8 @@ class CollisionSystem:
                 1 if boss.center().x >= player_bounds.centerx else -1)
             if boss.take_hit(direction):
                 player.trigger_impact_freeze()
+                if boss.HIT_SOUND:
+                    sound_effects.play(boss.HIT_SOUND, volume=0.6, limit=2)
 
     ENEMY_SEPARATION_STEP = 1.5  # px pro Frame, mit denen sich überlappende Gegner wegschieben
     ENEMY_SLIDE_STEP = 2.5  # px pro Frame, mit denen ein Schleim vom Kopf eines anderen rutscht

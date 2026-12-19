@@ -45,6 +45,7 @@ from sprite_manager import SpriteManager
 from systems import enemy_bodies
 from systems.physics_system import speed_factor, hop
 import config
+import sound_effects
 
 # Richtung -> Schritt (Spalte, Zeile); ROTATION: Reihenfolge beim Drehen im Editor (im Uhrzeigersinn)
 DIRECTIONS = {"right": (1, 0), "down": (0, 1), "left": (-1, 0), "up": (0, -1)}
@@ -154,6 +155,8 @@ class SlidingBlock(GameObject):
             self.timer -= delta
             if self.timer <= 0:
                 self.state, self.speed = "slide", 0.0
+                sound_effects.play_at("stone_scrape", self.position.x + self.width / 2, self.position.y + self.height / 2,
+                                      volume=0.3, limit=2)  # Stein schabt los
         elif self.state == "slide":
             self.speed = min(self._cfg("SPEED"), self.speed + self._cfg("ACCELERATION") * delta)
             if self._move(self.dir, self.speed * slow * delta):
@@ -183,9 +186,10 @@ class SlidingBlock(GameObject):
         self.in_water = in_water
 
     def _splash(self):
+        x, y = self.position.x + self.width / 2, self.position.y + self.height / 2
+        sound_effects.play_at("splash", x, y, volume=0.35, limit=2)
         if self.particle_system is None:
             return
-        x, y = self.position.x + self.width / 2, self.position.y + self.height / 2
         for _ in range(12):
             self.particle_system.spawn_particle(
                 x + random.uniform(-14, 14), y + random.uniform(-6, 4), random.choice(WATER_COLORS),
@@ -212,6 +216,8 @@ class SlidingBlock(GameObject):
         self.state, self.timer, self.speed = "bump", self._cfg("BUMP_TIME"), 0.0
         self.shake_time = self._cfg("BUMP_TIME")
         self._dust()
+        sound_effects.play_at("slider_thud", self.position.x + self.width / 2, self.position.y + self.height / 2,
+                              volume=0.5, limit=3)  # schwerer Stein-Schlag
 
     # --------------------------------------------------------------- Bewegung
 
@@ -529,24 +535,9 @@ class SlidingBlock(GameObject):
         """Rissigen Block zerbrechen: Brocken in den Farben des Blocks fliegen nach vorne weg"""
         if block.is_destroyed:
             return
-        self.level.destroy_block(block)
+        self.level.destroy_block(block, push=self.dir)  # (Brocken fliegen nach vorne weg - world/level.py)
         self.speed *= self.BREAK_SLOWDOWN
         self.shake_time = max(self.shake_time, 0.12)
-        if self.particle_system is None:
-            return
-        sprite = block.sprite
-        bx, by = block.position.x, block.position.y
-        for _ in range(16):
-            px, py = random.uniform(2, block.width - 2), random.uniform(2, block.height - 2)
-            if sprite is not None:
-                color = tuple(sprite.get_at((int(px), int(py))))[:3]
-            else:
-                color = config.COLOR_CRACKED_BLOCK
-            self.particle_system.spawn_particle(
-                bx + px, by + py, color,
-                vx=self.dir.x * random.uniform(60, 220) + random.uniform(-70, 70),
-                vy=self.dir.y * random.uniform(60, 220) + random.uniform(-200, -40),
-                lifetime=random.uniform(0.35, 0.7), size=random.uniform(2.5, 4.5), gravity=800.0)
 
     def _dust(self):
         """Staub an der Vorderseite beim Aufprall"""

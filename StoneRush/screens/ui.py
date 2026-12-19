@@ -9,6 +9,7 @@ import math
 import random
 import pygame
 from screens import pixel_font
+import sound_effects
 
 U = 3  # Bildschirm-Pixel pro UI-Pixel
 DEPTH = 2  # so viele UI-Pixel steht ein Knopf "nach unten" heraus (3D-Kante)
@@ -151,6 +152,10 @@ ICONS = {
     "player": ["..www..", ".wwwww.", ".wwwww.", "..www..", ".......", ".wwwww.", "wwwwwww", "wwwwwww"],
     "pencil": ["......oo", ".....ooo", "....yyo.", "...yyy..", "..yyy...", ".yyy....", "gyy.....", "gg......"],
     "new": [".RRRR.", "RhhRRR", "RhRRRR", "RRRRRR", "RRRRRD", ".RDDD."],  # roter Punkt: NEU
+    "book": [".PPP...PPP.", "PPPPP.PPPPP", "PNNPP.PNNNP", "PPPPP.PPPPP", "PNNNP.PNNPP", "PPPPPLPPPPP",
+             "LLLLLLLLLLL"],  # LORE: ein aufgeschlagenes altes Buch
+    "gear": ["....g....", ".g.ggg.g.", "..ggggg..", ".gg...gg.", "ggg...ggg", ".gg...gg.", "..ggggg..",
+             ".g.ggg.g.", "....g...."],  # SETTINGS: ein Zahnrad
 }
 ICON_COLORS = {
     "r": (255, 0, 85), "h": (255, 255, 255), "d": (196, 0, 65),  # Herz: wie der Schleim
@@ -158,6 +163,7 @@ ICON_COLORS = {
     "g": (180, 180, 180), "k": (0, 0, 0),  # Schloss: Bügel wie Stein, Schlüsselloch
     "G": (0, 179, 51), "w": (255, 255, 255),  # Haken: Gras-Grün
     "R": (255, 0, 13), "D": (176, 0, 30),  # roter Punkt (NEU): wie die Funken gesperrter Level
+    "P": (241, 228, 190), "N": (112, 78, 46), "L": (132, 66, 36),  # Buch: altes Papier, Tinte, Leder
 }
 
 
@@ -270,10 +276,12 @@ class Button:
         self.focused = False
         self.scale = scale  # Schriftgröße
         self.icon_name = icon_name  # Symbol statt Text (z.B. "pause")
+        self.text_inset = 0  # px Platz links (und rechts) für ein Symbol, das der Bildschirm daneben zeichnet
         self.glow = 0.0  # 0..1, blendet beim Auswählen ein
         self.press_time = None  # Sekunden seit dem Drücken (None = nicht gedrückt)
         self.flash = 0.0
         self.time = random.uniform(0, 5)
+        self._was_focused = None  # (beim ersten Bild noch kein Tick)
 
     def contains(self, pos):
         return self.rect.collidepoint(pos)
@@ -286,6 +294,7 @@ class Button:
         """Drück-Animation starten (die Aktion führt der Bildschirm danach aus, siehe Delayed)"""
         self.press_time = 0.0
         self.flash = 1.0
+        sound_effects.play("click", volume=0.45, limit=2)
         if sparks is not None:
             theme = self._theme()
             colors = [THEMES[theme][2], THEMES[theme][3] or (200, 200, 200), (255, 255, 255)]
@@ -295,6 +304,9 @@ class Button:
         self.time += delta
         target = 1.0 if self.focused and self.enabled else 0.0
         self.glow += (target - self.glow) * min(1.0, delta * 12)
+        if self.focused and self._was_focused is False and self.enabled:
+            sound_effects.play("tick", volume=0.3, limit=1)  # ein anderer Knopf ist ausgewählt
+        self._was_focused = self.focused
         if self.press_time is not None:
             self.press_time += delta
             if self.press_time > 0.4:
@@ -323,7 +335,8 @@ class Button:
             draw_icon(surface, self.icon_name, body.center, self.scale)
         else:
             color = COLOR_TEXT if self.enabled else (176, 176, 184)
-            pixel_font.draw(surface, self.text, (body.centerx, body.centery - U // 2), self.scale, color,
+            scale = fit_scale(self.text, self.rect.width - 4 * U - 2 * self.text_inset, self.scale)  # (übersetzt länger?)
+            pixel_font.draw(surface, self.text, (body.centerx, body.centery - U // 2), scale, color,
                             glow_color=glow_color if self.focused else None, glow_strength=0.8)
         # Ring, der beim Drücken nach außen läuft
         if self.press_time is not None and self.press_time < 0.3:
@@ -373,7 +386,10 @@ class Delayed:
 
 
 def draw_text(surface, text, center, scale=3, color=COLOR_TEXT, glow_color=None, glow_strength=1.0, **kwargs):
-    """Pixel-Text zentriert (Abkürzung für pixel_font.draw)"""
+    """Pixel-Text zentriert (Abkürzung für pixel_font.draw). Zentrierter Text, der breiter als der
+    Bildschirm wäre (z.B. übersetzt), wird kleiner."""
+    if kwargs.get("anchor", "center") in ("center", "midtop", "midbottom") and scale > 1:
+        scale = fit_scale(text, surface.get_width() - 16, scale)
     return pixel_font.draw(surface, text, center, scale, color, glow_color=glow_color,
                            glow_strength=glow_strength, **kwargs)
 

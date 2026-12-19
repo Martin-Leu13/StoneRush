@@ -12,40 +12,70 @@ So läuft das Level:
    als hätte er alles infiziert (world/corruption.py) - dann ein lila Knall: THE CORRUPTOR ist da.
    Jetzt läuft final.wav (der GameScreen schaut auf "music").
 4. Der Kampf ist anders als bei den anderen Bossen (keine Schutzblase, die er ablegt) - und schwer:
-   - Er ist gepanzert: Rammen prallt ab, Berühren kostet ein Leben.
+   - THE CUBE ist seine Rüstung: Er steckt in ihm (der lila Kern in der Brust ist seine Energie).
+     Solange er drin ist, prallt Rammen ab, und Berühren kostet ein Leben.
    - Er greift in Runden an: erst config.CORRUPTOR_MOVES_PER_ROUND zufällige Angriffe (in der letzten
      Stufe einer mehr), dann die ÜBERLADUNG: Er lädt sich auf und schießt Ringe lila Kugeln in alle
      Richtungen - dabei überhitzt er, die Düsen stottern, er stürzt ab und liegt qualmend am Boden.
-     JETZT rammen (höchstens config.CORRUPTOR_COMBO Treffer pro Mal).
-     Dann zittert er, steht auf und schickt Schockwellen über den Boden: drüberspringen! (ab Stufe 2
-     kommt gleich noch eine). Beim Aufstehen reißt er die Welt in ein anderes BIOM (Wald, Ruinen,
-     Wüste, Zauberberge, Weltraum - dort gilt die Weltraum-Physik, Level.set_biome).
-   - Seine Angriffe: lila Kugeln, Laser aus dem Auge (er zielt - blinkt die Linie weiß, schießt er),
+   - JETZT rammen: Jeder Stoß reißt die Brust weiter auf (Risse um den Kern, lila Licht dringt heraus), beim
+     config.CORRUPTOR_CUBE_KNOCKS-ten fliegt THE CUBE heraus - wie im Kino: Zeitlupe, Kinobalken, die
+     Kamera zoomt auf THE CUBE, großer Titel "THE CUBE IS OUT!". Ohne THE CUBE ist er schwach (Loch in
+     der Brust, stotternde Düsen, die Welt wird etwas heller) und jagt THE CUBE hinterher. Nur JETZT
+     macht Rammen Schaden (höchstens config.CORRUPTOR_COMBO Treffer, jeder wirft ihn zurück) - und
+     wer THE CUBE berührt, kickt ihn weg. Erreicht er THE CUBE (oder nach config.CORRUPTOR_CHASE_TIME,
+     oder nach dem letzten erlaubten Treffer), saugt er ihn mit einem Strahl zurück in die Brust:
+     Kinobalken, Zoom, Energie strömt hinein - dann explodiert sie: Rüstung wieder an, Schockwellen
+     über den Boden (drüberspringen! ab Stufe 2 kommt gleich noch eine), und er reißt die Welt in ein
+     anderes BIOM (Wald, Ruinen, Wüste, Zauberberge, Weltraum - dort gilt die Weltraum-Physik,
+     Level.set_biome).
+   - Schafft man es nicht, THE CUBE rechtzeitig herauszuhauen, steht er einfach wieder auf (auch mit
+     Schockwellen und neuem Biom), und die Risse heilen.
+   - ALLE Angriffe kommen aus seiner Brust (dem lila Kern): Kugeln und Laser direkt, für alles andere
+     (Laser-Regen, Gleitstein-Regen, Tore, Schwerkraft, Verdrehen) schießt ein Energieblitz aus der
+     Brust zu der Stelle, wo es gleich losgeht; beim SLAM zielt eine Linie aus der Brust auf den Boden.
+   - Seine Angriffe: lila Kugeln, Laser (er zielt - blinkt die Linie weiß, schießt er; er schlägt
+     AUF dem Boden / der Wand ein, nichts geht in den Block hinein),
      Schleime beschwören (normale und Wüstenschleime), Alpha-Gleitstein-Regen und der SLAM (er
      steigt hoch, ein Ziel am Boden folgt dem Stein, dann stürzt er herab: wegrennen, dann über die
      Schockwellen springen).
      Ab Stufe 2 auch: Killer Crystals, die Schwerkraft (der Stein fällt nach oben - oder wird ganz
      schwer), den Bildschirm verdrehen und Laser-Regen (lila Laser von oben - zwischen den Linien
-     stehen!). In Stufe 3: der VORTEX (der ganze Bildschirm dreht sich einmal herum, dabei schießt er
+     stehen! Jeder Strahl schießt herab und schlägt im Boden ein: Funken, Brocken, Brandstelle).
+     In allen Stufen auch: BLITZBOMBEN (er wirft 2 - 4 Bomben im Bogen aus der Brust - auf den Stein
+     und neben ihn. Sie landen auf dem Boden, blinken und knistern immer schneller, ein Ring zeigt, wie
+     weit gleich die Blitze reichen - dann explodieren sie: Blitze schießen in alle Richtungen. Wo sie
+     landen werden, blinkt schon vorher ein Ziel am Boden. Wer
+     eine Bombe berührt, lässt sie sofort explodieren) und SLIMERS MINIONS beschwören (aus Toren in
+     der Luft, entities/slimer_minion.py: sie fliegen heran und schießen rote Kugeln).
+     Alle Schockwellen werden immer größer, je weiter sie laufen (WAVE_GROW). In Stufe 3: der VORTEX (der ganze Bildschirm dreht sich einmal herum, dabei schießt er
      Kugeln in einer Spirale), und beim Laser-Regen kommt eine zweite Reihe genau dazwischen.
-   - Stufen: Stufe 2 ab zwei Dritteln seiner Leben, Stufe 3 ab einem Drittel - dann brüllt er
-     (PHASE 2 / FINAL PHASE), reißt die Welt in ein anderes Biom und wird schneller und gemeiner.
+   - Stufen hängen nur an seinen Leben, nicht an den Runden: Bringt ihn ein Treffer auf
+     config.CORRUPTOR_FURIOUS_AT Leben (WÜTEND, Stufe 2) oder config.CORRUPTOR_BERSERK_AT (AGGRESSIV,
+     Stufe 3), holt er sich THE CUBE sofort mit dem Strahl zurück und brüllt
+     (PHASE 2: "THE CORRUPTOR IS FURIOUS", FINAL PHASE: "THE CORRUPTOR GOES BERSERK" - ROAR_CAPTIONS),
+     reißt die Welt in ein anderes Biom und wird schneller und gemeiner.
    - Ab und zu (wenn dem Stein ein Herz fehlt) kommt ein lila Herz geflogen: Rammt der Stein es,
      bekommt er ein Herz zurück (nur Berühren reicht nicht).
-5. Besiegt: Der letzte Treffer in Zeitlupe. Er zittert, Blitze zucken, lauter Explosionen - dann eine
-   gewaltige Explosion, die Maschine fliegt in Stücken davon. THE CUBE fällt heraus: Der Stein muss
-   ihn aufsammeln. Dann wird die Welt wieder normal (wieder ROCK HILLS) - und das Level ist geschafft
-   (der GameScreen macht den Bildschirm dunkler und zeigt VICTORY!).
+5. Besiegt: Der letzte Treffer in Zeitlupe - die Musik hört auf, und alles wird SCHWARZ (blackout).
+   THE CUBE fliegt ein letztes Mal in seine Brust (weißer Strahl). THE CORRUPTOR wird ganz WEISS:
+   Lichtstrahlen schießen aus seiner Brust, ein weißer Schein, er pulsiert und bebt immer stärker, weiße
+   Ringe und Blitze - dann schießt der weiße CUBE aus ihm heraus, hoch hinauf. Ohne THE CUBE zerreißt
+   es ihn: Lord Slimer explodiert gewaltig - seine Überreste sind die vom normalen Lord Slimer (der
+   rote Schleim und seine alte Maschine), sie fallen herab und bleiben qualmend liegen. Langsam kommt
+   die Welt aus dem Schwarz zurück, THE CUBE wird wieder bunt: Der Stein muss ihn aufsammeln. Dann
+   wird die Welt wieder normal (wieder ROCK HILLS) - und das Level ist geschafft (der GameScreen macht
+   den Bildschirm dunkler und zeigt VICTORY!). Belohnung: die Spur CORRUPTED (skins.py).
 
 Wie im Kino: Der GameScreen fragt ihn nach camera_roll (Kamera kippt und dreht sich), camera_zoom und
 camera_focus (näher ran), letterbox (Kinobalken), time_scale (Zeitlupe), caption (großer Titel),
-corruption (die Welt wird schwarz-lila) und fire (lila Feuer im Hintergrund, world/corruption.py).
+corruption (die Welt wird schwarz-lila), fire (lila Feuer im Hintergrund, world/corruption.py) und
+blackout (besiegt: alles schwarz außer ihm, THE CUBE, dem Stein und den Partikeln).
 
 Alles außer Martins zwei Bildern (Kugeln, Laser, Düsenfeuer, Herzen, Blitze, Tore) ist Pixel-Art,
 die hier im Programm gezeichnet wird.
 
 Töne (sound_effects.py, gemacht von make_sounds.py - die Längen passen zu den Zeiten hier): Anflug,
-Aufsaugen + Lachen, Verwandlung mit Blitzen, der lila Knall, Brüllen, Biom-Wechsel, der letzte
+Aufsaugen + Lachen, Verwandlung mit Blitzen, die Laser (aufladen, schießen, Laser-Regen), der lila Knall, Brüllen, Biom-Wechsel, der letzte
 Treffer, Aufheulen und Explosionen, die gewaltige Explosion, Nachbeben, THE CUBE springt und wird
 aufgesammelt.
 """
@@ -55,8 +85,9 @@ import pygame
 from entities.boss import Boss, BossShot, make_ball_frames, make_glow
 from entities.enemy import Enemy, DesertSlime
 from entities.killer_crystal import KillerCrystal
+from entities.slimer_minion import SlimerMinion
 from entities.mummified_sphere import AlphaRainBlock
-from sprite_manager import SpriteManager
+from sprite_manager import SpriteManager, art_pixels
 from systems import enemy_bodies
 from systems.physics_system import hop
 from world.biome import BIOMES
@@ -76,32 +107,26 @@ CORRUPT_COLORS = [BLACK_PURPLE, DARK_PURPLE, DEEP_PURPLE, PURPLE, MAGENTA]  # En
 EXPLOSION = [PALE, LIGHT_PURPLE, PURPLE, MAGENTA, (255, 226, 130), (255, 150, 50), DEEP_PURPLE]
 CUBE_COLORS = [(247, 237, 244), (233, 216, 229), (226, 174, 215), (214, 148, 201), (179, 94, 165)]
 HEAL_COLORS = [(255, 255, 255), (255, 236, 160), (255, 210, 90), PALE]  # die Welt wird wieder gesund
+RED_GOO = [(255, 0, 85), (196, 0, 65), (255, 130, 175)]  # Lord Slimers Schleim (wie die Schleime)
+WHITE_BOLT = (PALE, (255, 255, 255), (255, 255, 255))  # besiegt: weiße Blitze
 SLIMER_SPARKS = [(255, 238, 228), (255, 150, 140), (255, 32, 32)]  # Lord Slimers Düsen beim Anflug
 FIRE = [PALE, LIGHT_PURPLE, MAGENTA, PURPLE]  # Düsenfeuer (hell)
 EMBERS = [LIGHT_PURPLE, PURPLE, MAGENTA, (190, 120, 255)]  # Glut, die aus dem Feuer im Hintergrund steigt
 PURPLE_BALL = {"rim": (44, 0, 74), "core": PALE, "light": LIGHT_PURPLE, "mid": PURPLE, "dark": DEEP_PURPLE}
 
 # Stellen in corruptor.png (64 x 64 Pixel, Martins Bild schaut nach LINKS)
-EYE = (28.0, 12.0)  # Mitte des lila Auges (Pixel 27-28, Zeile 11-12) - hier kommen die Laser raus
+EYE = (28.0, 12.0)  # Mitte des lila Auges (Pixel 27-28, Zeile 11-12) - leuchtet beim Erscheinen und Brüllen
 EYE_PIXELS = [(27, 11), (28, 11), (27, 12), (28, 12)]
-CORE = (31.0, 19.0)  # der lila Kern im Bauch - hier kommen die Kugeln raus
+CORE = (31.0, 19.0)  # der lila Kern in der Brust - hier kommen ALLE Angriffe raus
 NOZZLES = [31.0]  # die Düse: der breite Fuß unten in der Mitte (x) - wie bei Lord Slimer
 NOZZLE_BOTTOM = 39  # erste Zeile unter dem Fuß: hier kommt das Feuer heraus (wie in boss_fire1.png)
 # (die Ringe an den Armen sind GREIFER mit Fingern - da kommt kein Feuer heraus, sie bleiben offen)
-PILOT = (24, 8, 14, 8)  # Lord Slimers roter Kopf oben (fliegt bei der Explosion ganz hoch)
 HITBOX = (18, 9, 26, 30)  # Körper mit den Armen (x, y, Breite, Höhe)
 
-# Lila Herz (zum Heilen): # Umriss, l hell, m lila, d dunkel
-HEART = [
-    ".##.##.",
-    "#ll#lm#",
-    "#lmmmm#",
-    "#mmmmd#",
-    ".#mmd#.",
-    "..#d#..",
-    "...#...",
-]
-HEART_COLORS = {"#": DARK_PURPLE, "l": (250, 215, 255), "m": (205, 100, 255), "d": (140, 45, 215)}
+# Lila Herz (zum Heilen): die gleiche Form wie die Leben oben links (das Symbol "heart" aus
+# screens/ui.py, dreifach vergrößert) - nur lila: r Farbe, h Glanz, d dunkel
+HEART_SCALE = 3
+HEART_COLORS = {"r": (200, 80, 255), "h": (250, 215, 255), "d": (130, 35, 205)}
 
 # Schockwelle (läuft nach rechts; nach links gespiegelt): ein Wellenkamm, vorne steil, hinten flach.
 # k Umriss, w weiß glühend, l hell, m magenta, p lila, d dunkel - drei Bilder, der Kamm flackert
@@ -130,21 +155,49 @@ WAVE_FRAMES = [
 ]
 WAVE_COLORS = {"k": BLACK_PURPLE, "w": (255, 255, 255), "l": PALE, "m": LIGHT_PURPLE, "p": MAGENTA,
                "d": PURPLE}  # heller als das lila Feuer dahinter: die Welle sieht man immer
-WAVE_PIXEL = 4  # so groß ist ein Pixel der Welle (wie die Pixel von THE CORRUPTOR)
+WAVE_PIXEL = 4  # so groß ist ein Pixel der Welle (wie die Pixel von THE CORRUPTOR) - am Anfang ...
+WAVE_MAX_PIXEL = 9  # ... sie wird immer größer, je weiter sie kommt (höchstens so groß)
+WAVE_GROW = 140  # px: so weit läuft sie, dann wird ein Pixel der Welle 1 px größer
 WAVE_BODY = 4  # die ersten 4 Spalten sind der flache Schweif hinten (nur zum Anschauen)
 
 CUBE_SCALE = 3  # THE CUBE: 14 x 14 Pixel, dreimal so groß
 CUBE_FRAMES = 36  # Bilder für eine ganze Drehung
 
 # Abläufe
-FIGHT_STATES = ("emerge", "fight", "overload", "crash", "down", "wake", "roar")
-HEART_STATES = ("fight", "overload", "crash", "down", "wake", "roar")
-CINEMA_STATES = ("arrive", "grab", "transform", "emerge", "roar", "defeated")  # Kinobalken
+FIGHT_STATES = ("emerge", "fight", "overload", "crash", "down", "wake", "roar", "knockout", "chase", "pull",
+                "recharge")
+HEART_STATES = ("fight", "overload", "crash", "down", "wake", "roar", "chase")
+CINEMA_STATES = ("arrive", "grab", "transform", "emerge", "roar", "defeated", "knockout", "pull",
+                 "recharge")  # Kinobalken
+CUBE_OUT_STATES = ("knockout", "chase", "pull")  # THE CUBE ist draußen: er ist schwach
+# Filmszenen, in denen der Stein stillsteht (Lord Slimer kommt, schnappt THE CUBE, verwandelt sich - und
+# sein Ende). Beim lila Knall (emerge) geht es los: ab da darf man wieder ausweichen
+HOLD_STATES = ("arrive", "grab", "transform", "defeated")
+KNOCKOUT_CAPTIONS = ["RAM HIM BEFORE HE TAKES IT BACK", "HE IS DEFENSELESS", "KEEP THE CUBE AWAY FROM HIM",
+                     "NOW! HIT HIM!"]  # jedes Mal ein anderer Satz
+# Risse in der Brustplatte um den Kern (Pixel in corruptor.png) - nach dem 1. Stoß, nach dem 2. kommen mehr dazu
+CRACKS = [[(29, 19), (28, 19), (27, 20), (26, 20), (32, 18), (33, 17), (34, 17)],
+          [(25, 21), (24, 21), (35, 18), (36, 18), (37, 19), (38, 19), (30, 20), (29, 21), (31, 17), (29, 17),
+           (28, 17), (27, 18), (33, 20), (34, 21)]]
+HOLE = [(x, y) for x in range(29, 33) for y in range(17, 21)]  # ohne THE CUBE: ein Loch, wo der Kern war
+HOLE_RIM = [(28, 17), (28, 18), (28, 19), (28, 20), (33, 17), (33, 18), (33, 19), (33, 20), (29, 21), (30, 21),
+            (31, 21), (32, 21)]
+ROAR_CAPTIONS = {2: ("PHASE 2", "THE CORRUPTOR IS FURIOUS"),  # bei jeder neuen Stufe schlimmer
+                 3: ("FINAL PHASE", "THE CORRUPTOR GOES BERSERK")}
+LAUGH_VOLUME = 1.25  # das Lachen ganz laut (lauter als die anderen Töne, sound_effects.VOLUME)
 CUTSCENE_SOUNDS = ["slimer_arrive", "cube_grab", "slimer_laugh", "transform", "zap", "emerge_boom", "roar",
-                   "biome_shift", "final_hit", "death_rumble", "blast", "aftershock", "cube_bounce", "cube_collect"]
-MOVES = {1: ["orbs", "laser", "slimes", "rain", "slam"],
-         2: ["orbs", "laser", "slimes", "rain", "slam", "crystals", "gravity", "twist", "laser_rain"],
-         3: ["orbs", "laser", "slimes", "rain", "slam", "crystals", "gravity", "twist", "laser_rain", "vortex"]}
+                   "biome_shift", "final_hit", "death_rumble", "blast", "aftershock", "cube_bounce", "cube_collect",
+                   "chest_crack", "cube_knockout", "weak_hit", "cube_return", "cube_release",
+                   "laser_charge", "laser_fire", "laser_strike", "bomb_throw", "bolt_bomb",
+                   "minion_shot", "minion_boom", "overload", "crash", "fizzle", "ground_slam", "gravity_shift",
+                   "swirl", "portal_open", "shockwave", "twinkle", "rumble"]
+MOVES = {1: ["orbs", "laser", "slimes", "rain", "slam", "bombs", "minions"],
+         2: ["orbs", "laser", "slimes", "rain", "slam", "bombs", "minions", "crystals", "gravity", "twist",
+             "laser_rain"],
+         3: ["orbs", "laser", "slimes", "rain", "slam", "bombs", "minions", "crystals", "gravity", "twist",
+             "laser_rain", "vortex"]}
+AIR_KINDS = (KillerCrystal, SlimerMinion)  # die kommen aus Toren in der Luft (die Schleime aus dem Boden)
+MINION_PUFF = RED_GOO + [(180, 180, 180), PALE]  # (ein Minion kommt aus dem Tor: roter Schleim, Blech)
 
 
 class CorruptOrb(BossShot):
@@ -176,6 +229,20 @@ def _fallback_corruptor():
     image.fill((255, 0, 85), (24, 8, 14, 7))
     image.fill(PURPLE, (27, 11, 2, 2))
     return image
+
+
+def _symmetric_shrink(image, size):
+    """Pixel-Art auf size x size Pixel verkleinern: von außen nach innen gleichmäßig Kästchen auslassen,
+    rechts und unten genau gespiegelt zu links und oben (was symmetrisch war, bleibt symmetrisch)"""
+    def picks(n):
+        half = [i * n // size for i in range((size + 1) // 2)]
+        return half + [n - 1 - p for p in reversed(half[:size // 2])]
+    xs, ys = picks(image.get_width()), picks(image.get_height())
+    small = pygame.Surface((size, size), pygame.SRCALPHA)
+    for x, sx in enumerate(xs):
+        for y, sy in enumerate(ys):
+            small.set_at((x, y), image.get_at((sx, sy)))
+    return small
 
 
 def _slimer_fire():
@@ -210,12 +277,17 @@ class Corruptor(Boss):
     DROPS_SLIMES = True  # beschwört Schleime (das Level bereitet dafür das Schleim-Gehirn vor)
     FINALE = True  # das Ende des Spiels: der GameScreen macht danach den Bildschirm dunkler (VICTORY!)
     SPARK_COLORS = SPARKS
+    SHOT_SOUND = "spark_shot"  # seine lila Kugeln
+    HIT_SOUND = None  # (beim Rammen spielt er selbst etwas: chest_crack, weak_hit ...)
+    ALERT_SOUND = None  # (er hat seine eigene Filmszene)
     STEER = 3.2
+    _bomb_glow = None  # (das Leuchten der Blitzbomben - einmal gemacht)
 
     ARRIVE_TIME = 1.5  # s: so lange fliegt Lord Slimer heran ...
     GRAB_TIME = 0.9  # ... sammelt THE CUBE auf ...
     TRANSFORM_TIME = 3.4  # ... und verwandelt sich
     EMERGE_TIME = 1.3  # s: THE CORRUPTOR ist da - die Leiste füllt sich, dann geht es los
+    ALERT_TIME = 2.0  # s: so lange steht das "!" über dem Stein, wenn Lord Slimer angeflogen kommt
     MOVE_PAUSES = {1: 0.55, 2: 0.4, 3: 0.28}  # s Pause zwischen zwei Angriffen (je Stufe)
     OVERLOAD_CHARGE = 1.0  # s lädt er sich vor der Überladung auf
     WAKE_TIME = 0.8  # s zittert er, bevor er wieder aufsteht (dann die Schockwelle)
@@ -223,7 +295,11 @@ class Corruptor(Boss):
     ROAR_TIME = 2.2  # s brüllt er bei einer neuen Stufe
     HIT_GRACE = 0.3  # s nach einem Treffer: so schnell kann der nächste kommen
     HIT_FLASH = 0.12
-    DEATH_BREAK = 2.8  # s: besiegt - zittern, Blitze, Explosionen, dann die gewaltige Explosion
+    DEATH_PULL = 0.45  # s (Spielzeit): besiegt - THE CUBE fliegt ein letztes Mal in seine Brust ...
+    DEATH_RELEASE = 2.5  # ... er glüht weiß, immer stärker - dann schießt der weiße CUBE heraus ...
+    DEATH_BREAK = 3.3  # ... und er explodiert (gewaltig)
+    DEATH_RISE = 35  # px: so weit steigt er dabei auf (die Trümmer regnen dann herab)
+    BLACKOUT_FADE = 1.6  # s: nach der Explosion kommt die Welt langsam aus dem Schwarz zurück
     BLAST_FLASH = 0.8  # s: Lichtblitz der gewaltigen Explosion
     RESTORE_TIME = 2.2  # s: so lange wird die Welt wieder normal
     DEBRIS_GRAVITY = 900.0
@@ -236,7 +312,17 @@ class Corruptor(Boss):
     COLUMN_FIRE = 0.35  # ... so lange brennt der Strahl
     COLUMN_GAP = 112  # px zwischen zwei Strahlen (dazwischen ist Platz für den Stein)
     COLUMN_SECOND = 1.45  # s: in Stufe 3 kommt dann die zweite Reihe - genau zwischen die erste
-    SUMMON_WARN = 0.8  # s leuchtet ein Tor, dann kommt der Schleim / Killer Crystal heraus
+    COLUMN_DROP = 0.06  # s: so schnell schießt der Strahl von oben herab - dann schlägt er ein
+    SCORCH_TIME = 0.9  # s: so lange glüht die Einschlagstelle nach
+    SUMMON_WARN = 0.8  # s leuchtet ein Tor, dann kommt der Schleim / Killer Crystal / Minion heraus
+    BOMB_FLIGHT = 0.8  # s: so lange fliegt eine Blitzbombe im Bogen (aus der Brust) ...
+    BOMB_GAP = 0.18  # (s zwischen zwei Würfen - vor dem ersten lädt die Brust 0,3 s)
+    BOMB_FUSE = {1: 1.1, 2: 0.95, 3: 0.8}  # ... so lange blinkt und knistert sie am Boden ...
+    BOMB_RADIUS = 58  # ... dann explodiert sie: so weit (px) reichen die Blitze
+    BOMB_SIZE = 7  # px: Radius der Bombe - die Kugel ist genau 14 x 14 Pixel (mit ihrem dunklen Rand)
+    BOMB_GRAVITY = 900.0
+    BOMB_BLAST = 0.3  # s zucken die Blitze der Explosion - in den ersten BOMB_HURT s tun sie weh
+    BOMB_HURT = 0.12
     WAVE_HEIGHT = 26  # px: so hoch ist die Schockwelle (man springt locker drüber)
     SLAM_HEIGHT = 330  # px über dem Boden: von hier stürzt er herab ...
     SLAM_AIM = {1: 1.0, 2: 0.85, 3: 0.7}  # ... so lange folgt das Ziel am Boden dem Stein ...
@@ -245,6 +331,15 @@ class Corruptor(Boss):
     SLAM_REST = 0.45  # s bleibt er nach dem Aufprall unten
     VORTEX_TIME = 3.4  # s: so lange dreht sich der Bildschirm einmal herum
     FIGHT_CORRUPTION = 0.8  # im Kampf: so infiziert ist die Welt (man soll die Biome noch erkennen)
+    BOLT_TIME = 0.22  # s: so lange zuckt ein Energieblitz aus der Brust
+    KNOCKOUT_TIME = 0.75  # s (Spielzeit) Filmszene, wenn THE CUBE herausfliegt ...
+    KNOCKOUT_SLOWMO = 0.45  # ... die ersten so viele davon in Zeitlupe
+    KNOCKOUT_ZOOM = 1.3
+    STUN_TIME = 0.4  # s: so lange taumelt er nach einem Treffer (ohne THE CUBE)
+    CHASE_GRAB = 44.0  # px: so nah (waagerecht) an THE CUBE - dann saugt er ihn zurück
+    PULL_TIME = 0.5  # s: so lange fliegt THE CUBE im Strahl zurück in die Brust ...
+    RECHARGE_TIME = 1.1  # s: ... Filmszene: Energie strömt hinein - dann die Energie-Explosion
+    KICK_COOLDOWN = 0.35  # s: so schnell hintereinander kann der Stein THE CUBE wegkicken
     SLOWMO = 0.3  # Zeitlupe beim letzten Treffer: so schnell läuft die Zeit ...
     SLOWMO_TIME = 0.38  # ... so lange (Spielzeit - in echt dreimal so lange)
     BIOME_FLASH = 0.45  # s: lila Blitz, wenn er die Welt in ein anderes Biom reißt
@@ -271,10 +366,15 @@ class Corruptor(Boss):
         self.shots = []
         self.slimes = []  # beschworene Schleime
         self.crystals = []  # beschworene Killer Crystals
+        self.minions = []  # beschworene SLIMERS MINIONS
+        self.bombs = []  # Blitzbomben: {"to", "time", "thrown", "pos", "vel", "landed", "fuse", "spin"}
+        self.blasts = []  # explodierte Blitzbomben: {"x", "y", "age", "bolts" (Richtungen)}
         self.rain = []  # Alpha-Gleitsteine aus seinem Regen
         self.portals = []  # Tore, aus denen gleich etwas kommt: {"x", "y", "time", "kind"}
-        self.lasers = []  # Laser aus dem Auge: {"angle", "phase", "time"}
-        self.columns = []  # Laser-Regen: {"x", "time"}
+        self.lasers = []  # Laser aus der Brust: {"angle", "phase", "time"}
+        self.bolts = []  # Energieblitze aus der Brust (dort kommt gleich ein Angriff): {"to", "age"}
+        self.columns = []  # Laser-Regen: {"x", "time", "ground"}
+        self.scorches = []  # Einschlagstellen der Strahlen: [x, y, age]
         self.waves = []  # Schockwellen am Boden: {"x", "dir", "age"}
         self.hearts = []  # lila Herzen: {"pos", "vx", "age"}
         self.strikes = []  # Blitze in den Boden (Verwandlung): [x, y, Alter]
@@ -315,7 +415,7 @@ class Corruptor(Boss):
         self.slimer_to = None
 
         # Kampf
-        self.stage = 1  # 1: über 20 Leben, 2: über 10, 3: darunter
+        self.stage = 1  # 1: normal, 2: wütend, 3: aggressiv (siehe _stage_for)
         self.move = None
         self.move_time = 0.0
         self.move_data = {}
@@ -324,7 +424,7 @@ class Corruptor(Boss):
         self.pause = 0.0
         self.combo = 0
         self.down_time = 0.0
-        self.eye_glow = 0.0  # 0..1 extra Leuchten (Laser laden)
+        self.eye_glow = 0.0  # 0..1 extra Leuchten des Auges (Erscheinen, Brüllen)
         self.core_glow = 0.0  # 0..1 extra Leuchten des Kerns (Kugeln, Überladung)
         self.jets = 1.0  # Düsenfeuer: 1 = an, 0 = aus (überhitzt)
         self.pop = 0.0  # gerade erschienen: kurz größer
@@ -346,6 +446,21 @@ class Corruptor(Boss):
         self.slowmo = 0.0  # s Zeitlupe (der letzte Treffer)
         self.caption = None  # großer Titel: {"text", "sub", "time", "duration", "color", "glow"}
         self.rumbling = False  # besiegt: heult die Maschine schon auf (Ton)?
+        self.blackout = 0.0  # besiegt: so schwarz ist die Welt (0 - 1, GameScreen)
+        self.cube_white = 0.0  # so weiß ist THE CUBE (besiegt)
+        self.released = False  # besiegt: ist der weiße CUBE schon herausgeschossen?
+        self.death_pull_from = None
+        self.death_y = 0.0
+
+        # THE CUBE ist seine Rüstung
+        self.has_cube = True  # steckt in der Brust - sonst ist er draußen (und er schwach)
+        self.cube_free = False  # THE CUBE fliegt / schwebt frei herum
+        self.knocks = 0  # so oft hat der Stein die Brust aufgerammt (Risse)
+        self.knockouts = 0  # so oft ist THE CUBE schon herausgeflogen
+        self.chase_time = 0.0
+        self.stun = 0.0  # taumelt nach einem Treffer
+        self.kick_cooldown = 0.0
+        self.pull_from = None  # Strahl: von hier fliegt THE CUBE zurück in die Brust
         sound_effects.preload(CUTSCENE_SOUNDS)  # sonst käme der erste Ton zu spät
 
     # ------------------------------------------------------------ Bilder
@@ -377,15 +492,13 @@ class Corruptor(Boss):
         art["slimer_shadow"] = {side: [_whiteout(f, DARK_PURPLE) for f in frames]
                                 for side, frames in slimer["frames"].items()}
 
-        # THE CUBE: Martins 14x14 Pixel (in cube.png achtmal so groß gemalt) - gedreht wird das
-        # kleine Bild, dann vergrößert (so bleiben es scharfe Pixel)
+        # THE CUBE: Martins Bild (cube.png: 28 x 28 Kästchen) auf 14 x 14 Pixel - so groß wie die Pixel
+        # der Blöcke. Von außen nach innen jedes zweite Kästchen, von beiden Seiten gleich: so bleibt er
+        # symmetrisch wie im Original (nur seine Farben). Gedreht wird das kleine Bild, dann vergrößert
+        # (so bleiben es scharfe Pixel)
         cube = SpriteManager().get_sprite("cube")
         if cube is not None:
-            step = cube.get_width() // 14
-            tiny = pygame.Surface((14, 14), pygame.SRCALPHA)
-            for x in range(14):
-                for y in range(14):
-                    tiny.set_at((x, y), cube.get_at((x * step + step // 2, y * step + step // 2)))
+            tiny = _symmetric_shrink(art_pixels(cube), 14)
         else:
             tiny = pygame.Surface((14, 14), pygame.SRCALPHA)
             tiny.fill(CUBE_COLORS[3])
@@ -398,26 +511,32 @@ class Corruptor(Boss):
         art["cube"] = frames
         art["cube_glow"] = make_glow(9, CUBE_SCALE, (226, 174, 215), 150)
 
-        heart = pygame.Surface((len(HEART[0]), len(HEART)), pygame.SRCALPHA)
-        for y, row in enumerate(HEART):
-            for x, char in enumerate(row):
-                if char in HEART_COLORS:
-                    heart.set_at((x, y), HEART_COLORS[char])
-        art["heart"] = pygame.transform.scale(heart, (heart.get_width() * 3, heart.get_height() * 3))
+        from screens.ui import icon
+        art["heart"] = icon("heart", HEART_SCALE, HEART_COLORS)
         art["heart_white"] = _whiteout(art["heart"])
         art["heart_glow"] = make_glow(6, 3, MAGENTA, 150)
 
-        waves = []
+        smalls = []
         for rows in WAVE_FRAMES:
             small = pygame.Surface((len(rows[0]), len(rows)), pygame.SRCALPHA)
             for y, row in enumerate(rows):
                 for x, char in enumerate(row):
                     if char in WAVE_COLORS:
                         small.set_at((x, y), WAVE_COLORS[char])
-            waves.append(pygame.transform.scale(small, (small.get_width() * WAVE_PIXEL, small.get_height() * WAVE_PIXEL)))
-        art["wave"] = {True: waves, False: [pygame.transform.flip(w, True, False) for w in waves]}  # True = nach rechts
-        art["wave_hot"] = {side: [_whiteout(w, (255, 255, 255)) for w in images] for side, images in art["wave"].items()}
-        art["wave_glow"] = make_glow(9, 3, LIGHT_PURPLE, 150)
+            smalls.append(small)
+        # jede Größe (Pixel 4 bis WAVE_MAX_PIXEL): art["wave"][pixel][nach rechts?][Bild]
+        art["wave"], art["wave_hot"], art["wave_glow"] = {}, {}, {}
+        for pixel in range(WAVE_PIXEL, WAVE_MAX_PIXEL + 1):
+            waves = [pygame.transform.scale(s, (s.get_width() * pixel, s.get_height() * pixel)) for s in smalls]
+            art["wave"][pixel] = {True: waves, False: [pygame.transform.flip(w, True, False) for w in waves]}
+            art["wave_hot"][pixel] = {side: [_whiteout(w, (255, 255, 255)) for w in images]
+                                      for side, images in art["wave"][pixel].items()}
+            art["wave_glow"][pixel] = make_glow(9 + 2 * (pixel - WAVE_PIXEL), 3, LIGHT_PURPLE, 150)
+        # besiegt: ganz weiß
+        art["cube_white"] = [_whiteout(f, (255, 255, 255)) for f in art["cube"]]
+        art["cube_white_glow"] = make_glow(10, 3, (255, 255, 255), 200)
+        art["white_glow"] = make_glow(30, 4, (255, 255, 255), 160)
+        art["aura"] = {side: _whiteout(image, PALE) for side, image in art["body"].items()}
         return art
 
     # ------------------------------------------------------------ Abfragen
@@ -432,7 +551,7 @@ class Corruptor(Boss):
         return level.pixel_height - 5 * size
 
     def _bob(self):
-        if self.state in ("crash", "down", "wake", "defeated"):
+        if self.state in ("crash", "down", "wake", "defeated", "knockout"):  # (knockout: wird weggeschleudert)
             return 0.0
         return math.sin(self.time * 2.2) * 4
 
@@ -473,6 +592,22 @@ class Corruptor(Boss):
         """Gepanzert: Berührt der Stein seinen Körper?"""
         return self.shielded and rect.colliderect(self.get_hitbox().inflate(-14, -14))
 
+    @property
+    def holds_player(self):
+        """Filmszene: der Stein kann sich nicht bewegen (der GameScreen nimmt dann keine Tasten an)"""
+        return self.state in HOLD_STATES
+
+    @property
+    def player_alert(self):
+        """Sekunden, seit der Stein Lord Slimer bemerkt hat (dann steht ein "!" über ihm) - sonst None"""
+        if self.state == "arrive":
+            t = self.state_time
+        elif self.state == "grab":
+            t = self.ARRIVE_TIME + self.state_time
+        else:
+            return None
+        return t if t < self.ALERT_TIME else None
+
     def is_defeated(self):
         return self.state in ("defeated", "loot", "restore")
 
@@ -480,7 +615,12 @@ class Corruptor(Boss):
         return self.state in FIGHT_STATES
 
     def is_vulnerable(self):
-        return self.state == "down" and self.grace <= 0 and self.combo < self._cfg("COMBO")
+        """Rammen zählt: am Boden (die Brust auframmen - noch kein Schaden) oder ohne THE CUBE (Schaden)"""
+        if self.grace > 0:
+            return False
+        if self.state == "down":
+            return True
+        return self.state == "chase" and self.combo < self._cfg("COMBO")
 
     def _player_center(self, player):
         return pygame.Vector2(player.position.x + player.width / 2, player.position.y + player.height / 2)
@@ -506,6 +646,10 @@ class Corruptor(Boss):
             return (self.cube + self.slimer) / 2
         if self.state == "transform" and self.slimer is not None:
             return pygame.Vector2(self.slimer)
+        if self.state in ("knockout", "pull"):
+            return (self.cube + self.chest()) / 2
+        if self.state == "recharge":
+            return self.chest()
         if self.state in ("cube", "loot", "restore"):
             return pygame.Vector2(self.cube)
         return self.center()
@@ -533,6 +677,15 @@ class Corruptor(Boss):
             if self.caption["time"] >= self.caption["duration"]:
                 self.caption = None
 
+        if state == "defeated":  # alles wird schwarz ...
+            self.blackout = min(1.0, self.blackout + delta / 0.5)
+        elif state == "loot":  # ... nach der Explosion kommt die Welt langsam zurück
+            if t > 0.25:
+                self.blackout = min(self.blackout, max(0.0, 1.0 - (t - 0.25) / self.BLACKOUT_FADE))
+        else:
+            self.blackout = 0.0
+        self.cube_white = 1.0 if state == "defeated" else self.blackout if state == "loot" else 0.0
+
         cinema = state in CINEMA_STATES or (state == "loot" and t < 1.6)
         self.letterbox += ((1.0 if cinema else 0.0) - self.letterbox) * min(1.0, 5.0 * delta)
 
@@ -547,8 +700,15 @@ class Corruptor(Boss):
             zoom = 1.18
         elif state == "defeated":
             zoom = 1.12 + 0.2 * min(1.0, t / self.DEATH_BREAK)
+        elif state == "knockout":
+            zoom = self.KNOCKOUT_ZOOM
+        elif state == "pull":
+            zoom = 1.12
+        elif state == "recharge":
+            zoom = 1.15 + 0.12 * min(1.0, t / self.RECHARGE_TIME)
         self.zoom_target = zoom
-        self.zoom += (zoom - self.zoom) * min(1.0, 3.0 * delta)
+        rate = 3.0 / self.time_scale if state == "knockout" else 3.0  # THE CUBE fliegt heraus: Zoom sofort
+        self.zoom += (zoom - self.zoom) * min(1.0, rate * delta)
 
         if state in ("cube", "arrive", "grab"):
             fire = 0.0
@@ -556,15 +716,22 @@ class Corruptor(Boss):
             fire = self.corruption
         elif state == "restore":
             fire = self.corruption
-        elif state in ("roar", "defeated"):
+        elif state in ("roar", "defeated", "recharge"):
             fire = 1.3
+        elif state in CUBE_OUT_STATES:
+            fire = 0.4  # ohne THE CUBE: das Feuer wird kleiner
         else:
             fire = 1.15 if self.stage == 3 else 1.0
         self.fire += (fire - self.fire) * min(1.0, 2.0 * delta)
 
         if state in FIGHT_STATES or state in ("defeated", "loot"):
             # im Kampf etwas weniger infiziert (man soll die Biome erkennen) - beim Brüllen ganz
-            target = 1.0 if state in ("roar", "defeated", "loot") else self.FIGHT_CORRUPTION
+            if state in ("roar", "defeated", "loot", "recharge"):
+                target = 1.0
+            elif state in CUBE_OUT_STATES:
+                target = 0.45  # ohne THE CUBE: die Welt wird etwas heller
+            else:
+                target = self.FIGHT_CORRUPTION
             self.corruption += (target - self.corruption) * min(1.0, 1.5 * delta)
 
     # ------------------------------------------------------------ Ablauf
@@ -579,6 +746,7 @@ class Corruptor(Boss):
         self.pop = max(0.0, self.pop - delta / 0.35)
         self.corruption_pulse = max(0.0, self.corruption_pulse - delta * 1.4)
         self.core_glow = max(0.0, self.core_glow - delta * 2.5)
+        self.kick_cooldown = max(0.0, self.kick_cooldown - delta)
 
         player = self.level.get_player()
         target = self._player_center(player)
@@ -594,10 +762,12 @@ class Corruptor(Boss):
         self._update_columns(delta, player)
         self._update_waves(delta, player)
         self._update_hearts(delta, player)
+        self._update_bombs(delta, player)
         self._update_portals(delta)
         self._forget_rain()
         self.slimes = [slime for slime in self.slimes if not slime.is_dead]
         self.crystals = [crystal for crystal in self.crystals if not crystal.is_dead]
+        self.minions = [minion for minion in self.minions if not minion.is_dead]
         for ring in self.rings + self.implosions:
             ring[2] += delta
         self.rings = [ring for ring in self.rings if ring[2] < ring[3]]
@@ -605,6 +775,9 @@ class Corruptor(Boss):
         for strike in self.strikes:
             strike[2] += delta
         self.strikes = [strike for strike in self.strikes if strike[2] < 0.18]
+        for bolt in self.bolts:
+            bolt["age"] += delta
+        self.bolts = [bolt for bolt in self.bolts if bolt["age"] < self.BOLT_TIME]
         self._emit_spores(delta, target)
         self._emit_jets(delta)
 
@@ -664,7 +837,7 @@ class Corruptor(Boss):
         if t >= 1.0:
             self.shake = max(self.shake, 4)
             sound_effects.play("cube_grab")
-            sound_effects.play("slimer_laugh")
+            sound_effects.play("slimer_laugh", LAUGH_VOLUME)
             self._set_state("grab")
 
     def _update_grab(self, delta, player, target):
@@ -693,6 +866,26 @@ class Corruptor(Boss):
             x = w - x
         return pygame.Vector2(self.slimer.x - w / 2 + x, self.slimer.y - h / 2 + Boss.CHEST[1] * scale)
 
+    def _transform_chest(self):
+        """Die Brust während der Verwandlung: erst die von Lord Slimer, dann immer mehr der lila Kern von
+        THE CORRUPTOR (er flackert zwischen beiden - so springt der Punkt nicht hin und her)"""
+        p = min(1.0, self.state_time / self.TRANSFORM_TIME)
+        scale = self._cfg("SPRITE_SCALE")
+        ox, oy = self._art["origin"]
+        px = (CORE[0] - ox) * scale
+        if self._slimer_facing_right():
+            px = self.width - px
+        core = pygame.Vector2(self.slimer.x - self.width / 2 + px, self.slimer.y - self.height / 2 + (CORE[1] - oy) * scale)
+        return self._slimer_chest().lerp(core, p * p * (3 - 2 * p))
+
+    def _strike_origin(self):
+        """Hier kommen die Blitze heraus: aus der Brust"""
+        if self.state == "transform" and self.slimer is not None:
+            return self._transform_chest()
+        if self.state in FIGHT_STATES:
+            return self.chest()
+        return self.slimer
+
     # --- 3. Die Verwandlung
 
     def _update_transform(self, delta, player, target):
@@ -714,11 +907,13 @@ class Corruptor(Boss):
                                                     lifetime=travel, size=random.uniform(2, 4), gravity=0.0)
         if int((self.state_time - delta) / 0.35) != int(self.state_time / 0.35):
             self.implosions.append([center.x, center.y, 0.0, 0.4, 190.0, PURPLE if p < 0.7 else PALE])
-        if random.random() < delta * (2 + 10 * p):  # Blitze schlagen in den Boden
+        if random.random() < delta * (2 + 10 * p):  # Blitze aus der Brust schlagen in den Boden
             x = center.x + random.uniform(-260, 260)
             self.strikes.append([x, self.ground_y, 0.0])
             self._puff(pygame.Vector2(x, self.ground_y - 4), 8, CORRUPT_COLORS + [PALE], speed=140)
-            sound_effects.play("zap", volume=0.5, limit=2)
+            self._sparks(self._transform_chest(), 5, speed=160)
+            self.core_glow = 1.0  # die Brust leuchtet auf
+            sound_effects.play("zap", volume=0.6, limit=2)
         if p >= 1.0:
             self._emerge(center)
 
@@ -784,12 +979,15 @@ class Corruptor(Boss):
         if self.moves_done >= self._cfg("MOVES_PER_ROUND") + (1 if self.stage == 3 else 0):
             self._set_state("overload")
             self.move_data = {"rings": 0}
+            sound_effects.play("overload", volume=0.5)
             return
         pool = [m for m in MOVES[self.stage] if m != self.last_move]
         if len(self.slimes) >= self._cfg("MAX_SLIMES") and "slimes" in pool:
             pool.remove("slimes")
         if len(self.crystals) >= self._cfg("MAX_CRYSTALS") and "crystals" in pool:
             pool.remove("crystals")
+        if len(self.minions) >= self._cfg("MAX_MINIONS") and "minions" in pool:
+            pool.remove("minions")
         self.move = random.choice(pool)
         self.moves_done += 1
         self.move_time = 0.0
@@ -830,7 +1028,14 @@ class Corruptor(Boss):
         self.rings.append([origin.x, origin.y, 0.0, 0.35, 90.0, MAGENTA])
         self._sparks(origin, 16, speed=200)
 
-    # Laser aus dem Auge
+    def _bolt_to(self, point, sparks=6):
+        """Energieblitz aus der Brust zu point: dort kommt gleich ein Angriff"""
+        self.bolts.append({"to": pygame.Vector2(point), "age": 0.0})
+        self.core_glow = 1.0
+        if sparks:
+            self._sparks(self.chest(), sparks, speed=180)
+
+    # Laser aus der Brust
 
     def _move_laser(self, delta, player, target):
         self._hover(delta, target, speed=0.35)  # beim Zielen schwebt er langsam
@@ -838,30 +1043,62 @@ class Corruptor(Boss):
         started = self.move_data.get("started", 0)
         if started < count and not self.lasers:
             self.move_data["started"] = started + 1
-            to = target - self.eye()
+            to = target - self.chest()
             self.lasers.append({"angle": math.atan2(to.y, to.x), "phase": "aim", "time": 0.0})
-        aiming = any(laser["phase"] != "fire" for laser in self.lasers)
-        self.eye_glow = max(self.eye_glow - delta * 3, 1.0 if aiming else 0.0)
+        if any(laser["phase"] != "fire" for laser in self.lasers):
+            self.core_glow = 1.0  # die Brust lädt den Laser
         return started >= count and not self.lasers
 
     def _laser_end(self, origin, angle):
         """Wo der Strahl endet: am ersten Block oder am Rand des Levels"""
-        level = self.level
+        return self._laser_hit(origin, angle)[0]
+
+    def _solid_at(self, point):
         size = config.BLOCK_SIZE
-        step = pygame.Vector2(math.cos(angle), math.sin(angle)) * 6
+        return self.level.is_solid_at(int(point.x // size), int(point.y // size))
+
+    def _laser_hit(self, origin, angle):
+        """Wo der Strahl einschlägt - genau AUF der Oberfläche des ersten Blocks (nicht darin) - und in
+        welche Richtung die Oberfläche zeigt (oben auf dem Boden: (0, -1); None = Rand des Levels)"""
+        level = self.level
+        direction = pygame.Vector2(math.cos(angle), math.sin(angle))
         point = pygame.Vector2(origin)
         for _ in range(400):
-            point += step
+            point += direction * 6
             if not (-40 < point.x < level.pixel_width + 40 and -40 < point.y < level.pixel_height + 40):
+                return point, None
+            if self._solid_at(point):
                 break
-            if level.is_solid_at(int(point.x // size), int(point.y // size)):
+        else:
+            return point, None
+        for _ in range(8):  # zurück aus dem Block heraus, Pixel für Pixel
+            if not self._solid_at(point):
                 break
-        return point
+            point -= direction
+        for normal in ((0, -1), (0, 1), (-1, 0), (1, 0)):  # welche Seite des Blocks?
+            if self._solid_at(point - pygame.Vector2(normal) * 2):
+                return point, pygame.Vector2(normal)
+        return point, pygame.Vector2(-direction.x, -direction.y)
+
+    @staticmethod
+    def _clip_behind(surface, point, normal):
+        """Nur vor der Oberfläche zeichnen (was dahinter ist, steckt im Block): gibt den alten Clip zurück"""
+        old = surface.get_clip()
+        if normal is None:
+            return old
+        w, h = surface.get_size()
+        x, y = int(round(point[0])), int(round(point[1]))
+        if abs(normal.y) >= abs(normal.x):
+            rect = pygame.Rect(0, 0, w, y) if normal.y < 0 else pygame.Rect(0, y, w, h - y)
+        else:
+            rect = pygame.Rect(0, 0, x, h) if normal.x < 0 else pygame.Rect(x, 0, w - x, h)
+        surface.set_clip(old.clip(rect))
+        return old
 
     def _update_lasers(self, delta, player):
         if not self.lasers:
             return
-        origin = self.eye()
+        origin = self.chest()
         target = self._player_center(player)
         for laser in self.lasers:
             laser["time"] += delta
@@ -871,15 +1108,22 @@ class Corruptor(Boss):
                 laser["angle"] += max(-self.LASER_TURN * delta, min(self.LASER_TURN * delta, turn))
                 if laser["time"] >= self.LASER_AIM[self.stage]:
                     laser["phase"], laser["time"] = "lock", 0.0
+                    sound_effects.play("laser_charge", volume=0.4, limit=1)  # lädt auf, solange es blinkt
             elif laser["phase"] == "lock":
                 if laser["time"] >= self.LASER_LOCK:
                     laser["phase"], laser["time"] = "fire", 0.0
                     self.shake = max(self.shake, 7)
                     self._sparks(origin, 14, speed=220)
+                    sound_effects.play("laser_fire", volume=0.35, limit=2)
             else:
-                end = self._laser_end(origin, laser["angle"])
-                if random.random() < 0.7:
-                    self._puff(end, 3, SPARKS, speed=160)
+                end, normal = self._laser_hit(origin, laser["angle"])
+                if normal is not None and self.particle_system is not None:  # Funken spritzen vom Einschlag weg
+                    tangent = pygame.Vector2(-normal.y, normal.x)
+                    for _ in range(3):
+                        v = normal * random.uniform(80, 300) + tangent * random.uniform(-220, 220)
+                        self.particle_system.spawn_particle(end.x, end.y, random.choice(SPARKS + [(255, 255, 255)]),
+                                                            vx=v.x, vy=v.y, lifetime=random.uniform(0.25, 0.5),
+                                                            size=random.uniform(2, 3.5), gravity=900.0)
                 if self.particle_system is not None and random.random() < 0.8:  # lila Funken am Strahl
                     k = random.random()
                     self.particle_system.spawn_particle(origin.x + (end.x - origin.x) * k, origin.y + (end.y - origin.y) * k,
@@ -916,12 +1160,14 @@ class Corruptor(Boss):
             order.reverse()
         for i, k in enumerate(order):
             x = x0 + (k + 0.5) * self.COLUMN_GAP
-            if 0 < x < self.level.pixel_width:
-                self.columns.append({"x": x, "time": -i * 0.12})
+            if 0 < x < self.level.pixel_width:  # er schlägt auf dem ersten Block ein, den er trifft
+                ground = self._find_ground(int(x // config.BLOCK_SIZE), 0)
+                self.columns.append({"x": x, "time": -i * 0.12, "ground": ground})
 
     def _move_laser_rain(self, delta, player, target):
         self._hover(delta, target, speed=0.6)
-        self.eye_glow = max(self.eye_glow - delta * 3, 0.7 if self.columns else 0.0)
+        if self.columns:
+            self.core_glow = max(self.core_glow, 0.7)
         if self.stage == 3 and "second" not in self.move_data and self.move_time >= self.COLUMN_SECOND:
             # zweite Reihe genau dazwischen: wo eben noch Platz war, kommt jetzt ein Strahl
             self.move_data["second"] = True
@@ -932,15 +1178,50 @@ class Corruptor(Boss):
     def _update_columns(self, delta, player):
         for column in self.columns:
             column["time"] += delta
+            if column["time"] >= 0 and not column.get("launched"):  # die Brust schießt ihn nach oben
+                column["launched"] = True
+                self._bolt_to((column["x"], 0), sparks=2)
             t = column["time"] - self.COLUMN_WARN
             if 0 <= t < self.COLUMN_FIRE:
-                if t - delta < 0:
-                    self.shake = max(self.shake, 3)
-                    self._puff(pygame.Vector2(column["x"], self.ground_y - 2), 8, SPARKS, speed=150)
-                rect = pygame.Rect(column["x"] - self.LASER_WIDTH, 0, 2 * self.LASER_WIDTH, self.ground_y)
+                ground = column.get("ground", self.ground_y)
+                if t >= self.COLUMN_DROP and not column.get("hit"):  # unten angekommen: EINSCHLAG
+                    column["hit"] = True
+                    self._column_impact(column["x"], ground)
+                bottom = ground * min(1.0, t / self.COLUMN_DROP)  # schießt von oben herab
+                rect = pygame.Rect(column["x"] - self.LASER_WIDTH, 0, 2 * self.LASER_WIDTH, bottom)
                 if rect.colliderect(player.get_bounds()):
                     player.take_damage()
+                if column.get("hit") and random.random() < 0.6:  # es brodelt an der Einschlagstelle
+                    self._sparks(pygame.Vector2(column["x"], ground - 4), 1, speed=160)
         self.columns = [c for c in self.columns if c["time"] < self.COLUMN_WARN + self.COLUMN_FIRE]
+        for scorch in self.scorches:
+            scorch[2] += delta
+            if self.particle_system is not None and random.random() < delta * 10 * (1 - scorch[2] / self.SCORCH_TIME):
+                self.particle_system.spawn_particle(scorch[0] + random.uniform(-10, 10), scorch[1] - 2,
+                                                    random.choice([MAGENTA, PURPLE, LIGHT_PURPLE]), vx=0.0,
+                                                    vy=random.uniform(-70, -30), lifetime=random.uniform(0.3, 0.6),
+                                                    size=random.uniform(2, 3), gravity=0.0)  # Glut steigt auf
+        self.scorches = [s for s in self.scorches if s[2] < self.SCORCH_TIME]
+
+    def _column_impact(self, x, ground):
+        """Ein Strahl schlägt im Boden ein: Funken und Brocken spritzen hoch, es knallt"""
+        self.shake = max(self.shake, 4)
+        self.scorches.append([x, ground, 0.0])
+        sound_effects.play("laser_strike", volume=0.3, limit=3)
+        if self.particle_system is None:
+            return
+        for _ in range(16):  # Funken spritzen hoch und zur Seite
+            self.particle_system.spawn_particle(x + random.uniform(-6, 6), ground - 2,
+                                                random.choice(SPARKS + [(255, 255, 255)]),
+                                                vx=random.uniform(-230, 230), vy=random.uniform(-360, -90),
+                                                lifetime=random.uniform(0.3, 0.6), size=random.uniform(2, 4),
+                                                gravity=900.0)
+        for _ in range(6):  # Brocken aus dem Boden
+            self.particle_system.spawn_particle(x + random.uniform(-8, 8), ground - 2,
+                                                random.choice([(70, 60, 80), (110, 95, 120), DARK_PURPLE]),
+                                                vx=random.uniform(-140, 140), vy=random.uniform(-280, -120),
+                                                lifetime=random.uniform(0.4, 0.7), size=random.uniform(3, 5),
+                                                gravity=1100.0)
 
     # Schleime beschwören (normale und Wüstenschleime)
 
@@ -951,8 +1232,9 @@ class Corruptor(Boss):
         random.shuffle(kinds)
         for (x, y), kind in zip(self._ground_spots(player, count), kinds):
             self.portals.append({"x": x, "y": y, "time": 0.0, "kind": kind})
+            self._bolt_to((x, y - 8))
         self.core_glow = 1.0
-        self._sparks(self.eye(), 12, speed=170)
+        self._sparks(self.chest(), 12, speed=170)
 
     def _move_slimes(self, delta, player, target):
         self._hover(delta, target)
@@ -1010,7 +1292,26 @@ class Corruptor(Boss):
     def _start_crystals(self, player):
         count = 1 if self.stage == 1 else 2
         count = min(count, self._cfg("MAX_CRYSTALS") - len(self.crystals))
-        probe = KillerCrystal(0, 0, self.level)
+        self._air_portals(player, count, KillerCrystal)
+
+    def _move_crystals(self, delta, player, target):
+        self._hover(delta, target)
+        return self.move_time > self.SUMMON_WARN + 0.4
+
+    # SLIMERS MINIONS beschwören (Lord Slimers kleine Helfer aus der Raumstation)
+
+    def _start_minions(self, player):
+        count = 2 if self.stage < 3 else 3
+        count = min(count, self._cfg("MAX_MINIONS") - len(self.minions))
+        self._air_portals(player, count, SlimerMinion)
+
+    def _move_minions(self, delta, player, target):
+        self._hover(delta, target)
+        return self.move_time > self.SUMMON_WARN + 0.4
+
+    def _air_portals(self, player, count, kind):
+        """Tore in der Luft links und rechts über dem Stein (wo Platz ist) - gleich kommt kind heraus"""
+        probe = kind(0, 0, self.level)
         px, py = self._player_center(player)
         size = config.BLOCK_SIZE
         first = random.choice((-1, 1))
@@ -1026,35 +1327,155 @@ class Corruptor(Boss):
                     continue
                 spots.append(point)
         for point in spots:
-            self.portals.append({"x": point.x, "y": point.y, "time": 0.0, "kind": KillerCrystal})
+            self.portals.append({"x": point.x, "y": point.y, "time": 0.0, "kind": kind})
+            self._bolt_to(point)
         self.core_glow = 1.0
 
-    def _move_crystals(self, delta, player, target):
-        self._hover(delta, target)
-        return self.move_time > self.SUMMON_WARN + 0.4
-
-    def _spawn_crystal(self, portal):
+    def _spawn_flyer(self, portal):
+        """Aus einem Tor in der Luft kommt ein Killer Crystal oder ein SLIMERS MINION - und jagt los"""
         level = self.level
         size = config.BLOCK_SIZE
+        kind = portal["kind"]
+        crystal = kind is KillerCrystal
+        group, most = (self.crystals, "MAX_CRYSTALS") if crystal else (self.minions, "MAX_MINIONS")
         point = pygame.Vector2(portal["x"], portal["y"])
-        self._puff(point, 18, SPARKS + [(255, 205, 222)], speed=160)
-        if len(self.crystals) >= self._cfg("MAX_CRYSTALS"):
+        self._puff(point, 18, SPARKS + [(255, 205, 222)] if crystal else MINION_PUFF, speed=160)
+        if len(group) >= self._cfg(most):
             return
-        crystal = KillerCrystal(int(point.x // size), int(point.y // size), level)
-        if not crystal.fits_at(point):
+        flyer = kind(int(point.x // size), int(point.y // size), level)
+        if not flyer.fits_at(point):
             return
-        crystal.center.update(point)
-        crystal.home.update(point)
-        crystal.position.update(point.x - crystal.width / 2, point.y - crystal.height / 2)
-        crystal.update_bounds()
+        flyer.center.update(point)
+        flyer.home.update(point)
+        flyer.position.update(point.x - flyer.width / 2, point.y - flyer.height / 2)
+        flyer.update_bounds()
         to = self._player_center(level.get_player()) - point
-        if to.length() > 1:
-            crystal.angle = math.degrees(math.atan2(-to.y, to.x))
-        crystal.set_particle_system(self.slime_particle_system)
-        crystal.wake()
-        level.guards.append(crystal)
-        self.crystals.append(crystal)
+        if crystal and to.length() > 1:
+            flyer.angle = math.degrees(math.atan2(-to.y, to.x))
+        elif not crystal:
+            flyer.facing_right = to.x > 0
+        flyer.set_particle_system(self.slime_particle_system)
+        flyer.wake()
+        level.guards.append(flyer)
+        group.append(flyer)
         self.rings.append([point.x, point.y, 0.0, 0.3, 36.0, PALE])
+
+    # Blitzbomben: im Bogen auf den Stein und neben ihn - landen, blinken, knistern, explodieren
+
+    def _start_bombs(self, player):
+        size = config.BLOCK_SIZE
+        level = self.level
+        px, py = self._player_center(player)
+        px += player.velocity.x * 0.35  # die erste dahin, wo der Stein gleich ist
+        side = random.choice((-1, 1))
+        offsets = [0.0, side * 2.6, -side * 2.6, side * 5.0][:self.stage + 1]
+        for i, offset in enumerate(offsets):
+            x = max(size, min(level.pixel_width - size, px + (offset + random.uniform(-0.3, 0.3)) * size))
+            col = int(x // size)
+            row = max(0, int(py // size) - 2)
+            if level.is_solid_at(col, row):
+                row = 0
+            ground = self._find_ground(col, row)
+            self.bombs.append({"to": pygame.Vector2(x, ground - self.BOMB_SIZE), "time": -(0.3 + i * self.BOMB_GAP),
+                               "thrown": False, "pos": None, "vel": None, "landed": False, "fuse": 0.0,
+                               "spin": random.uniform(0, 6)})
+        self.core_glow = 1.0
+
+    def _move_bombs(self, delta, player, target):
+        self._hover(delta, target, speed=0.6)
+        if any(not bomb["thrown"] for bomb in self.bombs):
+            self.core_glow = max(self.core_glow, 0.8)  # die Brust lädt die nächste Bombe
+        flying = any(not bomb["landed"] for bomb in self.bombs)
+        return (not flying and self.move_time > 0.5) or self.move_time > 4.0
+
+    def _throw_velocity(self, origin, to):
+        """So geworfen, dass sie nach BOMB_FLIGHT Sekunden bei to landet"""
+        t = self.BOMB_FLIGHT
+        return pygame.Vector2((to.x - origin.x) / t, (to.y - origin.y - 0.5 * self.BOMB_GRAVITY * t * t) / t)
+
+    def _update_bombs(self, delta, player):
+        size = config.BLOCK_SIZE
+        level = self.level
+        r = self.BOMB_SIZE
+        touch = player.get_bounds().inflate(2 * r, 2 * r)
+        for bomb in self.bombs:
+            bomb["time"] += delta
+            if not bomb["thrown"]:
+                if bomb["time"] < 0 or self.state not in FIGHT_STATES:
+                    continue
+                bomb["thrown"] = True  # aus der Brust geworfen
+                bomb["pos"] = self.core()
+                bomb["vel"] = self._throw_velocity(bomb["pos"], bomb["to"])
+                self._sparks(bomb["pos"], 8, speed=170)
+                self.core_glow = 1.0
+                sound_effects.play("bomb_throw", volume=0.35, limit=2)
+            pos, vel = bomb["pos"], bomb["vel"]
+            bomb["spin"] += delta * (14.0 if not bomb["landed"] else 4.0)
+            if bomb["landed"]:
+                bomb["fuse"] += delta
+                if not level.is_solid_at(int(pos.x // size), int((pos.y + r + 2) // size)):
+                    bomb["landed"] = False  # der Boden ist weg (zerbrochen): sie fällt weiter
+                    vel.update(0, 0)
+            else:
+                vel.y += self.BOMB_GRAVITY * delta
+                nxt = pos + vel * delta
+                if level.is_solid_at(int(nxt.x // size), int(pos.y // size)) or not r <= nxt.x <= level.pixel_width - r:
+                    vel.x *= -0.3  # gegen eine Wand: prallt etwas zurück
+                    nxt.x = pos.x
+                col, row = int(nxt.x // size), int((nxt.y + r) // size)
+                if vel.y > 0 and level.is_solid_at(col, row) and pos.y + r <= row * size + 2:
+                    nxt.y = row * size - r  # gelandet
+                    bomb["landed"] = True
+                    vel.update(0, 0)
+                    self._sparks(pygame.Vector2(nxt.x, nxt.y + r), 6, speed=120)
+                elif vel.y < 0 and level.is_solid_at(col, int((nxt.y - r) // size)):
+                    vel.y = 0.0  # gegen die Decke
+                    nxt.y = pos.y
+                pos.update(nxt)
+                if pos.y > level.pixel_height + 60:
+                    bomb["dead"] = True  # in den Abgrund gefallen
+                    continue
+                if self.particle_system is not None and random.random() < 0.7:  # Funken-Schweif
+                    self.particle_system.spawn_particle(pos.x + random.uniform(-3, 3), pos.y + random.uniform(-3, 3),
+                                                        random.choice(SPARKS), vx=random.uniform(-30, 30),
+                                                        vy=random.uniform(-30, 30), lifetime=random.uniform(0.15, 0.3),
+                                                        size=random.uniform(1.5, 2.5), gravity=0.0)
+            if bomb["landed"] and self.particle_system is not None and random.random() < 0.25 + 0.5 * self._bomb_heat(bomb):
+                self._sparks(pos, 1, speed=140)  # es knistert immer mehr
+            if touch.collidepoint(pos) or (bomb["landed"] and bomb["fuse"] >= self.BOMB_FUSE[self.stage]):
+                self._explode_bomb(bomb)
+        self.bombs = [bomb for bomb in self.bombs if not bomb.get("dead")]
+        center = self._player_center(player)
+        bounds = player.get_bounds()
+        for blast in self.blasts:
+            blast["age"] += delta
+            if blast["age"] < self.BOMB_HURT:
+                nearest = pygame.Vector2(max(bounds.left, min(blast["x"], bounds.right)),
+                                         max(bounds.top, min(blast["y"], bounds.bottom)))
+                if nearest.distance_to((blast["x"], blast["y"])) < self.BOMB_RADIUS or \
+                        center.distance_to((blast["x"], blast["y"])) < self.BOMB_RADIUS:
+                    player.take_damage()
+        self.blasts = [blast for blast in self.blasts if blast["age"] < self.BOMB_BLAST]
+
+    def _bomb_heat(self, bomb):
+        """0 .. 1: wie kurz sie vor der Explosion ist"""
+        return min(1.0, bomb["fuse"] / self.BOMB_FUSE[self.stage]) if bomb["landed"] else 0.0
+
+    def _explode_bomb(self, bomb):
+        """BUMM: Blitze schießen in alle Richtungen (BOMB_RADIUS weit), Funken, Ringe, ein Brandfleck"""
+        bomb["dead"] = True
+        pos = bomb["pos"]
+        count = 9
+        self.blasts.append({"x": pos.x, "y": pos.y, "age": 0.0,
+                            "bolts": [(k + random.uniform(-0.3, 0.3)) / count * 2 * math.pi for k in range(count)]})
+        self.rings.append([pos.x, pos.y, 0.0, 0.32, self.BOMB_RADIUS + 12, MAGENTA])
+        self.rings.append([pos.x, pos.y, 0.0, 0.2, self.BOMB_RADIUS * 0.6, PALE])
+        if bomb["landed"]:
+            self.scorches.append([pos.x, pos.y + self.BOMB_SIZE, 0.0])
+        self.shake = max(self.shake, 6)
+        sound_effects.play("bolt_bomb", volume=0.45, limit=3)
+        self._sparks(pos, 22, speed=320)
+        self._puff(pos, 14, EXPLOSION, speed=240)
 
     def _update_portals(self, delta):
         for portal in self.portals:
@@ -1068,8 +1489,8 @@ class Corruptor(Boss):
                                                     vy=random.uniform(-90, -40), lifetime=random.uniform(0.3, 0.6),
                                                     size=random.uniform(2, 3.5), gravity=0.0)
             if portal["time"] >= self.SUMMON_WARN and self.state in FIGHT_STATES:
-                if portal["kind"] is KillerCrystal:
-                    self._spawn_crystal(portal)
+                if portal["kind"] in AIR_KINDS:
+                    self._spawn_flyer(portal)
                 else:
                     self._spawn_slime(portal)
         self.portals = [portal for portal in self.portals if portal["time"] < self.SUMMON_WARN]
@@ -1098,10 +1519,11 @@ class Corruptor(Boss):
             block.set_particle_system(self.particle_system)
             level.sliders.append(block)
             self.rain.append(block)
+            self._bolt_to(((col + 0.5) * size, 0), sparks=3)
         self.move_data["wait"] = warn + len(columns) * gap
         self.core_glow = 1.0
-        center = self.center()
-        self.rings.append([center.x, center.y, 0.0, 0.4, 150.0, LIGHT_PURPLE])
+        chest = self.chest()
+        self.rings.append([chest.x, chest.y, 0.0, 0.4, 150.0, LIGHT_PURPLE])
 
     def _move_rain(self, delta, player, target):
         self._hover(delta, target)
@@ -1120,13 +1542,14 @@ class Corruptor(Boss):
     def _start_gravity(self, player):
         self.gravity_count += 1
         self.gravity_mode = "up" if self.gravity_count % 2 == 1 else "heavy"
+        sound_effects.play("gravity_shift", volume=0.6)
         player.gravity_scale = -0.35 if self.gravity_mode == "up" else 2.3
         if self.gravity_mode == "up":
             player.velocity.y = min(player.velocity.y, -60)
             player.is_grounded = False
-        center = self.center()
-        self.rings.append([center.x, center.y, 0.0, 0.6, 520.0, LIGHT_PURPLE])
-        self.eye_glow = 1.0
+        chest = self.chest()
+        self.rings.append([chest.x, chest.y, 0.0, 0.6, 520.0, LIGHT_PURPLE])
+        self._bolt_to(self._player_center(player))  # packt den Stein
         self.shake = max(self.shake, 5)
 
     def _move_gravity(self, delta, player, target):
@@ -1159,16 +1582,16 @@ class Corruptor(Boss):
 
     def _start_twist(self, player):
         player.dizzy_hit = True  # der GameScreen kippt die Welt (systems/screen_spin.py)
-        eye = self.eye()
+        chest = self.chest()
         for k in range(3):
-            self.rings.append([eye.x, eye.y, -0.12 * k, 0.6, 360.0, (MAGENTA, PURPLE, PALE)[k]])
-        self.eye_glow = 1.0
+            self.rings.append([chest.x, chest.y, -0.12 * k, 0.6, 360.0, (MAGENTA, PURPLE, PALE)[k]])
+        self._bolt_to(self._player_center(player))  # trifft den Stein: ihm wird schwindelig
         self.shake = max(self.shake, 8)
         if self.particle_system is not None:
-            for i in range(48):  # Spirale aus dem Auge
+            for i in range(48):  # Spirale aus der Brust
                 angle = i / 48 * 4 * math.pi
                 v = 80 + i * 5
-                self.particle_system.spawn_particle(eye.x, eye.y, random.choice(SPARKS),
+                self.particle_system.spawn_particle(chest.x, chest.y, random.choice(SPARKS),
                                                     vx=math.cos(angle) * v, vy=math.sin(angle) * v,
                                                     lifetime=0.6, size=3, gravity=0.0)
 
@@ -1184,7 +1607,7 @@ class Corruptor(Boss):
     def _start_slam(self, player):
         self.move_data = {"phase": "rise", "x": self._player_center(player).x, "time": 0.0}
         self.slam_mark = self.move_data["x"]
-        self.eye_glow = 0.5
+        self.core_glow = 1.0
 
     def _move_slam(self, delta, player, target):
         data = self.move_data
@@ -1195,7 +1618,7 @@ class Corruptor(Boss):
             data["x"] += (target.x - data["x"]) * min(1.0, 5.0 * delta)
             data["x"] = min(max(data["x"], box.width / 2), self.level.pixel_width - box.width / 2)
             self._fly_to(data["x"], self.ground_y - self.SLAM_HEIGHT, delta, self._cfg("SPEED") * 1.6)
-            self.eye_glow = min(1.0, 0.5 + t)
+            self.core_glow = max(self.core_glow, min(1.0, 0.5 + t))  # die Brust zielt
             if t >= self.SLAM_AIM[self.stage]:
                 data["phase"], data["time"] = "lock", 0.0
                 self.velocity.update(0, 0)
@@ -1237,6 +1660,7 @@ class Corruptor(Boss):
         box = self.get_hitbox()
         feet = pygame.Vector2(box.centerx, self.ground_y)
         self.shake = max(self.shake, 16)
+        sound_effects.play("ground_slam", volume=0.7)
         self._kick(6.0)
         self.corruption_pulse = max(self.corruption_pulse, 0.8)
         for radius, duration, color in ((260, 0.5, PALE), (170, 0.4, MAGENTA)):
@@ -1252,10 +1676,11 @@ class Corruptor(Boss):
 
     def _start_vortex(self, player):
         self.move_data = {"dir": random.choice((-1, 1)), "fired": 0}
-        self.eye_glow = 1.0
-        eye = self.eye()
+        self.core_glow = 1.0
+        sound_effects.play("swirl", volume=0.6)
+        chest = self.chest()
         for k in range(3):
-            self.rings.append([eye.x, eye.y, -0.15 * k, 0.7, 420.0, (PALE, MAGENTA, PURPLE)[k]])
+            self.rings.append([chest.x, chest.y, -0.15 * k, 0.7, 420.0, (PALE, MAGENTA, PURPLE)[k]])
         self.shake = max(self.shake, 6)
 
     def _move_vortex(self, delta, player, target):
@@ -1295,7 +1720,6 @@ class Corruptor(Boss):
         charge = self.OVERLOAD_CHARGE
         if t < charge:
             self.core_glow = max(self.core_glow, t / charge)
-            self.eye_glow = t / charge
             if self.particle_system is not None:
                 core = self.core()
                 for _ in range(3):
@@ -1348,8 +1772,11 @@ class Corruptor(Boss):
             self.jets = 0.0
             self.shielded = False  # JETZT rammen!
             self.combo = 0
+            self.knocks = 0
             self.down_time = self._cfg("DOWN_TIME") - (0.6 if self.stage == 3 else 0.0)
             self._set_state("down")
+            sound_effects.play("crash", volume=0.6)
+            sound_effects.play("fizzle", volume=0.4)
 
     def _update_down(self, delta, player, target):
         """Liegt überhitzt am Boden: qualmt, Funken sprühen - wehrlos"""
@@ -1362,11 +1789,12 @@ class Corruptor(Boss):
             box = self.get_hitbox()
             self._sparks(pygame.Vector2(random.uniform(box.left, box.right), random.uniform(box.top, box.bottom)),
                          5, speed=140)
-        if self.state_time >= self.down_time or self.combo >= self._cfg("COMBO"):
+        if self.state_time >= self.down_time:  # THE CUBE nicht rechtzeitig herausgehauen
             self._start_wake()
 
     def _start_wake(self):
         self.shielded = True  # Panzerung wieder an
+        self.knocks = 0  # die Risse heilen
         self._set_state("wake")
 
     def _update_wake(self, delta, player, target):
@@ -1396,11 +1824,233 @@ class Corruptor(Boss):
             self.pause = 1.0
             self._set_state("fight")
 
+    # --- THE CUBE ist seine Rüstung: herausrammen, er jagt ihm hinterher, holt ihn zurück
+
+    def _knock(self, direction):
+        """Am Boden gerammt: die Brust reißt weiter auf - beim letzten Mal fliegt THE CUBE heraus"""
+        self.knocks += 1
+        self.flash = self.HIT_FLASH
+        self.grace = self.HIT_GRACE
+        self.velocity.x = direction * 160
+        chest = self.chest()
+        self._puff(chest, 16, [(255, 255, 255)] + CUBE_COLORS, speed=220)
+        self._sparks(chest, 14, speed=240)
+        self.rings.append([chest.x, chest.y, 0.0, 0.3, 60.0 + 20 * self.knocks, PALE])
+        if self.knocks >= self._cfg("CUBE_KNOCKS"):
+            self._knock_out_cube(direction)
+            return
+        self.shake = max(self.shake, 8 + 3 * self.knocks)
+        self._kick(2.5 + self.knocks)
+        sound_effects.play("chest_crack", volume=min(1.0, 0.75 + 0.12 * self.knocks))
+
+    def _knock_out_cube(self, direction):
+        """THE CUBE fliegt heraus - wie im Kino: Zeitlupe, Zoom auf THE CUBE, großer Titel"""
+        chest = self.chest()
+        self.has_cube = False
+        self.cube_free = True
+        self.cube_visible = True
+        self.cube_landed = False
+        self.cube_scale = 1.0
+        self.cube = pygame.Vector2(chest)
+        self.cube_velocity.update(direction * random.uniform(250, 340), -560)
+        self.knockouts += 1
+        self.shielded = False
+        self.combo = 0
+        self.slowmo = self.KNOCKOUT_SLOWMO
+        self.screen_flash = self.flash_time = 0.4
+        self.flash_color = PALE
+        self.shake = 18
+        self._kick(9.0)
+        self.corruption_pulse = 1.0
+        self.velocity.update(-direction * 220, -140)  # er wird in die andere Richtung geworfen
+        for radius, duration, color in ((300, 0.7, PALE), (200, 0.55, CUBE_COLORS[2]), (120, 0.4, MAGENTA)):
+            self.rings.append([chest.x, chest.y, 0.0, duration, float(radius), color])
+        self._puff(chest, 60, CUBE_COLORS + SPARKS + [(255, 255, 255)], speed=380)
+        self._sparks(chest, 30, speed=360)
+        sub = KNOCKOUT_CAPTIONS[(self.knockouts - 1) % len(KNOCKOUT_CAPTIONS)]
+        self._show_caption("THE CUBE IS OUT!", sub, duration=2.0, color=CUBE_COLORS[0], glow=CUBE_COLORS[3])
+        sound_effects.play("cube_knockout")
+        self._set_state("knockout")
+
+    def _tumble(self, delta):
+        """Geworfen / getroffen: fliegt ein Stück, bremst ab, sinkt - aber nicht unter den Boden"""
+        self.velocity *= max(0.0, 1.0 - 3.0 * delta)
+        self.velocity.y += 300 * delta
+        self.position += self.velocity * delta
+        self.position.x = min(max(self.position.x, 0), self.level.pixel_width - self.width)
+        bottom = self.get_hitbox().bottom
+        if bottom > self.ground_y:
+            self.position.y -= bottom - self.ground_y
+            self.velocity.y = min(0.0, self.velocity.y)
+
+    def _update_knockout(self, delta, player, target):
+        """Filmszene: THE CUBE fliegt in Zeitlupe davon, er wird zurückgeworfen"""
+        self._tumble(delta)
+        self._update_free_cube(delta, player)
+        self.jets = 0.0
+        if random.random() < 0.6:
+            self._sparks(self.chest(), 2, speed=160)
+        if self.state_time >= self.KNOCKOUT_TIME:
+            self.chase_time = 0.0
+            self._set_state("chase")
+
+    def _update_chase(self, delta, player, target):
+        """Ohne THE CUBE: schwach (stotternde Düsen, Loch in der Brust) - er jagt THE CUBE hinterher"""
+        self._update_free_cube(delta, player, kick=True)
+        self.chase_time += delta
+        self.jets = 1.0 if random.random() < 0.55 else 0.0
+        self.facing_right = self.cube.x > self.center().x
+        if random.random() < delta * 10:
+            self._sparks(self.chest(), 3, speed=150)
+        if random.random() < delta * 6:
+            self._smoke(self.chest(), 1)
+        if self.stun > 0:
+            self.stun -= delta
+            self._tumble(delta)
+        else:
+            box = self.get_hitbox()
+            center = self.center()
+            chest = self.chest()
+            x = self.cube.x - (chest.x - center.x)  # die Brust genau über THE CUBE
+            y = self.ground_y - (box.bottom - center.y) - 10
+            fast = 1.0 + 0.15 * (self.stage - 1)
+            self._fly_to(x, y, delta, self._cfg("CHASE_SPEED") * fast)
+            chest = self.chest()
+            if abs(chest.x - self.cube.x) < self.CHASE_GRAB and abs(chest.y - self.cube.y) < 140:
+                self._start_pull()
+                return
+        if self.chase_time >= self._cfg("CHASE_TIME"):
+            self._start_pull()  # zu lange: er holt ihn sich mit dem Strahl
+
+    def _start_pull(self):
+        """Strahl aus der Brust: THE CUBE fliegt zurück hinein (jetzt kann man ihn nicht mehr treffen)"""
+        self.pull_from = pygame.Vector2(self.cube)
+        self.stun = 0.0
+        self.velocity.update(0, 0)
+        self.grace = self.PULL_TIME + 0.2
+        sound_effects.play("cube_return")
+        self._set_state("pull")
+
+    def _update_pull(self, delta, player, target):
+        t = min(1.0, self.state_time / self.PULL_TIME)
+        self.cube = self.pull_from.lerp(self.chest(), t * t)
+        self.cube_scale = 1.0 - 0.45 * t
+        self.cube_angle = (self.cube_angle + (400 + 900 * t) * delta) % 360
+        self.jets = 1.0
+        self.shake = max(self.shake, 3)
+        if random.random() < 0.8:
+            self._glitter(self.cube, 1, 80)
+        if t >= 1.0:
+            self._reabsorb()
+
+    def _reabsorb(self):
+        """THE CUBE ist wieder drin: Rüstung an - Filmszene, dann die Energie-Explosion"""
+        self.has_cube = True
+        self.cube_free = False
+        self.cube_visible = False
+        self.cube_scale = 1.0
+        self.knocks = 0
+        self.combo = 0
+        self.shielded = True
+        self.grace = 0.0
+        chest = self.chest()
+        self.screen_flash = self.flash_time = 0.3
+        self.flash_color = MAGENTA
+        self.shake = max(self.shake, 10)
+        self._kick(5.0)
+        self.corruption_pulse = 1.0
+        self.rings.append([chest.x, chest.y, 0.0, 0.4, 90.0, PALE])
+        self._puff(chest, 30, CUBE_COLORS + SPARKS, speed=260)
+        self.velocity.update(0, -60)
+        self._set_state("recharge")
+
+    def _update_recharge(self, delta, player, target):
+        """Rüstung wieder an: er schwebt hoch, Energie strömt in die Brust - dann die Energie-Explosion"""
+        self.velocity *= max(0.0, 1.0 - 3.0 * delta)
+        self.position += self.velocity * delta
+        self.jets = 1.0
+        self.core_glow = 1.0
+        chest = self.chest()
+        if int((self.state_time - delta) / 0.25) != int(self.state_time / 0.25):
+            self.implosions.append([chest.x, chest.y, 0.0, 0.3, 140.0, (MAGENTA, PALE)[int(self.state_time / 0.25) % 2]])
+        if self.particle_system is not None:
+            for _ in range(2):  # Energie strömt hinein
+                angle = random.uniform(0, 2 * math.pi)
+                r = random.uniform(80, 150)
+                self.particle_system.spawn_particle(chest.x + math.cos(angle) * r, chest.y + math.sin(angle) * r,
+                                                    random.choice(SPARKS + CUBE_COLORS), vx=-math.cos(angle) * r / 0.3,
+                                                    vy=-math.sin(angle) * r / 0.3, lifetime=0.3,
+                                                    size=random.uniform(2, 3), gravity=0.0)
+        self.shake = max(self.shake, 2 + 4 * self.state_time / self.RECHARGE_TIME)
+        if self.state_time >= self.RECHARGE_TIME:
+            self._power_burst()
+
+    def _power_burst(self):
+        """Die Energie-Explosion: Schockwellen, dann weiter kämpfen (neues Biom) - oder er brüllt, wenn
+        eine neue Stufe dran ist"""
+        box = self.get_hitbox()
+        for side in (-1, 1):
+            self.waves.append({"x": box.centerx + side * box.width / 2, "dir": side, "age": 0.0})
+        if self.stage >= 2:
+            self.wave_echo = [self.WAVE_ECHO, box.centerx - box.width / 2, box.centerx + box.width / 2]
+        chest = self.chest()
+        for radius, duration, color in ((420, 0.6, MAGENTA), (260, 0.45, PALE)):
+            self.rings.append([chest.x, chest.y, 0.0, duration, float(radius), color])
+        self._puff(chest, 40, SPARKS + CUBE_COLORS, speed=360)
+        self.shake = max(self.shake, 12)
+        self._kick(6.0)
+        self.moves_done = 0
+        self.move = None
+        if self._stage_for(self.health) > self.stage:
+            self._start_roar()
+            return
+        self._shift_biome()
+        self.velocity.update(0, -420)
+        self.pause = 1.0
+        self._set_state("fight")
+
+    def _update_free_cube(self, delta, player, kick=False):
+        """THE CUBE frei: fliegt, springt auf dem Boden, schwebt dann - mit kick kann der Stein ihn
+        wegkicken (berühren reicht, Rammen kickt weiter)"""
+        half = 7 * CUBE_SCALE
+        if not self.cube_landed:
+            self.cube_angle = (self.cube_angle + 540 * delta) % 360
+            self.cube_velocity.y += 1000 * delta
+            self.cube += self.cube_velocity * delta
+            if not half <= self.cube.x <= self.level.pixel_width - half:  # Rand: prallt ab
+                self.cube.x = min(max(self.cube.x, half), self.level.pixel_width - half)
+                self.cube_velocity.x *= -0.6
+            if self.cube.y + half >= self.ground_y and self.cube_velocity.y > 0:
+                self.cube.y = self.ground_y - half
+                self._puff(pygame.Vector2(self.cube.x, self.ground_y), 10, CUBE_COLORS, speed=120)
+                sound_effects.play("cube_bounce", volume=min(1.0, 0.3 + self.cube_velocity.y / 700))
+                if self.cube_velocity.y < 160:
+                    self.cube_landed = True
+                    self.cube_float_y = self.ground_y - half - 22
+                else:
+                    self.cube_velocity.y *= -0.45
+                    self.cube_velocity.x *= 0.6
+        else:
+            self.cube_float_y += (self.ground_y - half - 22 - self.cube_float_y) * min(1.0, 3 * delta)
+            self._float_cube(delta, self.cube_float_y, spin=90)
+        if random.random() < delta * 14:
+            self._glitter(self.cube, 1, 70)
+        if kick and self.kick_cooldown <= 0 and player is not None \
+                and self.get_hitbox_cube().inflate(6, 6).colliderect(player.get_bounds()):
+            side = 1 if self.cube.x >= player.position.x + player.width / 2 else -1  # weg vom Stein
+            power = 1.4 if player.is_ramming() else 1.0
+            self.cube_velocity.update(side * 330 * power, -380)
+            self.cube_landed = False
+            self.kick_cooldown = self.KICK_COOLDOWN
+            self._glitter(self.cube, 8, 160)
+            sound_effects.play("cube_bounce", volume=0.8)
+
     def _stage_for(self, health):
-        """Stufe 2 ab zwei Dritteln seiner Leben, Stufe 3 ab einem Drittel"""
-        if health > self.max_health * 2 // 3:
+        """Welche Stufe zu so vielen Leben gehört: 1 normal, 2 WÜTEND (ab config.CORRUPTOR_FURIOUS_AT),
+        3 AGGRESSIV (ab config.CORRUPTOR_BERSERK_AT)"""
+        if health > self._cfg("FURIOUS_AT"):
             return 1
-        return 2 if health > self.max_health // 3 else 3
+        return 2 if health > self._cfg("BERSERK_AT") else 3
 
     def _update_wave_echo(self, delta):
         """Ab Stufe 2: gleich nach der ersten Schockwelle noch eine"""
@@ -1442,7 +2092,8 @@ class Corruptor(Boss):
         """Neue Stufe: er brüllt - schneller und gemeiner - und reißt die Welt in ein anderes Biom"""
         self.stage = self._stage_for(self.health)
         self._shift_biome()
-        self._show_caption("FINAL PHASE" if self.stage == 3 else "PHASE 2", "THE CORRUPTOR IS FURIOUS", duration=2.2)
+        title, sub = ROAR_CAPTIONS[min(3, max(2, self.stage))]
+        self._show_caption(title, sub, duration=2.2)
         sound_effects.play("roar")
         self._kick(8.0)
         self.shielded = True
@@ -1476,11 +2127,21 @@ class Corruptor(Boss):
         for wave in self.waves:
             wave["age"] += delta
             wave["x"] += wave["dir"] * self._cfg("WAVE_SPEED") * delta
-            if self.particle_system is not None and random.random() < 0.8:  # Gischt vorne am Kamm
-                front = wave["x"] + wave["dir"] * 12
-                self.particle_system.spawn_particle(front, self.ground_y - random.uniform(self.WAVE_HEIGHT * 0.5, self.WAVE_HEIGHT),
+            pixel = self._wave_pixel(wave)
+            if pixel > wave.get("pixel", WAVE_PIXEL):  # sie wächst: Gischt spritzt hoch
+                wave["pixel"] = pixel
+                self._puff(pygame.Vector2(wave["x"], self.ground_y - pixel * 4), 4 + pixel, SPARKS, speed=60 + 20 * pixel)
+                if pixel >= WAVE_MAX_PIXEL - 2:
+                    self.shake = max(self.shake, pixel - 4)
+            height = self.WAVE_HEIGHT * pixel / WAVE_PIXEL
+            for _ in range(1 + pixel // 4):
+                if self.particle_system is None or random.random() >= 0.8:  # Gischt vorne am Kamm
+                    continue
+                front = wave["x"] + wave["dir"] * 3 * pixel
+                self.particle_system.spawn_particle(front, self.ground_y - random.uniform(height * 0.5, height),
                                                     random.choice(SPARKS), vx=wave["dir"] * random.uniform(30, 120),
-                                                    vy=random.uniform(-200, -90), lifetime=random.uniform(0.25, 0.45),
+                                                    vy=random.uniform(-200, -90) * pixel / WAVE_PIXEL,
+                                                    lifetime=random.uniform(0.25, 0.45),
                                                     size=random.uniform(2, 3.5), gravity=700.0)
             if self.particle_system is not None and random.random() < 0.4:  # Glut bleibt hinten liegen
                 self.particle_system.spawn_particle(wave["x"] - wave["dir"] * 20, self.ground_y - random.uniform(0, 8),
@@ -1491,8 +2152,16 @@ class Corruptor(Boss):
                 player.take_damage()
         self.waves = [w for w in self.waves if w["age"] < 3.0 and -40 < w["x"] < self.level.pixel_width + 40]
 
+    def _wave_pixel(self, wave):
+        """Je weiter die Welle gelaufen ist, desto größer: Pixel WAVE_PIXEL ... WAVE_MAX_PIXEL"""
+        distance = wave["age"] * self._cfg("WAVE_SPEED")
+        return min(WAVE_MAX_PIXEL, WAVE_PIXEL + int(distance / WAVE_GROW))
+
     def _wave_rect(self, wave):
-        return pygame.Rect(wave["x"] - 14, self.ground_y - self.WAVE_HEIGHT, 28, self.WAVE_HEIGHT)
+        pixel = self._wave_pixel(wave)
+        width = 7 * pixel  # der Kamm (ohne den flachen Schweif)
+        height = round(self.WAVE_HEIGHT * pixel / WAVE_PIXEL)
+        return pygame.Rect(round(wave["x"] - width / 2), self.ground_y - height, width, height)
 
     # Lila Herzen: Rammen = ein Herz zurück
 
@@ -1513,7 +2182,7 @@ class Corruptor(Boss):
                 if player.is_ramming():
                     heart["taken"] = True
                     player.lives = min(config.PLAYER_MAX_LIVES, player.get_lives() + 1)
-                    self._puff(heart["pos"], 30, [HEART_COLORS["l"], HEART_COLORS["m"], MAGENTA, PALE], speed=220)
+                    self._puff(heart["pos"], 30, [HEART_COLORS["h"], HEART_COLORS["r"], MAGENTA, PALE], speed=220)
                     self.rings.append([heart["pos"].x, heart["pos"].y, 0.0, 0.35, 50.0, MAGENTA])
                 elif heart.get("bump", 0) <= 0:  # nur berührt: es hüpft weg - man muss es rammen!
                     side = 1 if heart["pos"].x >= bounds.centerx else -1
@@ -1531,7 +2200,7 @@ class Corruptor(Boss):
         x = px + side * random.uniform(200, 300)
         y = self.ground_y - 30  # so tief, dass der Stein es am Boden rammen kann
         self.hearts.append({"pos": pygame.Vector2(x, y), "y": y, "vx": 0.0, "drift": -side * 18.0, "age": 0.0})
-        self._puff(pygame.Vector2(x, y), 16, [HEART_COLORS["l"], MAGENTA, PALE], speed=120)
+        self._puff(pygame.Vector2(x, y), 16, [HEART_COLORS["h"], MAGENTA, PALE], speed=120)
 
     def _heart_rect(self, heart):
         image = self._art["heart"]
@@ -1542,16 +2211,22 @@ class Corruptor(Boss):
     # ------------------------------------------------------------ Treffer
 
     def take_hit(self, direction):
-        """Vom Stein gerammt - nur, wenn er überhitzt am Boden liegt"""
+        """Vom Stein gerammt: Liegt er am Boden, reißt die Brust auf (beim letzten Mal fliegt THE CUBE
+        heraus) - ist THE CUBE draußen, gibt es Schaden"""
         if not self.is_vulnerable():
             return False
+        if self.state == "down":
+            self._knock(direction)
+            return True
         self.health -= 1
         self.combo += 1
         self.flash = self.HIT_FLASH
         self.grace = self.HIT_GRACE
+        self.stun = self.STUN_TIME
         self.shake = max(self.shake, 7)
-        self.velocity.x = direction * 240  # rutscht etwas weg
+        self.velocity.update(direction * 420, -180)  # fliegt zurück
         self._puff(self.center(), 22, [(255, 255, 255)] + SPARKS, speed=240)
+        self._sparks(self.chest(), 10, speed=220)
         self._kick(2.5)
         if self.health <= 0:
             self.slowmo = self.SLOWMO_TIME  # der letzte Treffer: Zeitlupe
@@ -1559,10 +2234,11 @@ class Corruptor(Boss):
             self.screen_flash = self.flash_time = 0.25
             self.flash_color = (255, 255, 255)
             self._start_death()
-        elif self._stage_for(self.health) > self.stage:
-            self._start_roar()
-        elif self.combo >= self._cfg("COMBO"):
-            self._start_wake()
+        else:
+            sound_effects.play("weak_hit")
+            if self.combo >= self._cfg("COMBO") or self._stage_for(self.health) > self.stage:
+                self._start_pull()  # genug (oder jetzt wird er wütend): er holt sich THE CUBE mit dem Strahl
+                # (ist er wieder drin, brüllt er, wenn eine neue Stufe dran ist - _power_burst)
         return True
 
     def push_away(self, player):
@@ -1598,34 +2274,109 @@ class Corruptor(Boss):
         for crystal in self.crystals:
             if not crystal.is_dead:
                 crystal.die()
-        self.slimes, self.crystals = [], []
+        for minion in self.minions:
+            if not minion.is_dead:
+                minion.die()
+        for shot in self.level.enemy_shots:  # (die roten Kugeln der Minions)
+            shot.pop()
+        self.slimes, self.crystals, self.minions = [], [], []
+        self.bombs, self.blasts = [], []
         self.lasers, self.columns, self.waves, self.portals, self.hearts = [], [], [], [], []
+        self.scorches = []
         self.wave_echo, self.slam_mark = None, None
+        self.bolts = []
         self.roll = 0.0
         self.explosion_timer = 0.0
         self.jets = 0.0
+        self.stun = 0.0
+        self.velocity.update(0, 0)
+        self.music = "silent"  # die Musik hört auf
+        self.caption = None  # (kein Titel mehr - nur noch er)
+        self.released = False
+        self.cube_white = 1.0  # THE CUBE wird weiß
+        self.death_pull_from = pygame.Vector2(self.cube) if self.cube_free else None
+        self.death_y = self.position.y - self.DEATH_RISE
+
+    def _white_charge(self):
+        """Besiegt: wie weiß er schon glüht (0 - 1)"""
+        if self.released:
+            return 1.0
+        return min(1.0, max(0.0, (self.state_time - self.DEATH_PULL) / (self.DEATH_RELEASE - self.DEATH_PULL)))
 
     def _update_defeated(self, delta, player, target):
-        """Zittert immer stärker, Blitze und Explosionen - dann die gewaltige Explosion"""
+        """Besiegt: alles wird schwarz, THE CUBE fliegt ein letztes Mal in ihn hinein - er glüht weiß,
+        immer stärker, dann schießt der weiße CUBE heraus - und Lord Slimer explodiert"""
         t = self.state_time
-        if not self.rumbling and self.slowmo <= 0:  # nach der Zeitlupe: Aufheulen + Explosionen bis zum Knall
+        self.position.y += (self.death_y - self.position.y) * min(1.0, 1.2 * delta)  # steigt langsam auf
+        if self.death_pull_from is not None:  # THE CUBE fliegt zurück in die Brust (weißer Strahl)
+            k = min(1.0, t / self.DEATH_PULL)
+            self.cube = self.death_pull_from.lerp(self.chest(), k * k)
+            self.cube_scale = 1.0 - 0.45 * k
+            self.cube_angle = (self.cube_angle + (500 + 1200 * k) * delta) % 360
+            if k >= 1.0:
+                self.death_pull_from = None
+                self.has_cube = True
+                self.cube_free = False
+                self.cube_visible = False
+                self.cube_scale = 1.0
+                chest = self.chest()
+                self.rings.append([chest.x, chest.y, 0.0, 0.35, 90.0, (255, 255, 255)])
+        elif self.cube_free:
+            self._update_free_cube(delta, player)
+        if not self.rumbling and self.slowmo <= 0:  # nach der Zeitlupe: das weiße Heulen bis zum Knall
             self.rumbling = True
             sound_effects.play("death_rumble")
-        self.shake = max(self.shake, 2 + 6 * t / self.DEATH_BREAK)
-        self.corruption_pulse = max(self.corruption_pulse, 0.5 + 0.5 * math.sin(t * 20))
-        self.explosion_timer -= delta
-        if self.explosion_timer <= 0:
-            self.explosion_timer = random.uniform(0.05, 0.12)
-            box = self.get_hitbox()
-            point = pygame.Vector2(random.uniform(box.left, box.right), random.uniform(box.top, box.bottom))
-            self._puff(point, 14, EXPLOSION, speed=190)
-            self._smoke(point, 3)
-            self.rings.append([point.x, point.y, 0.0, 0.3, random.uniform(20, 40),
-                               random.choice([(255, 200, 80), LIGHT_PURPLE, MAGENTA])])
-            if random.random() < 0.5:
-                self._sparks(point, 8, speed=170)
+        charge = self._white_charge()
+        self.shake = max(self.shake, 2 + 10 * charge)
+        chest = self.chest()
+        if not self.released:
+            if self.particle_system is not None:  # weiße Funken sprühen aus der Brust
+                for _ in range(1 + int(4 * charge)):
+                    angle = random.uniform(0, 2 * math.pi)
+                    v = random.uniform(120, 420) * (0.5 + charge)
+                    self.particle_system.spawn_particle(chest.x, chest.y,
+                                                        random.choice([(255, 255, 255), (255, 255, 255), PALE, LIGHT_PURPLE]),
+                                                        vx=math.cos(angle) * v, vy=math.sin(angle) * v,
+                                                        lifetime=random.uniform(0.3, 0.7), size=random.uniform(2, 4),
+                                                        gravity=0.0)
+            if t > self.DEATH_PULL and int((t - delta) / 0.3) != int(t / 0.3):  # weiße Ringe, immer größer
+                self.rings.append([chest.x, chest.y, 0.0, 0.45, 140.0 + 220.0 * charge, (255, 255, 255)])
+                self.implosions.append([chest.x, chest.y, 0.0, 0.3, 220.0, PALE])
+                self._kick(1.5 + 3.0 * charge)
+            if t >= self.DEATH_RELEASE:
+                self._release_white_cube(player)
+        else:  # ohne THE CUBE zerreißt es ihn: Explosionen überall, bis zum großen Knall
+            self.explosion_timer -= delta
+            if self.explosion_timer <= 0:
+                self.explosion_timer = random.uniform(0.04, 0.09)
+                box = self.get_hitbox()
+                point = pygame.Vector2(random.uniform(box.left, box.right), random.uniform(box.top, box.bottom))
+                self._puff(point, 14, [(255, 255, 255), PALE, (255, 226, 130), (255, 150, 50)], speed=220)
+                self.rings.append([point.x, point.y, 0.0, 0.3, random.uniform(24, 46), (255, 255, 255)])
         if t >= self.DEATH_BREAK:
             self._blow_up()
+
+    def _release_white_cube(self, player):
+        """Der weiße CUBE schießt aus seiner Brust - hoch hinauf (vom Stein weg)"""
+        self.released = True
+        chest = self.chest()
+        self.has_cube = False
+        self.cube_free = True
+        self.cube_visible = True
+        self.cube_landed = False
+        self.cube_scale = 1.0
+        self.cube = pygame.Vector2(chest)
+        side = 1 if player is None or chest.x >= player.position.x + player.width / 2 else -1
+        self.cube_velocity.update(side * random.uniform(120, 200), -760)
+        self.screen_flash = self.flash_time = 0.35
+        self.flash_color = (255, 255, 255)
+        self.shake = max(self.shake, 16)
+        self._kick(8.0)
+        for radius, duration in ((360, 0.7), (240, 0.5), (130, 0.35)):
+            self.rings.append([chest.x, chest.y, 0.0, duration, float(radius), (255, 255, 255)])
+        self._sparks(chest, 40, speed=420)
+        self._puff(chest, 40, [(255, 255, 255), PALE, (255, 255, 255)], speed=320)
+        sound_effects.play("cube_release")
 
     def _blow_up(self):
         """Die gewaltige Explosion: Lichtblitz, Druckwellen, die Maschine fliegt in Stücken davon -
@@ -1636,71 +2387,111 @@ class Corruptor(Boss):
         c = self.center()
         self.screen_flash = self.flash_time = self.BLAST_FLASH
         self.flash_color = (255, 255, 255)
-        self.shake = 24
+        self.shake = 28
         self.zoom = 1.0  # im Blitz: die Kamera springt zurück
-        self._kick(10.0)
+        self._kick(12.0)
         self.corruption_pulse = 1.0
-        for radius, duration, color in ((620, 1.3, DEEP_PURPLE), (520, 0.9, (255, 255, 255)), (380, 0.7, PALE),
-                                        (260, 0.55, MAGENTA), (160, 0.4, PURPLE)):
+        for radius, duration, color in ((700, 1.4, (255, 255, 255)), (560, 1.0, (255, 200, 80)), (420, 0.8, RED_GOO[0]),
+                                        (300, 0.6, PALE), (180, 0.45, (255, 140, 0))):
             self.rings.append([c.x, c.y, 0.0, duration, float(radius), color])
-        self._puff(c, 180, EXPLOSION, speed=520)
+        self._puff(c, 160, [(255, 255, 255), PALE, (255, 226, 130), (255, 150, 50), (255, 60, 0)], speed=560)
+        self._puff(c, 70, RED_GOO, speed=380)  # Schleim spritzt
         self._sparks(c, 60, speed=480)
-        self._smoke(c, 24)
-        self.debris = self._make_debris()
+        self._smoke(c, 28)
+        self.debris = self._make_slimer_debris()  # die Überreste: der normale Lord Slimer
         self.aftershocks = [0.2, 0.45, 0.75, 1.1]
-        self.cube = pygame.Vector2(c)
-        self.cube_velocity.update(random.uniform(-50, 50), -470)
+        if not self.cube_free:  # THE CUBE steckte noch in ihm: er fällt heraus
+            self.cube = pygame.Vector2(c)
+            self.cube_velocity.update(random.uniform(-50, 50), -470)
+            self.cube_landed = False
+        self.has_cube = False
+        self.cube_free = True
         self.cube_visible = True
         self.cube_scale = 1.0
-        self.cube_landed = False
         self._set_state("loot")
 
-    def _make_debris(self):
-        scale = self._cfg("SPRITE_SCALE")
-        image = self._art["body"][self.facing_right].copy()
-        ox, oy = self._art["origin"]
-        px, py, pw, ph = PILOT
-        x = (px - ox) * scale
-        if self.facing_right:
-            x = self.width - x - pw * scale
-        pilot_rect = pygame.Rect(x, (py - oy) * scale, pw * scale, ph * scale)
+    def _make_slimer_debris(self):
+        """Die Überreste: der normale Lord Slimer (Bild aus entities/boss.py) in Stücken - der rote
+        Schleim fliegt ganz hoch hinaus, die alte Maschine in alle Richtungen"""
+        side = self.facing_right
+        image = self._art["slimer"][side][0].copy()
+        scale = config.BOSS_SPRITE_SCALE
+        w, h = image.get_size()
+        px, py, pw, ph = (v * scale for v in Boss.PILOT)
+        if side:
+            px = w - px - pw
+        pilot_rect = pygame.Rect(px, py, pw, ph)
         pieces = [(image.subsurface(pilot_rect).copy(), pilot_rect, True)]
-        image.fill((0, 0, 0, 0), pilot_rect)
-        columns, rows = 4, 4
-        w, h = self.width // columns, self.height // rows
+        image.fill((0, 0, 0, 0), pilot_rect)  # die Maschine ohne den Schleim
+        fire = Boss.FIRE_ROWS * scale
+        image.fill((0, 0, 0, 0), (0, h - fire, w, fire))  # das Feuer unter der Düse geht aus (kein Überrest)
+        columns, rows = 3, 4
+        cw, rh = w // columns, h // rows
         for i in range(columns):
             for j in range(rows):
-                rect = pygame.Rect(i * w, j * h, w if i < columns - 1 else self.width - i * w,
-                                   h if j < rows - 1 else self.height - j * h)
+                rect = pygame.Rect(i * cw, j * rh, cw if i < columns - 1 else w - i * cw, rh if j < rows - 1 else h - j * rh)
                 piece = image.subsurface(rect).copy()
                 if piece.get_bounding_rect().width > 0:
-                    pieces.append((piece, rect, False))
+                    pieces.append((piece.subsurface(piece.get_bounding_rect()).copy(), rect, False))
+        corner = self.center() - pygame.Vector2(w / 2, h / 2)
+        middle = pygame.Vector2(w / 2, h / 2)
         debris = []
-        middle = pygame.Vector2(self.width / 2, self.height / 2)
         for piece, rect, pilot in pieces:
-            offset = pygame.Vector2(rect.centerx, rect.centery) - middle
-            if pilot:  # Lord Slimer fliegt ganz hoch hinaus
-                velocity = pygame.Vector2(random.uniform(-80, 80), -700)
-                spin = random.uniform(-300, 300)
+            offset = pygame.Vector2(rect.center) - middle
+            if pilot:
+                velocity = pygame.Vector2(random.uniform(-90, 90), -760)
+                spin = random.uniform(-320, 320)
             else:
                 direction = offset.normalize() if offset.length() > 1 else pygame.Vector2(0, -1)
-                velocity = direction * random.uniform(200, 420) + pygame.Vector2(0, -300)
-                spin = random.uniform(-620, 620)
-            debris.append({"image": piece, "position": self.position + pygame.Vector2(rect.center),
-                           "velocity": velocity, "angle": 0.0, "spin": spin, "smoke": random.uniform(0, 0.05)})
+                velocity = direction * random.uniform(240, 480) + pygame.Vector2(0, -380)
+                spin = random.uniform(-640, 640)
+            debris.append({"image": piece, "position": corner + pygame.Vector2(rect.center), "velocity": velocity,
+                           "angle": 0.0, "spin": spin, "smoke": random.uniform(0, 0.05), "landed": False,
+                           "age": 0.0, "pilot": pilot})
         return debris
 
-    def _update_loot(self, delta, player, target):
-        """Nach der Explosion: THE CUBE fällt heraus - der Stein muss ihn aufsammeln"""
+    def _update_debris(self, delta):
+        """Die Überreste fliegen, springen auf dem Boden auf - und bleiben qualmend liegen"""
         for piece in self.debris:
+            piece["age"] = piece.get("age", 0.0) + delta
+            piece["smoke"] -= delta
+            if piece.get("landed"):
+                if piece["smoke"] <= 0 and piece["age"] < 7.0:
+                    piece["smoke"] = 0.35
+                    self._smoke(piece["position"] - pygame.Vector2(0, 6), 1)
+                continue
             piece["velocity"].y += self.DEBRIS_GRAVITY * delta
             piece["position"] += piece["velocity"] * delta
             piece["angle"] += piece["spin"] * delta
-            piece["smoke"] -= delta
             if piece["smoke"] <= 0:
                 piece["smoke"] = 0.05
                 self._smoke(piece["position"], 1)
-        self.debris = [p for p in self.debris if p["position"].y < self.level.pixel_height + 200]
+            image = piece["image"]
+            upright = abs((piece["angle"] % 180) - 90) > 45
+            half = (image.get_height() if upright else image.get_width()) / 2
+            width = self.level.pixel_width
+            if not 0 <= piece["position"].x <= width:
+                piece["position"].x = min(max(piece["position"].x, 0), width)
+                piece["velocity"].x *= -0.5
+            if piece["position"].y + half >= self.ground_y and piece["velocity"].y > 0:
+                piece["position"].y = self.ground_y - half
+                if piece["velocity"].y < 260:  # liegt still
+                    piece["landed"] = True
+                    piece["velocity"].update(0, 0)
+                    piece["spin"] = 0.0
+                    piece["angle"] = round(piece["angle"] / 90) * 90  # flach auf dem Boden
+                    upright = abs((piece["angle"] % 180) - 90) > 45
+                    piece["position"].y = self.ground_y - (image.get_height() if upright else image.get_width()) / 2
+                    self._puff(pygame.Vector2(piece["position"].x, self.ground_y), 6, [(120, 110, 120), (90, 80, 96)],
+                               speed=90)
+                else:
+                    piece["velocity"].y *= -0.35
+                    piece["velocity"].x *= 0.6
+                    piece["spin"] *= 0.5
+
+    def _update_loot(self, delta, player, target):
+        """Nach der Explosion: die Welt kommt aus dem Schwarz zurück - der Stein muss THE CUBE aufsammeln"""
+        self._update_debris(delta)
         while self.aftershocks and self.state_time >= self.aftershocks[0]:
             self.aftershocks.pop(0)
             c = self.center() + pygame.Vector2(random.uniform(-90, 90), random.uniform(-70, 40))
@@ -1709,27 +2500,7 @@ class Corruptor(Boss):
             self.shake = max(self.shake, 9)
             sound_effects.play("aftershock", volume=random.uniform(0.6, 0.85))
 
-        half = 7 * CUBE_SCALE
-        if not self.cube_landed:
-            self.cube_angle = (self.cube_angle + 540 * delta) % 360
-            self.cube_velocity.y += 1000 * delta
-            self.cube += self.cube_velocity * delta
-            self.cube.x = min(max(self.cube.x, half), self.level.pixel_width - half)
-            if self.cube.y + half >= self.ground_y and self.cube_velocity.y > 0:
-                self.cube.y = self.ground_y - half
-                self._puff(pygame.Vector2(self.cube.x, self.ground_y), 10, CUBE_COLORS, speed=120)
-                sound_effects.play("cube_bounce", volume=min(1.0, 0.3 + self.cube_velocity.y / 700))
-                if self.cube_velocity.y < 160:
-                    self.cube_landed = True
-                    self.cube_float_y = self.ground_y - half - 22
-                else:
-                    self.cube_velocity.y *= -0.45
-                    self.cube_velocity.x *= 0.6
-        else:
-            self.cube_float_y += (self.ground_y - half - 22 - self.cube_float_y) * min(1.0, 3 * delta)
-            self._float_cube(delta, self.cube_float_y, spin=90)
-        if random.random() < delta * 14:
-            self._glitter(self.cube, 1, 70)
+        self._update_free_cube(delta, player)
         if self.state_time > 0.5 and self.cube_visible:
             if self.get_hitbox_cube().inflate(8, 8).colliderect(player.get_bounds()):
                 self._collect_cube()
@@ -1751,10 +2522,7 @@ class Corruptor(Boss):
         self.flash_color = (255, 236, 160)
 
     def _update_restore(self, delta, player, target):
-        for piece in self.debris:
-            piece["velocity"].y += self.DEBRIS_GRAVITY * delta
-            piece["position"] += piece["velocity"] * delta
-            piece["angle"] += piece["spin"] * delta
+        self._update_debris(delta)
         t = min(1.0, self.state_time / self.RESTORE_TIME)
         self.corruption = 1.0 - t * t * (3 - 2 * t)
         if self.particle_system is not None and random.random() < 0.9:  # Licht steigt aus dem Boden
@@ -1853,6 +2621,11 @@ class Corruptor(Boss):
 
     def render(self, surface, camera_offset):
         self._render_portals(surface, camera_offset)
+        for piece in self.debris:  # die Überreste von Lord Slimer (hinter dem Stein)
+            image = pygame.transform.rotate(piece["image"], piece["angle"]) if piece["angle"] else piece["image"]
+            surface.blit(image, (int(piece["position"].x - camera_offset[0] - image.get_width() / 2),
+                                 int(piece["position"].y - camera_offset[1] - image.get_height() / 2)))
+        loose = self.cube_visible and self.cube_free and self.state != "loot"  # vor ihm (herausgehauen)
         if self.cube_visible and self.state in ("cube", "arrive", "grab", "loot"):
             self._render_cube(surface, camera_offset)
         if self.state in ("arrive", "grab"):
@@ -1863,18 +2636,33 @@ class Corruptor(Boss):
             self._render_body(surface, camera_offset)
         elif self.state == "defeated":
             self._render_dying(surface, camera_offset)
+        white = self.state == "defeated"
+        if self.state == "pull" or (white and self.death_pull_from is not None):
+            # Strahl aus der Brust: THE CUBE fliegt zurück hinein (besiegt: ein weißer Strahl)
+            chest = self.chest()
+            a = (chest.x - camera_offset[0], chest.y - camera_offset[1])
+            b = (self.cube.x - camera_offset[0], self.cube.y - camera_offset[1])
+            wobble = random.randint(-1, 1)
+            colors = ((LIGHT_PURPLE, 16), (PALE, 10), ((255, 255, 255), 6)) if white else \
+                ((DEEP_PURPLE, 16), (MAGENTA, 10), (LIGHT_PURPLE, 6), (PALE, 3))
+            for color, width in colors:
+                pygame.draw.line(surface, color, a, b, max(1, width + wobble))
+            self._draw_bolt(surface, a, b, 9, colors=WHITE_BOLT if white else None)
+        if loose:
+            self._render_cube(surface, camera_offset)
 
     def _render_cube(self, surface, camera_offset):
         art = self._art
         x = self.cube.x - camera_offset[0]
         y = self.cube.y - camera_offset[1]
-        glow = art["cube_glow"]
+        white = self.cube_white > 0.5  # besiegt: der weiße CUBE
+        glow = art["cube_white_glow"] if white else art["cube_glow"]
         pulse = 0.85 + 0.15 * math.sin(self.time * 4)
         if self.cube_scale != 1.0 or pulse != 1.0:
             size = max(1, int(glow.get_width() * self.cube_scale * pulse))
             glow = pygame.transform.scale(glow, (size, size))
         surface.blit(glow, (int(x - glow.get_width() / 2), int(y - glow.get_height() / 2)))
-        image = art["cube"][int(self.cube_angle / 360 * CUBE_FRAMES) % CUBE_FRAMES]
+        image = art["cube_white" if white else "cube"][int(self.cube_angle / 360 * CUBE_FRAMES) % CUBE_FRAMES]
         if self.cube_scale != 1.0:
             image = pygame.transform.scale(image, (max(1, int(image.get_width() * self.cube_scale)),
                                                    max(1, int(image.get_height() * self.cube_scale))))
@@ -1905,11 +2693,16 @@ class Corruptor(Boss):
         else:
             image = self._slimer_frame(white=white, shadow=(not white and random.random() < p * 0.7))
         surface.blit(image, (int(cx - image.get_width() / 2), int(cy - image.get_height() / 2)))
-        # lila Blitze um ihn herum
+        # die Brust glüht (bei jedem Blitz hell auf) - und lila Blitze zucken aus ihr heraus
+        chest = self._transform_chest()
+        bx, by = chest.x - camera_offset[0], chest.y - camera_offset[1]
+        glows = self._art["core"]
+        glow = glows[min(len(glows) - 1, int(1 + 2 * p + self.core_glow * 3))]
+        surface.blit(glow, (int(bx - glow.get_width() / 2), int(by - glow.get_height() / 2)))
         for _ in range(1 + int(4 * p)):
             angle = random.uniform(0, 2 * math.pi)
             r = random.uniform(50, 150)
-            self._draw_bolt(surface, (cx, cy), (cx + math.cos(angle) * r, cy + math.sin(angle) * r), 6)
+            self._draw_bolt(surface, (bx, by), (bx + math.cos(angle) * r, by + math.sin(angle) * r), 6)
 
     def _render_body(self, surface, camera_offset):
         art = self._art
@@ -1930,6 +2723,29 @@ class Corruptor(Boss):
             return
         self._render_eye(surface, camera_offset)
         self._render_core(surface, camera_offset)
+        self._render_chest(surface, camera_offset)
+
+    def _render_chest(self, surface, camera_offset):
+        """Die Brustplatte: Risse um den Kern, wenn der Stein sie auframmt (lila Licht dringt heraus) -
+        ist THE CUBE draußen, ist da ein dunkles Loch, an dessen Rand es blitzt (alles Pixel von
+        corruptor.png)"""
+        if not self.has_cube:
+            for px, py in HOLE:
+                surface.fill(BLACK_PURPLE, self._art_pixel(px, py, camera_offset))
+            for i, (px, py) in enumerate(HOLE_RIM):
+                if (i + int(self.time * 14)) % 3 == 0:  # Funken laufen um den Rand
+                    surface.fill(MAGENTA if i % 2 else PALE, self._art_pixel(px, py, camera_offset))
+            cracks = CRACKS[0] + CRACKS[1]
+        elif self.state == "down" and self.knocks > 0:
+            cracks = [p for level in CRACKS[:self.knocks] for p in level]
+            flicker = int(self.time * 16) % 2
+            for px, py in ((30, 18), (31, 18), (30, 19), (31, 19)):  # der Kern glüht durch
+                surface.fill(PALE if flicker else MAGENTA, self._art_pixel(px, py, camera_offset))
+        else:
+            return
+        for i, (px, py) in enumerate(cracks):
+            glow = self.has_cube and (i + int(self.time * 10)) % 4 == 0  # lila Licht im Riss
+            surface.fill(MAGENTA if glow else BLACK_PURPLE, self._art_pixel(px, py, camera_offset))
 
     def _render_eye(self, surface, camera_offset):
         """Das Auge leuchtet (beim Laden der Laser stärker) - überhitzt ist es grau"""
@@ -1951,7 +2767,7 @@ class Corruptor(Boss):
 
     def _render_core(self, surface, camera_offset):
         art = self._art
-        if self.state in ("down", "crash"):
+        if self.state in ("down", "crash") or not self.has_cube:
             return
         pulse = 0.5 + 0.5 * math.sin(self.time * 3 + 1)
         level = min(len(art["core"]) - 1, int(pulse * 1.5 + self.core_glow * 5))
@@ -2014,40 +2830,63 @@ class Corruptor(Boss):
         return bottom - NOZZLE_BOTTOM + 1 + extra
 
     def _render_dying(self, surface, camera_offset):
+        """Besiegt: ganz weiß - Lichtstrahlen schießen aus der Brust (sie drehen sich und werden immer
+        länger), ein weißer Schein, er pulsiert und bebt immer stärker, weiße Blitze zucken um ihn"""
         art = self._art
-        progress = self.state_time / self.DEATH_BREAK
-        x = self.position.x - camera_offset[0]
-        y = self.position.y - camera_offset[1]
-        blink = math.sin(self.state_time * (12 + 45 * progress)) > 0.3
-        image = (art["white"] if blink else art["body"])[self.facing_right]
-        tilt = math.sin(self.state_time * 17) * (4 + 14 * progress)
-        image = pygame.transform.rotate(image, tilt)
-        cx, cy = x + self.width / 2, y + self.height / 2
-        surface.blit(image, (int(cx - image.get_width() / 2), int(cy - image.get_height() / 2)))
+        t = self.state_time
+        charge = self._white_charge()
+        cx = self.position.x - camera_offset[0] + self.width / 2
+        cy = self.position.y - camera_offset[1] + self.height / 2
+        chest = self.chest()
+        bx, by = chest.x - camera_offset[0], chest.y - camera_offset[1]
+        if t > self.DEATH_PULL * 0.5:  # Lichtstrahlen (hinter ihm)
+            count = 12
+            length = 90 + 520 * charge
+            turn = t * (0.4 + 1.2 * charge)
+            for i in range(count):
+                if random.random() < 0.15:
+                    continue  # flackert
+                a = turn + i * 2 * math.pi / count
+                width = (0.035 + 0.05 * charge) * (1.0 if i % 2 else 0.6)
+                reach = length * (0.6 + 0.04 * ((i * 37) % 10)) * random.uniform(0.9, 1.05)
+                p1 = (bx + math.cos(a - width) * reach, by + math.sin(a - width) * reach)
+                p2 = (bx + math.cos(a + width) * reach, by + math.sin(a + width) * reach)
+                pygame.draw.polygon(surface, PALE if i % 2 else (255, 255, 255), [(bx, by), p1, p2])
+        beat = 0.5 + 0.5 * math.sin(t * (8 + 26 * charge))
+        glow = art["white_glow"]
+        size = int(glow.get_width() * (0.7 + 0.7 * charge + 0.15 * beat))
+        glow = pygame.transform.scale(glow, (size, size))
+        surface.blit(glow, (int(bx - size / 2), int(by - size / 2)))
+        grow = 1.0 + (0.03 + 0.08 * charge) * beat
+        tilt = math.sin(t * 17) * (3 + 10 * charge)
+        for image, extra in ((art["aura"][self.facing_right], 1.12), (art["white"][self.facing_right], 1.0)):
+            k = grow * extra
+            image = pygame.transform.rotate(pygame.transform.scale(image, (int(self.width * k), int(self.height * k))), tilt)
+            surface.blit(image, (int(cx - image.get_width() / 2), int(cy - image.get_height() / 2)))
         box = self.get_hitbox().move(-camera_offset[0], -camera_offset[1])
-        for _ in range(random.choice((1, 2, 2, 3))):
-            a = (random.uniform(box.left, box.right), random.uniform(box.top, box.bottom))
-            b = (random.uniform(box.left, box.right), random.uniform(box.top, box.bottom))
-            self._draw_bolt(surface, a, b, 8)
+        for _ in range(1 + int(3 * charge)):  # weiße Blitze
+            a = (random.uniform(box.left - 30, box.right + 30), random.uniform(box.top - 30, box.bottom + 30))
+            self._draw_bolt(surface, (bx, by), a, 10, colors=WHITE_BOLT)
 
     @staticmethod
-    def _draw_bolt(surface, a, b, jitter):
+    def _draw_bolt(surface, a, b, jitter, segments=6, colors=None):
         points = [a]
-        for k in range(1, 6):
-            t = k / 6
+        for k in range(1, segments):
+            t = k / segments
             points.append((a[0] + (b[0] - a[0]) * t + random.uniform(-jitter, jitter),
                            a[1] + (b[1] - a[1]) * t + random.uniform(-jitter, jitter)))
         points.append(b)
-        pygame.draw.lines(surface, DEEP_PURPLE, False, points, 6)
-        pygame.draw.lines(surface, MAGENTA, False, points, 3)
-        pygame.draw.lines(surface, PALE, False, points, 1)
+        outer, middle, inner = colors or (DEEP_PURPLE, MAGENTA, PALE)
+        pygame.draw.lines(surface, outer, False, points, 6)
+        pygame.draw.lines(surface, middle, False, points, 3)
+        pygame.draw.lines(surface, inner, False, points, 1)
 
     def _render_portals(self, surface, camera_offset):
         for portal in self.portals:
             t = min(1.0, portal["time"] / self.SUMMON_WARN)
             x = int(portal["x"] - camera_offset[0])
             y = int(portal["y"] - camera_offset[1])
-            if portal["kind"] is KillerCrystal:  # Tor in der Luft
+            if portal["kind"] in AIR_KINDS:  # Tor in der Luft
                 r = int(8 + 14 * t)
                 pygame.draw.circle(surface, BLACK_PURPLE, (x, y), r)
                 pygame.draw.circle(surface, MAGENTA if int(self.time * 12) % 2 else PURPLE, (x, y), r, 3)
@@ -2079,11 +2918,19 @@ class Corruptor(Boss):
             width = max(1, int(2 + 5 * progress))
             if r > width:
                 pygame.draw.circle(surface, color, (int(x - ox), int(y - oy)), r, width)
-        for x, y, age in self.strikes:
-            self._draw_bolt(surface, (self.slimer.x - ox, self.slimer.y - oy) if self.slimer else (x - ox, 0),
-                            (x - ox, y - oy), 14)
+        origin = self._strike_origin() if self.strikes else None
+        for x, y, age in self.strikes:  # Blitze aus der Brust in den Boden (Verwandlung)
+            start = (origin.x - ox, origin.y - oy) if origin is not None else (x - ox, 0)
+            self._draw_bolt(surface, start, (x - ox, y - oy), 14)
+        if self.bolts and self.state in FIGHT_STATES:
+            chest = self.chest()
+            for bolt in self.bolts:
+                if int(bolt["age"] / 0.04) % 3 != 2:  # flackert
+                    self._draw_bolt(surface, (chest.x - ox, chest.y - oy), (bolt["to"].x - ox, bolt["to"].y - oy), 12,
+                                    segments=max(6, int(chest.distance_to(bolt["to"]) / 45)))
         self._render_lasers(surface, camera_offset)
         self._render_columns(surface, camera_offset)
+        self._render_bombs(surface, camera_offset)
         self._render_slam_mark(surface, camera_offset)
         for wave in self.waves:
             self._render_wave(surface, wave, camera_offset)
@@ -2091,32 +2938,76 @@ class Corruptor(Boss):
             self._render_heart(surface, heart, camera_offset)
         for shot in self.shots:
             shot.render(surface, camera_offset)
-        for piece in self.debris:
-            image = pygame.transform.rotate(piece["image"], piece["angle"])
-            surface.blit(image, (int(piece["position"].x - ox - image.get_width() / 2),
-                                 int(piece["position"].y - oy - image.get_height() / 2)))
+
+    def _render_bombs(self, surface, camera_offset):
+        """Blitzbomben (dunkle Kugeln mit lila Kern, Blitze knistern um sie herum - am Boden blinken sie
+        immer schneller, ein Ring zeigt, wie weit die Explosion reicht) und ihre Explosionen"""
+        ox, oy = camera_offset
+        r = self.BOMB_SIZE
+        if Corruptor._bomb_glow is None:
+            Corruptor._bomb_glow = make_glow(9, 3, MAGENTA, 150)
+        glow = Corruptor._bomb_glow
+        for bomb in self.bombs:
+            if not bomb["landed"]:  # hier landet sie gleich: ein blinkendes Ziel am Boden
+                to = bomb["to"]
+                mark = pygame.Rect(0, 0, 2 * r + 14, 8)
+                mark.center = (int(to.x - ox), int(to.y + r - oy))
+                pygame.draw.ellipse(surface, MAGENTA if int(self.time * 10) % 2 else DEEP_PURPLE, mark, 2)
+            if not bomb["thrown"]:
+                continue
+            x, y = int(bomb["pos"].x - ox), int(bomb["pos"].y - oy)
+            heat = self._bomb_heat(bomb)
+            blink = int(self.time * (5 + 22 * heat) + bomb["spin"]) % 2 == 0
+            if bomb["landed"]:  # Warn-Ring: so weit reichen gleich die Blitze
+                pygame.draw.circle(surface, (MAGENTA if blink else DEEP_PURPLE), (x, y), self.BOMB_RADIUS, 2)
+            if blink or not bomb["landed"]:
+                surface.blit(glow, (x - glow.get_width() // 2, y - glow.get_height() // 2))
+            pygame.draw.circle(surface, BLACK_PURPLE, (x, y), r)  # (Radius 7: genau 14 x 14 Pixel)
+            pygame.draw.circle(surface, DARK_PURPLE, (x, y), r - 1)
+            pygame.draw.circle(surface, MAGENTA if blink else PURPLE, (x, y), r - 1, 2)
+            pygame.draw.circle(surface, PALE if blink else LIGHT_PURPLE, (x, y), int(r * 0.4 + 2 * heat))
+            for k in range(2 + int(3 * heat)):  # kleine Blitze springen um sie herum
+                angle = bomb["spin"] + k * 2.4 + random.uniform(-0.4, 0.4)
+                length = r + random.uniform(3, 8 + 8 * heat)
+                a = (x + math.cos(angle) * r * 0.6, y + math.sin(angle) * r * 0.6)
+                b = (x + math.cos(angle) * length, y + math.sin(angle) * length)
+                mid = ((a[0] + b[0]) / 2 + random.uniform(-3, 3), (a[1] + b[1]) / 2 + random.uniform(-3, 3))
+                pygame.draw.lines(surface, MAGENTA, False, [a, mid, b], 2)
+                pygame.draw.lines(surface, PALE, False, [a, mid, b], 1)
+        for blast in self.blasts:
+            t = blast["age"] / self.BOMB_BLAST
+            x, y = blast["x"] - ox, blast["y"] - oy
+            if blast["age"] < 0.06:  # Lichtblitz
+                pygame.draw.circle(surface, PALE, (int(x), int(y)), int(self.BOMB_RADIUS * 0.55))
+            if int(blast["age"] / 0.03) % 3 == 2:  # die Blitze flackern
+                continue
+            reach = self.BOMB_RADIUS * (0.7 + 0.4 * min(1.0, t * 3))
+            for angle in blast["bolts"]:
+                self._draw_bolt(surface, (x, y), (x + math.cos(angle) * reach, y + math.sin(angle) * reach), 7,
+                                segments=4)
 
     def _render_wave(self, surface, wave, camera_offset):
         """Schockwelle: ein lila Wellenkamm mit weiß glühender Spitze, dahinter eine glühende Spur am
         Boden. Der Kamm sitzt genau auf der Trefferfläche (_wave_rect) - der Schweif hinten ist nur Glut."""
         art = self._art
         right = wave["dir"] > 0
+        pixel = self._wave_pixel(wave)  # sie wächst, je weiter sie kommt
         rect = self._wave_rect(wave).move(-camera_offset[0], -camera_offset[1])
         # glühende Spur am Boden (wird nach hinten dunkler)
-        tail = WAVE_BODY * WAVE_PIXEL
+        tail = WAVE_BODY * pixel
         edge = rect.left - tail if right else rect.right + tail  # hier hört der Schweif der Welle auf
         for k, color in enumerate((MAGENTA, PURPLE, DEEP_PURPLE, DARK_PURPLE)):
-            length = 14 + k * 4
+            length = (14 + k * 4) * pixel // WAVE_PIXEL
             x = edge - length if right else edge
             edge = edge - length if right else edge + length
-            surface.fill(color, (int(x), rect.bottom - 4, length, 4))
-        glow = art["wave_glow"]
-        crest = (rect.right - 6, rect.top + 6) if right else (rect.left + 6, rect.top + 6)
+            surface.fill(color, (int(x), rect.bottom - pixel, length, pixel))
+        glow = art["wave_glow"][pixel]
+        crest = (rect.right - 1.5 * pixel, rect.top + 1.5 * pixel) if right else (rect.left + 1.5 * pixel, rect.top + 1.5 * pixel)
         surface.blit(glow, (int(crest[0] - glow.get_width() / 2), int(crest[1] - glow.get_height() / 2)))
         frame = int(self.time * 14 + wave["x"] * 0.02) % len(WAVE_FRAMES)
         hot = wave["age"] < 0.08 or (int(self.time * 30) % 7 == 0)  # blitzt kurz weiß auf
-        image = (art["wave_hot"] if hot else art["wave"])[right][frame]
-        x = rect.left - WAVE_BODY * WAVE_PIXEL if right else rect.left
+        image = (art["wave_hot"] if hot else art["wave"])[pixel][right][frame]
+        x = rect.left - WAVE_BODY * pixel if right else rect.left
         surface.blit(image, (int(x), rect.bottom - image.get_height()))
 
     def _render_slam_mark(self, surface, camera_offset):
@@ -2129,6 +3020,9 @@ class Corruptor(Boss):
         locked = data.get("phase") != "rise"
         color = (PALE if int(self.time * 24) % 2 else MAGENTA) if locked else (MAGENTA if int(self.time * 8) % 2 else PURPLE)
         half = self.get_hitbox().width // 2
+        if data.get("phase") in ("rise", "lock") and int(self.time * 24) % 3:  # Ziel-Linie aus der Brust
+            chest = self.chest()
+            pygame.draw.line(surface, color, (chest.x - camera_offset[0], chest.y - camera_offset[1]), (x, y), 2)
         rect = pygame.Rect(x - half, y - 9, 2 * half, 18)
         pygame.draw.ellipse(surface, BLACK_PURPLE, rect.inflate(8, 6))
         pygame.draw.ellipse(surface, color, rect, 4)
@@ -2140,11 +3034,12 @@ class Corruptor(Boss):
     def _render_lasers(self, surface, camera_offset):
         if not self.lasers:
             return
-        origin = self.eye()
+        origin = self.chest()
         a = (origin.x - camera_offset[0], origin.y - camera_offset[1])
         for laser in self.lasers:
-            end = self._laser_end(origin, laser["angle"])
+            end, normal = self._laser_hit(origin, laser["angle"])
             b = (end.x - camera_offset[0], end.y - camera_offset[1])
+            old_clip = self._clip_behind(surface, b, normal)  # nichts geht in den Block hinein
             if laser["phase"] == "aim":  # dünne flackernde Ziel-Linie
                 if int(self.time * 24) % 3:
                     pygame.draw.line(surface, MAGENTA, a, b, 2)
@@ -2154,25 +3049,70 @@ class Corruptor(Boss):
                 wobble = random.randint(-2, 2)
                 for color, width in ((DARK_PURPLE, 26), (DEEP_PURPLE, 20), (PURPLE, 14), (LIGHT_PURPLE, 8), (PALE, 4)):
                     pygame.draw.line(surface, color, a, b, max(1, width + wobble))
-                pygame.draw.circle(surface, PALE, (int(b[0]), int(b[1])), 10 + wobble)
+                # EINSCHLAG auf der Oberfläche: Lichtfleck, Blitze zucken über den Block
+                glow = self._art["eye"][2]
+                surface.blit(glow, (int(b[0] - glow.get_width() / 2), int(b[1] - glow.get_height() / 2)))
+                for color, radius in ((MAGENTA, 20), (LIGHT_PURPLE, 14), (PALE, 8)):
+                    pygame.draw.circle(surface, color, (int(b[0]), int(b[1])), radius + wobble)
+                if normal is not None:
+                    tangent = pygame.Vector2(-normal.y, normal.x)
+                    for _ in range(2):
+                        reach = tangent * random.choice((-1, 1)) * random.uniform(24, 56) + normal * random.uniform(0, 8)
+                        self._draw_bolt(surface, b, (b[0] + reach.x, b[1] + reach.y), 6, segments=4)
+            surface.set_clip(old_clip)
 
     def _render_columns(self, surface, camera_offset):
         ox, oy = camera_offset
         top = -oy  # Oberkante des Levels auf dem Bildschirm
+        for scorch in self.scorches:  # Brandstelle: glüht nach, wird dunkler und kleiner
+            k = 1 - scorch[2] / self.SCORCH_TIME
+            sx, sy = int(scorch[0] - ox), int(scorch[1] - oy)
+            for color, width, height in ((DARK_PURPLE, 44, 4), (PURPLE if k > 0.5 else DEEP_PURPLE, 28, 4),
+                                         (PALE if k > 0.7 else MAGENTA, 12, 4)):
+                w = int(width * (0.4 + 0.6 * k)) // 4 * 4
+                if w > 0:
+                    surface.fill(color, (sx - w // 2, sy - height, w, height))
         for column in self.columns:
             x = int(column["x"] - ox)
             if column["time"] < 0:
                 continue
+            ground = column.get("ground", self.ground_y) - oy
+            old_clip = surface.get_clip()  # nichts geht in den Boden hinein
+            surface.set_clip(old_clip.clip(pygame.Rect(0, 0, surface.get_width(), int(ground))))
             if column["time"] < self.COLUMN_WARN:  # Warnung: flackernde Linie und Glühen am Boden
                 if int(self.time * 20) % 2:
-                    pygame.draw.line(surface, MAGENTA, (x, top), (x, self.ground_y - oy), 2)
+                    pygame.draw.line(surface, MAGENTA, (x, top), (x, ground), 2)
                 glow = self._art["eye"][2]
-                surface.blit(glow, (x - glow.get_width() // 2, int(self.ground_y - oy - glow.get_height() / 2)))
+                surface.blit(glow, (x - glow.get_width() // 2, int(ground - glow.get_height() / 2)))
             else:
-                wobble = random.randint(-2, 2)
-                for color, width in ((DARK_PURPLE, 26), (DEEP_PURPLE, 20), (PURPLE, 14), (LIGHT_PURPLE, 8), (PALE, 4)):
-                    w = max(1, width + wobble)
-                    surface.fill(color, (x - w // 2, top, w, int(self.ground_y - oy - top)))
+                self._render_column_beam(surface, column, x, top, ground, column["time"] - self.COLUMN_WARN)
+            surface.set_clip(old_clip)
+
+    def _render_column_beam(self, surface, column, x, top, ground, t):
+        """Ein Strahl vom Laser-Gitter: schießt von oben herab und schlägt auf dem Boden ein"""
+        bottom = top + (ground - top) * min(1.0, t / self.COLUMN_DROP)  # schießt von oben herab
+        # oben am Bildschirmrand abschneiden: fill() schiebt ein Rechteck, das über dem Bildschirm
+        # anfängt, sonst nur nach unten (dann ginge der Strahl um so viel in den Boden hinein)
+        start = max(top, 0)
+        wobble = random.randint(-2, 2)
+        for color, width in ((DARK_PURPLE, 26), (DEEP_PURPLE, 20), (PURPLE, 14), (LIGHT_PURPLE, 8), (PALE, 4)):
+            w = max(1, width + wobble)
+            if bottom > start:
+                surface.fill(color, (x - w // 2, start, w, int(bottom - start)))
+        if not column.get("hit"):
+            return
+        # EINSCHLAG: ein Lichtfleck spritzt am Boden auseinander, Blitze zucken über den Boden
+        glow = self._art["eye"][2]
+        surface.blit(glow, (x - glow.get_width() // 2, int(ground - glow.get_height() / 2)))
+        fresh = max(0.0, 1 - t / 0.15)  # gleich nach dem Einschlag am größten
+        for color, width, height in ((DEEP_PURPLE, 64, 8), (MAGENTA, 48, 12), (LIGHT_PURPLE, 32, 16), (PALE, 16, 20)):
+            w = int(width * (0.7 + 0.5 * fresh)) // 4 * 4
+            h = int(height * (0.6 + 0.6 * fresh)) // 4 * 4
+            surface.fill(color, (x - w // 2, int(ground - h), w, h))
+        for _ in range(2):
+            side = random.choice((-1, 1))
+            end = (x + side * random.uniform(24, 60), ground - random.uniform(0, 10))
+            self._draw_bolt(surface, (x, ground - 3), end, 7, segments=4)
 
     def _render_heart(self, surface, heart, camera_offset):
         art = self._art

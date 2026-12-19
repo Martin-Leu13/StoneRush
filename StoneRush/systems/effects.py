@@ -9,6 +9,9 @@ drübergelegt - so läuft es auch im Browser auf dem Handy flüssig.
 - grünes Leuchten ums Portal
 - weiche Schatten der Blöcke nach rechts unten
 
+Auch in den Editoren (level_editor.py und CUSTOM LEVELS -> CREATE, screens/level_maker.py):
+dort derselbe Himmel (world/sky.py), Schatten und Portal-Leuchten wie im Spiel.
+
 Ausschalten: config.EFFECTS = False
 """
 import math
@@ -274,8 +277,9 @@ class BlockShadows:
     """Schatten-Stücke: Ein Block wirft seinen Schatten nach rechts unten, aber nur auf freie
     Felder daneben (so überlappen sich die Schatten nie und werden nirgends doppelt dunkel)"""
 
-    def __init__(self, block_size):
-        s, b = SHADOW_OFFSET, int(block_size)
+    def __init__(self, block_size, offset=SHADOW_OFFSET):
+        """offset: so weit fällt der Schatten (im verkleinerten Editor weniger weit)"""
+        s, b = int(offset), int(block_size)
         color = (0, 0, 16, SHADOW_ALPHA)
         self.right = pygame.Surface((s, b - s), pygame.SRCALPHA)
         self.bottom = pygame.Surface((b - s, s), pygame.SRCALPHA)
@@ -283,13 +287,21 @@ class BlockShadows:
         for piece in (self.right, self.bottom, self.corner):
             piece.fill(color)
         self.block_size = b
+        self.offset = s
 
     def render(self, surface, x, y, free_right, free_below, free_corner):
         """Schatten für einen Block an Bildschirm-Position x, y"""
-        b, s = self.block_size, SHADOW_OFFSET
+        b, s = self.block_size, self.offset
         if free_right:
             surface.blit(self.right, (x + b, y + s))
         if free_below:
             surface.blit(self.bottom, (x + s, y + b))
         if free_corner:
             surface.blit(self.corner, (x + b, y + b))
+
+
+def shadow_sides(is_solid, col, row):
+    """Für einen Block: (rechts, unten, rechts unten) frei? - None, wenn rundherum alles voll ist
+    (dann fällt kein Schatten). is_solid(col, row): ist dort ein Block?"""
+    free = (not is_solid(col + 1, row), not is_solid(col, row + 1), not is_solid(col + 1, row + 1))
+    return free if any(free) else None

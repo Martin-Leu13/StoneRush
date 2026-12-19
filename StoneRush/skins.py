@@ -17,9 +17,13 @@ Spuren (was der Stein beim Dash hinter sich lässt):
 - LIGHTNING  rote Blitz-Laser-Spur (animiert) - erst, wenn der 1. Boss (Lord Slimer) besiegt ist
 - LEAVES     schießt nur Blätter heraus - erst, wenn der 2. Boss (Wild Empress) besiegt ist
 - MAGIC DUST babyblauer, glitzernder Staub (wie bei den Wächtern der Zauberberge) - erst, wenn
-             Level 50 geschafft ist ("level")
+             der 5. Boss (Super Crystal) besiegt ist (oder Level 50 geschafft, siehe progress.py:
+             has_defeated)
 - WRONG LEVEL rote Funken - dieselben, die ein gesperrtes Level versprüht, wenn man es anklickt.
              Erst, wenn man 100 Mal auf gesperrte Level geklickt hat ("locked_clicks")
+- CORRUPTED  die verseuchte Welt hinter dem Stein: ein schwarz-lila Flammen-Schweif mit lila Blitz,
+             flackernde verseuchte Pixel, lila Blitze und Funken, ab und zu ein weißer Splitter von
+             THE CUBE - erst, wenn THE CORRUPTOR (der Endboss, Level FINAL) besiegt ist
 
 Was man gewählt hat, steht im Spielstand (progress.py: "skin" und "trail"). Das Spiel merkt es sich
 hier, sobald es startet (choose_from) - jeder neue Stein (entities/player.py) sieht dann so aus.
@@ -43,8 +47,9 @@ TRAILS = [
     {"id": "standard", "name": "STANDARD", "boss": None},
     {"id": "lightning", "name": "LIGHTNING", "boss": "slimer"},
     {"id": "leaves", "name": "LEAVES", "boss": "empress"},
-    {"id": "magic_dust", "name": "MAGIC DUST", "boss": None, "level": 50},
+    {"id": "magic_dust", "name": "MAGIC DUST", "boss": "crystal"},
     {"id": "wrong_level", "name": "WRONG LEVEL", "boss": None, "locked_clicks": 100},
+    {"id": "corrupted", "name": "CORRUPTED", "boss": "corruptor"},
 ]
 
 # Belohnungen fürs Durchhalten: so heißt der Zähler im Spielstand (progress.py) - und was man tun muss.
@@ -53,7 +58,7 @@ COUNTERS = {"deaths": "DIE {} TIMES TO UNLOCK", "locked_clicks": "CLICK LOCKED L
             "followers": "GET {} FOLLOWERS TO UNLOCK"}
 
 BOSS_NAMES = {"slimer": "LORD SLIMER", "empress": "WILD EMPRESS", "demon": "WALL DEMON",
-              "sphere": "MUMMIFIED SPHERE", "crystal": "SUPER CRYSTAL"}
+              "sphere": "MUMMIFIED SPHERE", "crystal": "SUPER CRYSTAL", "corruptor": "THE CORRUPTOR"}
 
 DEFAULT = "standard"
 GIFT_OWNER = "VEXTAIL"  # ihm gehören Skins mit "gift" - und jedem, dem er folgt

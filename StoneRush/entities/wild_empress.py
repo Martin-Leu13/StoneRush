@@ -34,6 +34,7 @@ from entities.boss import Boss, make_glow
 from entities.forest_guard import ForestGuard, LeafParticle, make_light
 from sprite_manager import SpriteManager
 import config
+import sound_effects
 
 WHITE = (255, 255, 255)
 GLOW = (60, 255, 100)  # ihr Leuchten (sattes Grün)
@@ -183,6 +184,8 @@ class WildEmpress(Boss):
     DROPS_SLIMES = False
     SPARK_COLORS = MOTE_COLORS
     HIT_COLORS = [WHITE, LEAF_LIGHT, GOLD]
+    SHOT_SOUND = "leaf_shot"  # Rasiermesser-Blätter
+    ALERT_SOUND = "boss_alert"  # der Kampf beginnt
 
     # Stellen in ihrem Bild (Grafik-Pixel im 34 x 33-Bild, nach links schauend - siehe make_empress.py)
     BODY = (1, 5, 16, 26)  # Körper ohne Krone und Flügel (x, y, Breite, Höhe): hier trifft das Rammen
@@ -539,6 +542,7 @@ class WildEmpress(Boss):
                 self._sparks(point, 6, speed=170)
                 if random.random() < 0.4:
                     self.rings.append([point.x, point.y, 0.0, 0.3, random.uniform(16, 30), LIGHT_GOLD])
+                    sound_effects.play("guard_poof", volume=0.3, limit=2)
             if t >= self.BREAK_TIME:
                 self._dissolve()
         if t >= self.DEATH_TIME:
@@ -550,6 +554,8 @@ class WildEmpress(Boss):
         c = self.body_center()
         self.screen_flash = self.FLASH_TIME
         self.shake = 10
+        sound_effects.play("guard_poof", volume=0.9)
+        sound_effects.play("blast", volume=0.4)
         self.rings.append([c.x, c.y, 0.0, 0.8, 340.0, (120, 255, 80)])
         self.rings.append([c.x, c.y, 0.0, 0.55, 180.0, GLOW])
         self.rings.append([c.x, c.y, 0.0, 0.4, 90.0, GOLD])

@@ -4,7 +4,11 @@ CUSTOM LEVELS (screens/custom_screens.py) gibt es erst ab dem geschafften Level 
 ein Schloss darauf. ACCOUNT zeigt einen selbst, mit den SKINS (screens/skin_screen.py) - ist dort
 etwas NEU freigeschaltet, hat ACCOUNT einen roten Punkt.
 Oben links steht, wer spielt - anklicken (oder Pfeil hoch + ENTER) wechselt den Spieler
-(screens/profile_screen.py).
+(screens/profile_screen.py). Oben rechts: LORE, die Geschichte als altes Buch (screens/lore_screen.py) -
+von Anfang an, nur die letzten Kapitel sind versiegelt, bis THE CORRUPTOR besiegt ist. Roter Punkt: das
+Buch wurde noch nie aufgeschlagen, oder das Ende ist frei und noch ungelesen. Daneben SETTINGS (mit
+Zahnrad): Sprache und Steuerung (screens/settings_screen.py). Oben wechseln Pfeil links / rechts zwischen
+den Knöpfen.
 """
 import math
 import pygame
@@ -17,6 +21,7 @@ from world.sky import Sky
 import community
 import skins
 import config
+from screens import lore_screen
 
 TITLE = "ROCK RUSH"
 TITLE_SCALE = 9  # ein Schrift-Pixel = 9 Bildschirm-Pixel
@@ -33,7 +38,8 @@ class TitleScreen(BaseScreen):
         self.focus = 0  # 0 = PLAY, 1 = CUSTOM LEVELS, 2 = ACCOUNT, 3 = EXIT, zuletzt der Spieler-Knopf oben links
         self.sparks = Sparks()
         self.delayed = Delayed()
-        self.locked_timer = 0.0  # zeigt kurz "BEAT LEVEL 10 ...", wenn man das gesperrte CUSTOM LEVELS drückt
+        self.locked_timer = 0.0  # zeigt kurz "BEAT LEVEL 10 ...", wenn man etwas Gesperrtes drückt
+        self.locked_text = ""
         self.custom_locked = not community.custom_unlocked(getattr(game, "progress", None))
         center_x = config.WINDOW_WIDTH // 2
         # oben PLAY, darunter eine Reihe (im Browser kann man das Spiel nicht beenden -> kein EXIT)
@@ -59,6 +65,18 @@ class TitleScreen(BaseScreen):
             width = max(150, len(name) * 6 * scale + 36)
             self.buttons.append(Button(name, (48 + width // 2, 40), size=(width, 48), scale=scale))
             self.actions.append(game.show_profiles)
+        # SETTINGS (oben, links neben LORE): Sprache und Steuerung - vorne ein Zahnrad. So breit wie der
+        # (übersetzte) Text, aber nicht bis zum Spieler-Knopf (der ist höchstens bis x = 304 breit)
+        right = config.WINDOW_WIDTH - 48 - 138 - 14
+        settings_width = max(170, min(right - 318, pixel_font.text_width("SETTINGS", 3) + 90))
+        self.settings_button = Button("SETTINGS", (right - settings_width // 2, 40), size=(settings_width, 48),
+                                      scale=fit_scale("SETTINGS", settings_width - 90, 3))
+        self.buttons.append(self.settings_button)
+        self.actions.append(game.show_settings)
+        # LORE (oben rechts): die Geschichte als altes Buch
+        self.lore_button = Button("LORE", (config.WINDOW_WIDTH - 48 - 69, 40), size=(138, 48), scale=3)
+        self.buttons.append(self.lore_button)
+        self.actions.append(game.show_lore)
 
     def show(self):
         sprite_manager = SpriteManager()
@@ -95,10 +113,13 @@ class TitleScreen(BaseScreen):
         elif event.type == pygame.KEYDOWN:
             if event.key == pygame.K_TAB:
                 self.focus = (self.focus + 1) % len(self.buttons)
-            elif event.key == pygame.K_RIGHT:
-                self.focus = (self.focus + 1) % self.main_count if self.focus < self.main_count else 0
-            elif event.key == pygame.K_LEFT:
-                self.focus = (self.focus - 1) % self.main_count if self.focus < self.main_count else 0
+            elif event.key in (pygame.K_RIGHT, pygame.K_LEFT):
+                step = 1 if event.key == pygame.K_RIGHT else -1
+                if self.focus < self.main_count:
+                    self.focus = (self.focus + step) % self.main_count
+                else:  # oben: Spieler <-> LORE
+                    top = len(self.buttons) - self.main_count
+                    self.focus = self.main_count + (self.focus - self.main_count + step) % top
             elif event.key == pygame.K_UP:
                 if 0 < self.focus < self.main_count:
                     self.focus = 0  # aus der unteren Reihe hoch zu PLAY
@@ -118,8 +139,13 @@ class TitleScreen(BaseScreen):
     def _custom(self):
         if self.custom_locked:
             self.locked_timer = 2.8
+            self.locked_text = f"BEAT LEVEL {community.UNLOCK_LEVEL} TO UNLOCK CUSTOM LEVELS"
         else:
             self.game.show_custom()
+
+    def lore_is_new(self):
+        """Roter Punkt an LORE: noch nie aufgeschlagen - oder das Ende ist frei und noch ungelesen"""
+        return lore_screen.is_new(getattr(self.game, "progress", None))
 
     # ------------------------------------------------------------- Update/Render
 
@@ -154,8 +180,7 @@ class TitleScreen(BaseScreen):
             draw_icon(surface, "star", (custom.rect.x + 24, custom.rect.centery + (6 if custom.pressed else 0) - 1), 3,
                       colors={"w": (255, 255, 255)})
         if self.locked_timer > 0:
-            text = f"BEAT LEVEL {community.UNLOCK_LEVEL} TO UNLOCK CUSTOM LEVELS"
-            draw_text(surface, text, (config.WINDOW_WIDTH // 2, 406), 2, (255, 255, 255), (255, 0, 13),
+            draw_text(surface, self.locked_text, (config.WINDOW_WIDTH // 2, 406), 2, (255, 255, 255), (255, 0, 13),
                       min(1.0, self.locked_timer * 2))
         if skins.new_keys(getattr(self.game, "progress", None)):  # NEU im Skin-Menü: roter Punkt
             account = self.account_button
@@ -164,6 +189,12 @@ class TitleScreen(BaseScreen):
         if len(self.buttons) > self.main_count:  # vor dem Namen: Männchen (wer spielt)
             player_button = self.buttons[self.main_count]
             draw_icon(surface, "player", (24, player_button.rect.centery), 3)
+        gear = self.settings_button  # vor SETTINGS: ein Zahnrad
+        draw_icon(surface, "gear", (gear.rect.x + 24, gear.rect.centery + (6 if gear.pressed else 0) - 1), 3)
+        lore = self.lore_button  # hinter LORE: ein Buch
+        draw_icon(surface, "book", (config.WINDOW_WIDTH - 24, lore.rect.centery), 3)
+        if self.lore_is_new():
+            draw_new_dot(surface, (lore.rect.right - 4, lore.rect.top + 4 + (6 if lore.pressed else 0)), self.time)
         self.sparks.render(surface)
 
         if self.uses_touch():

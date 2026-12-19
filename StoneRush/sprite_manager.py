@@ -3,6 +3,7 @@ Sprite Manager for loading and managing game sprites
 """
 import pygame
 import os
+import math
 import config
 from world.biome import BIOMES
 
@@ -18,6 +19,28 @@ def _without_green(image):
             if image.get_at((x, y))[:3] == GREEN_BACKGROUND:
                 image.set_at((x, y), (0, 0, 0, 0))
     return image
+
+
+def art_pixels(image):
+    """Martins Pixel-Art in ihrer echten Auflösung: ein Kästchen ist im Bild mehrere Pixel groß
+    (THE CUBE: 112 x 112 Pixel, Kästchen 4 x 4 - also 28 x 28 Kästchen). Wie groß, wird nachgemessen:
+    da, wo die Farbe wechselt. Von jedem Kästchen ein Pixel aus der Mitte - so bleibt alles genau wie
+    im Original (auch symmetrisch)"""
+    w, h = image.get_size()
+    step = math.gcd(w, h)
+    for y in range(h):
+        for x in range(1, w):
+            if image.get_at((x, y)) != image.get_at((x - 1, y)):
+                step = math.gcd(step, x)
+    for x in range(w):
+        for y in range(1, h):
+            if image.get_at((x, y)) != image.get_at((x, y - 1)):
+                step = math.gcd(step, y)
+    tiny = pygame.Surface((w // step, h // step), pygame.SRCALPHA)
+    for x in range(w // step):
+        for y in range(h // step):
+            tiny.set_at((x, y), image.get_at((x * step + step // 2, y * step + step // 2)))
+    return tiny
 
 
 class SpriteManager:
@@ -159,6 +182,12 @@ class SpriteManager:
                   if os.path.exists(os.path.join(assets_path, name))]
         if frames:
             self._sprites["guard_frames"] = frames
+
+        # SLIMERS MINION (Welt 6): Lord Slimers kleiner Helfer - zwei Bilder, das Feuer flackert
+        frames = [load(name) for name in ("minion1.png", "minion2.png")
+                  if os.path.exists(os.path.join(assets_path, name))]
+        if frames:
+            self._sprites["minion_frames"] = frames
 
         # Wild Empress (Boss von Welt 2, erzeugt mit make_empress.py): Flügel ausgebreitet / unten
         frames = [load(name) for name in ("wild_empress1.png", "wild_empress2.png")

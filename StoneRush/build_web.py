@@ -32,7 +32,8 @@ EXCLUDE_SCRIPTS = {"level_editor.py", "build_web.py", "extract_blocks.py", "proc
                    "level_extend.py", "make_portal.py", "make_empress.py", "make_background3.py",
                    "make_space.py",  # braucht numpy (nur am PC: rechnet assets/space_sky.png aus)
                    "make_sounds.py",  # braucht numpy (nur am PC: rechnet assets/sounds/*.wav aus)
-                   "music_fix.py"}  # braucht 'wave' (gibt es im Browser nicht) - die .ogg sind schon korrigiert
+                   "music_fix.py",  # braucht 'wave' (gibt es im Browser nicht) - die .ogg sind schon korrigiert
+                   "make_font_ja.py"}  # braucht die Schrift-Datei in fonts/ (nur am PC: schreibt screens/pixel_font_ja.py)
 # Ordner mit Spiel-Code
 CODE_PACKAGES = ["entities", "screens", "systems", "world"]
 # Musik: wird für den Browser in das viel kleinere OGG-Format umgewandelt

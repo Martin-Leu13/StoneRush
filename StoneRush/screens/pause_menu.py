@@ -11,6 +11,7 @@ import math
 import pygame
 from screens.ui import Button, Delayed, Sparks, draw_text, panel, add_halo, GLOW_GOLD, U
 import config
+import settings
 
 OPEN_TIME = 0.28  # so lange gleitet das Menü herein
 
@@ -103,7 +104,7 @@ class PauseMenu:
         if self.delayed.busy:
             return
         if event.type == pygame.KEYDOWN:
-            if event.key in (pygame.K_p, pygame.K_ESCAPE):
+            if event.key == pygame.K_ESCAPE or settings.current().is_key(event.key, "pause"):
                 self._activate(0)  # RESUME
             elif event.key in (pygame.K_UP, pygame.K_w):
                 self.focus = (self.focus - 1) % len(self.buttons)
@@ -154,5 +155,7 @@ class PauseMenu:
             button.rect = original
         self.sparks.render(surface)
         if not self.screen.uses_touch():
-            draw_text(surface, "P / ESC: RESUME", (box.centerx, box.bottom + 2 * U + 18 + drop), 2,
+            pause_keys = settings.current().keys_for("pause")  # (SETTINGS: vielleicht nicht mehr P)
+            hint = f"{settings.key_name(pause_keys[0])} / ESC: RESUME" if pause_keys else "ESC: RESUME"
+            draw_text(surface, hint, (box.centerx, box.bottom + 2 * U + 18 + drop), 2,
                       (180, 180, 180))

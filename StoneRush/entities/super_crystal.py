@@ -38,6 +38,7 @@ from entities.killer_crystal import (KillerCrystal, pixel_art, make_shine_frames
 from sprite_manager import SpriteManager
 from systems.effects import make_glow as soft_glow
 import config
+import sound_effects
 
 PALE = (255, 236, 246)  # fast weiß, ein Hauch rosa (Sterne, Blitze)
 BRIGHT_PINK = (255, 120, 180)
@@ -147,6 +148,9 @@ class SuperCrystal(Boss):
     MAP_COLORS = (PINK, YELLOW)
     DROPS_SLIMES = False  # (er beschwört Killer Crystals, keine Schleime)
     SHOT_CLASS = CrystalShard
+    SHOT_SOUND = "crystal_shot"  # Splitter
+    ALERT_SOUND = "boss_alert"  # der Kampf beginnt
+    HIT_SOUND = "crystal_shatter"  # gerammt: Glas klirrt
     SPARK_COLORS = SPARKS
     HIT_COLORS = [WHITE, YELLOW, PINK]
     EXPLOSION_COLORS = [WHITE, PALE, PINK, PEACH, YELLOW, CORAL]
@@ -376,6 +380,7 @@ class SuperCrystal(Boss):
         """Kristall-Stern ankündigen: Er funkelt hell auf ..."""
         warn = self._cfg("NOVA_WARN")
         self.nova = warn
+        sound_effects.play("nova", volume=0.5)
         self.busy = max(self.busy, warn + 0.4)
         self.cast_glow = max(self.cast_glow, warn)
         for _ in range(6):
@@ -541,6 +546,7 @@ class SuperCrystal(Boss):
 
     def _blow_up(self):
         super()._blow_up()
+        sound_effects.play("crystal_shatter", volume=0.8)
         glitter_burst(self.particle_system, self.center(), 70, 330, lifetime=(0.8, 1.8))
 
     def _make_debris(self):

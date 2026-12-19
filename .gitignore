@@ -44,6 +44,10 @@ Thumbs.db
 StoneRush/save.json
 StoneRush/profiles.json
 StoneRush/community.json
+StoneRush/settings.json
+
+# StoneRush: große Schrift-Datei (nur zum Erzeugen von screens/pixel_font_ja.py, siehe fonts/README.txt)
+StoneRush/fonts/*.ttf
 
 # StoneRush: Martins geheimer VEXTAIL-Schlüssel (gifts.py) - niemals hochladen
 StoneRush/GEHEIM_*

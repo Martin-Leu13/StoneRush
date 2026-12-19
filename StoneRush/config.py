@@ -242,9 +242,27 @@ SHOOTER_SHOT_INTERVAL = 1.5  # s Pause nach jedem Schuss
 SHOOTER_SHOT_SPEED = 240.0  # px/s: so schnell fliegen seine Kugeln (Lord Slimers: 310)
 SHOOTER_SHOT_LEAD = 0.5  # zielt etwas dahin, wo der Stein gleich ist (wie BOSS_SHOT_LEAD)
 
+# SLIMERS MINION (entities/slimer_minion.py): Lord Slimers kleiner Helfer in einer fliegenden Untertasse
+MINION_SPRITE_SCALE = 2  # minion1.png / minion2.png (28 x 28 Pixel) -> doppelt so groß (Pixel wie die Schleime)
+MINION_FRAME_TIME = 0.07  # s: so schnell wechseln die beiden Bilder (das Feuer flackert - wie bei Lord Slimer)
+MINION_WAKE_RANGE = 420.0  # px: so nah (waagrecht) muss der Stein kommen, damit er losfliegt ...
+MINION_WAKE_RANGE_Y = 320.0  # px: ... und höchstens so weit darüber/darunter
+MINION_LOSE_RANGE = 800.0  # px: ist der Stein so weit weg, fliegt er zurück an seinen Platz
+MINION_SPEED = 115.0  # px/s: so schnell kommt er auf den Stein zu (Stein: 200 - man kann wegrennen)
+MINION_KEEP_DISTANCE = (90.0, 150.0)  # px: so nah kommt er heran (zufällig dazwischen), dann schießt er von dort
+MINION_HOVER_ABOVE = 1.5  # Blöcke: so hoch über dem Stein schwebt er dabei
+MINION_RANGE = 400.0  # px: so nah muss der Stein sein (und keine Wand dazwischen), damit er schießt
+MINION_CHARGE_TIME = 0.5  # s: so lange glüht er rot auf, bevor die Kugel losfliegt
+MINION_SHOT_INTERVAL = (1.6, 2.6)  # s Pause nach jedem Schuss (zufällig dazwischen)
+MINION_SHOT_SPEED = 220.0  # px/s: seine roten Kugeln (Lord Slimers: 310, Shooter: 240)
+MINION_SHOT_LEAD = 0.4  # zielt etwas dahin, wo der Stein gleich ist
+
 # THE CORRUPTOR (entities/corruptor.py): der Endboss in Welt 7 (Level 61 "FINAL")
 CORRUPTOR_SPRITE_SCALE = 4  # corruptor.png (30 x 31 Pixel) -> viermal so groß
-CORRUPTOR_HITS = 36  # verdammt viele Leben (Stufe 2 ab 24, Stufe 3 ab 12)
+CORRUPTOR_HITS = 25  # Leben (Schaden nur, solange THE CUBE draußen ist - höchstens CORRUPTOR_COMBO Treffer am Stück)
+CORRUPTOR_FURIOUS_AT = 15  # bei so vielen Leben wird er WÜTEND (Stufe 2: "THE CORRUPTOR IS FURIOUS") ...
+CORRUPTOR_BERSERK_AT = 5  # ... und bei so vielen AGGRESSIV (Stufe 3: "THE CORRUPTOR GOES BERSERK") - gleich beim
+#                           Treffer: er holt sich THE CUBE sofort zurück und brüllt
 CORRUPTOR_CUBE_RANGE = 230.0  # px: kommt der Stein THE CUBE so nah, kommt Lord Slimer
 CORRUPTOR_SPEED = 290.0  # px/s: so schnell fliegt er
 CORRUPTOR_HOVER_ABOVE = 240.0  # px: so hoch über dem Boden schwebt er beim Angreifen
@@ -252,9 +270,13 @@ CORRUPTOR_SHOT_SPEED = 265.0  # px/s: seine lila Kugeln
 CORRUPTOR_SHOT_LEAD = 0.5  # zielt etwas dahin, wo der Stein gleich ist (wie BOSS_SHOT_LEAD)
 CORRUPTOR_MOVES_PER_ROUND = 4  # so viele Angriffe (Stufe 3: einer mehr), dann die Überladung (danach liegt er überhitzt am Boden)
 CORRUPTOR_DOWN_TIME = 3.4  # s liegt er überhitzt am Boden (in Stufe 3 etwas kürzer) ...
-CORRUPTOR_COMBO = 4  # ... und höchstens so viele Treffer gibt es pro Mal
+CORRUPTOR_CUBE_KNOCKS = 3  # ... so oft rammen, dann fliegt THE CUBE (seine Rüstung) aus seiner Brust ...
+CORRUPTOR_CHASE_TIME = 7.0  # ... so lange jagt er THE CUBE höchstens hinterher (dann holt er ihn mit dem Strahl) ...
+CORRUPTOR_CHASE_SPEED = 150.0  # ... so schnell (px/s, ohne THE CUBE ist er langsam) ...
+CORRUPTOR_COMBO = 5  # ... und höchstens so viele Treffer gibt es, solange THE CUBE draußen ist
 CORRUPTOR_MAX_SLIMES = 6  # so viele beschworene Schleime gleichzeitig
 CORRUPTOR_MAX_CRYSTALS = 3  # so viele beschworene Killer Crystals gleichzeitig
+CORRUPTOR_MAX_MINIONS = 3  # so viele beschworene SLIMERS MINIONS gleichzeitig
 CORRUPTOR_GRAVITY_TIME = 4.0  # s: so lange hat er die Schwerkraft im Griff
 CORRUPTOR_HEART_INTERVAL = 17.0  # s: so oft kommt ein lila Herz (nur, wenn dem Stein ein Herz fehlt) ...
 CORRUPTOR_HEART_TIME = 8.0  # ... und so lange bleibt es, bis es verblasst
@@ -274,6 +296,7 @@ LEVEL_HEIGHT_BLOCKS = 20
 LEVELS_PER_WORLD = 10
 WORLD_COUNT = 7
 FINAL_LEVEL = LEVELS_PER_WORLD * (WORLD_COUNT - 1) + 1  # das letzte Level (Welt 7 hat nur dieses)
+ESCAPE_POD_TIME = 120.0  # s: so lange wartet die Rettungskapsel (entities/escape_pod.py), dann fliegt sie weg
 LEVEL_COUNT = FINAL_LEVEL
 
 # Colors (RGB format, 0-255)

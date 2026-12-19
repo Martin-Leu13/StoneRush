@@ -12,6 +12,11 @@ Spuren:
              (derselbe Staub, den die Wächter der Zauberberge verlieren) und sinkt langsam herab
 - WRONG LEVEL keine Linien - hinter dem Stein sprühen rote Funken-Quadrate heraus, genau die, die ein
              gesperrtes Level in der Levelauswahl versprüht (screens/ui.py: Sparks)
+- CORRUPTED  die verseuchte Welt von THE CORRUPTOR: ein schwarz-lila Flammen-Schweif (animiert, Pixel-Art:
+             dunkler Kern, magenta Rand, am Stein weiß glühend, ein lila Blitz zuckt hindurch, Zungen
+             lodern nach oben) - dazu verseuchte Pixel, die zwischen Schwarz und Lila flackern (Glitch)
+             und aufsteigen, lila Funken, zuckende lila Blitze und ab und zu ein weißer Splitter von
+             THE CUBE
 Der Blitz wird hier im Programm als Pixel-Art gezeichnet, in den Grafik-Pixeln des Steins.
 """
 import math
@@ -30,6 +35,17 @@ WHITE_HOT = (255, 238, 228)
 SPARK_COLORS = [WHITE_HOT, LIGHT_RED, RED, (255, 90, 70)]
 
 DENIED_COLORS = [(255, 0, 13), (153, 0, 48)]  # die Funken eines gesperrten Levels (Levelauswahl)
+
+# CORRUPTED: die Farben von THE CORRUPTOR (entities/corruptor.py)
+VOID = (22, 6, 36)  # schwarz-lila
+DEEP = (92, 24, 156)
+VIOLET = (150, 44, 226)
+MAGENTA = (222, 74, 255)
+LILAC = (200, 140, 255)
+PALE = (246, 230, 255)
+CORRUPT_SPARKS = [PALE, LILAC, VIOLET, MAGENTA]
+CORRUPT_LENGTH = 30  # Grafik-Pixel: so lang ist die Flamme
+CORRUPT_MID = 4  # Zeile: Mitte des Steins (der Körper: Zeile 0 - 8)
 
 LIGHTNING_LENGTH = 20  # Grafik-Pixel: so lang ist die Blitz-Spur (die weißen Linien: 9)
 LIGHTNING_FRAMES = 8
@@ -86,6 +102,24 @@ class RockLook:
                 particles.add(DeniedSpark(x - direction * random.uniform(6, 16), y + random.uniform(-10, 8),
                                           -direction * speed * math.cos(angle) - direction * 30,
                                           speed * math.sin(angle)))
+        elif self.trail == "corrupted":
+            # verseuchte Pixel flackern und steigen auf, lila Funken, ein zuckender Blitz - und selten
+            # ein weißer Splitter von THE CUBE
+            for _ in range(random.randint(4, 6)):
+                particles.add(CorruptPixel(x - direction * random.uniform(8, 30), y + random.uniform(-11, 8),
+                                           -direction * random.uniform(20, 100), random.uniform(-70, 10)))
+            for _ in range(2):
+                particles.spawn_particle(x - direction * random.uniform(10, 24), y + random.uniform(-8, 6),
+                                         random.choice(CORRUPT_SPARKS), vx=-direction * random.uniform(60, 220),
+                                         vy=random.uniform(-120, 120), lifetime=random.uniform(0.12, 0.28),
+                                         size=random.uniform(1.2, 2.6), gravity=0.0)
+            if random.random() < 0.55:
+                start = (x - direction * random.uniform(8, 14), y + random.uniform(-6, 4))
+                end = (start[0] - direction * random.uniform(26, 60), start[1] + random.uniform(-18, 18))
+                particles.add(CorruptBolt(start, end))
+            if random.random() < 0.15:
+                particles.add(CorruptPixel(x - direction * random.uniform(10, 20), y + random.uniform(-8, 4),
+                                           -direction * random.uniform(10, 40), random.uniform(-90, -40), cube=True))
         elif self.trail == "magic_dust":
             # der Staub bleibt fast stehen, wo der Stein war (so wird es eine Spur), und sinkt langsam
             for _ in range(random.randint(4, 6)):
@@ -143,6 +177,74 @@ class DeniedSpark:
         surface.blit(square, rect[:2])
         if k > 0.5:  # heller Kern (leuchtet wie bei Sparks)
             surface.fill(tuple(int(c * k * 0.6) for c in self.color), rect, special_flags=pygame.BLEND_RGB_ADD)
+
+
+class CorruptPixel:
+    """Ein Pixel der verseuchten Welt (Spur CORRUPTED): wird langsamer, steigt auf, flackert zwischen
+    Schwarz-Lila und Lila (Glitch), wird dunkler und zerfällt. Mit cube=True: ein weißer Splitter von
+    THE CUBE (ein kleines leuchtendes Kreuz). Passt in jedes ParticleSystem."""
+
+    def __init__(self, x, y, vx, vy, cube=False):
+        self.x, self.y = x, y
+        self.vx, self.vy = vx, vy
+        self.cube = cube
+        self.size = 2 if cube else random.choice((2, 3, 3, 4))
+        self.lifetime = self.max_lifetime = random.uniform(0.5, 1.0) if not cube else random.uniform(0.6, 0.9)
+
+    def update(self, delta):
+        self.lifetime -= delta
+        self.vx -= self.vx * min(1.0, 3.0 * delta)  # die Luft bremst ...
+        self.vy -= 60 * delta  # ... und es steigt auf
+        self.x += self.vx * delta
+        self.y += self.vy * delta
+
+    def is_dead(self):
+        return self.lifetime <= 0
+
+    def render(self, surface, camera_offset):
+        k = max(0.0, self.lifetime / self.max_lifetime)
+        x, y, s = int(self.x - camera_offset[0]), int(self.y - camera_offset[1]), self.size
+        if x < s or y < s:
+            return  # (am Rand: fill() würde das Rechteck verschieben)
+        if self.cube:  # weißer Splitter: ein Kreuz, das blinkt
+            if random.random() < 0.2:
+                return
+            surface.fill((255, 255, 255), (x, y, s, s))
+            arm = LILAC if k > 0.4 else VIOLET
+            for dx, dy in ((-s, 0), (s, 0), (0, -s), (0, s)):
+                surface.fill(arm, (x + dx, y + dy, s, s))
+            return
+        if random.random() < 0.22:  # Glitch: kurz schwarz
+            color = VOID
+        else:
+            color = PALE if k > 0.85 else MAGENTA if k > 0.6 else VIOLET if k > 0.35 else DEEP
+        surface.fill(color, (x, y, s, s))
+
+
+class CorruptBolt:
+    """Ein lila Blitz, der hinter dem Stein kurz zuckt (Spur CORRUPTED) - jedes Bild anders"""
+
+    def __init__(self, start, end):
+        self.start, self.end = start, end
+        self.lifetime = random.uniform(0.06, 0.12)
+
+    def update(self, delta):
+        self.lifetime -= delta
+
+    def is_dead(self):
+        return self.lifetime <= 0
+
+    def render(self, surface, camera_offset):
+        ax, ay = self.start[0] - camera_offset[0], self.start[1] - camera_offset[1]
+        bx, by = self.end[0] - camera_offset[0], self.end[1] - camera_offset[1]
+        points = [(ax, ay)]
+        for k in range(1, 5):
+            t = k / 5
+            points.append((ax + (bx - ax) * t + random.uniform(-5, 5), ay + (by - ay) * t + random.uniform(-5, 5)))
+        points.append((bx, by))
+        pygame.draw.lines(surface, DEEP, False, points, 4)
+        pygame.draw.lines(surface, MAGENTA, False, points, 2)
+        pygame.draw.lines(surface, PALE, False, points, 1)
 
 
 class ShotLeaf:
@@ -207,6 +309,9 @@ def _make_images(skin_id, trail_id, size):
     elif trail_id == "lightning":
         trails = [pygame.transform.scale(_lightning_frame(k, height), (round(LIGHTNING_LENGTH * scale_x), size[1]))
                   for k in range(LIGHTNING_FRAMES)]
+    elif trail_id == "corrupted":
+        trails = [pygame.transform.scale(_corrupted_frame(k, height), (round(CORRUPT_LENGTH * scale_x), size[1]))
+                  for k in range(LIGHTNING_FRAMES)]
     else:
         trails = [None]  # Blätter und Staub: nur der Stein (die Blätter und der Staub sind Partikel)
     frames = []
@@ -219,6 +324,62 @@ def _make_images(skin_id, trail_id, size):
         frames.append((image, width))
     images["dash"] = frames
     return images
+
+
+def _corrupted_frame(k, height):
+    """Ein Bild der Spur CORRUPTED (Grafik-Pixel, der Stein ist rechts davon): eine schwarz-lila Flamme -
+    so hoch wie der Stein, ein schwarzer Kern (die verseuchte Welt), lila und magenta Schichten, ganz
+    außen ein dunkler Rand, am Stein weiß glühend. Sie lodert nach oben (Zungen), steigt nach hinten
+    auf, zerfällt hinten in Pixel und Glitch-Streifen, ein Blitz zuckt hindurch - in jedem Bild anders"""
+    rng = random.Random(2000 + k)
+    length = CORRUPT_LENGTH
+    image = pygame.Surface((length, height), pygame.SRCALPHA)
+    floor = height - 4  # (darunter: die Beine)
+    tops = []
+    for x in range(length):
+        t = x / (length - 1)  # 0 = ganz hinten (links), 1 = am Stein
+        half = 0.7 + 4.1 * t ** 1.15
+        center = CORRUPT_MID - 1.8 * (1 - t) ** 1.5 + math.sin(x * 0.62 - k * 0.785) * 1.3 * (1 - t)
+        top, bottom = center - half, center + half
+        tops.append(top)
+        for y in range(0, floor + 1):
+            d = abs(y - center) / half
+            if d > 1.0:
+                continue
+            if t < 0.4 and rng.random() < (0.4 - t) * 1.8:
+                continue  # hinten zerfällt sie in Pixel
+            if d > 0.78:
+                color = DEEP  # dunkler Rand
+            elif d > 0.5:
+                color = MAGENTA if t > 0.3 else VIOLET
+            elif d > 0.24:
+                color = PALE if t > 0.9 else LILAC if t > 0.72 else VIOLET
+            else:  # der Kern: schwarz (die verseuchte Welt) - am Stein weiß glühend
+                color = (255, 255, 255) if t > 0.9 else PALE if t > 0.8 else \
+                    DEEP if (x + 3 * y + k) % 7 == 0 else VOID
+            image.set_at((x, y), color)
+    for _ in range(7):  # Zungen lodern nach oben (und wehen nach hinten)
+        x = rng.randrange(length // 5, length - 4)
+        y0 = int(math.floor(tops[x]))
+        tall = rng.randint(2, 4) if x > length // 2 else rng.randint(1, 3)
+        for dy in range(1, tall + 1):
+            px, py = x - dy // 2, y0 - dy + 1
+            if 0 <= py < height and 0 <= px:
+                image.set_at((px, py), LILAC if dy == tall else MAGENTA)
+                if dy < tall and px + 1 < length:
+                    image.set_at((px + 1, py), DEEP)
+    for _ in range(2):  # Glitch-Streifen hinten
+        y = rng.randrange(1, floor)
+        x0 = rng.randrange(0, length // 3)
+        for x in range(x0, min(length, x0 + rng.randint(3, 6))):
+            image.set_at((x, y), rng.choice((VOID, VOID, MAGENTA)))
+    for _ in range(6):  # lose Pixel ganz hinten
+        image.set_at((rng.randrange(0, length // 4), rng.randrange(0, floor)), rng.choice((VOID, DEEP, MAGENTA, VIOLET)))
+    y = CORRUPT_MID  # ein Blitz zuckt vom Stein aus durch die Flamme
+    for x in range(length - 2, length - 2 - rng.randint(length // 2, length - 4), -1):
+        y = max(0, min(floor - 1, y + rng.choice((-1, 0, 0, 1))))
+        image.set_at((x, y), (255, 255, 255) if rng.random() < 0.35 else PALE)
+    return image
 
 
 def _lightning_frame(k, height):
