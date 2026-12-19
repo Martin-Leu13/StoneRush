@@ -6,6 +6,7 @@ Skins (wie der Stein aussieht):
 - MOSSY     der Stein mit Moos (mossy.png) - erst, wenn der 3. Boss (Wall Demon) besiegt ist
 - PAINTED   der Stein blau-gelb angemalt (painted.png) - erst, wenn der 4. Boss (Mumien-Sphere)
             besiegt ist (oder Level 40 geschafft, siehe progress.py: has_defeated)
+- JUPITER   der Stein als Planet Jupiter (jupiter.png) - erst, wenn Level 60 geschafft ist
 - FAILURE   (failure.png) - erst, wenn man 100 Mal gestorben ist ("deaths", nur in normalen Leveln)
 - POTATO    der Stein als Kartoffel (potato.png) - erst, wenn einem 10 Spieler folgen ("followers",
             CUSTOM LEVELS: FOLLOW). Folgen einem wieder weniger, ist er wieder gesperrt (wie VEXTAIL)
@@ -38,6 +39,7 @@ SKINS = [
     {"id": "standard", "name": "STANDARD", "image": None, "boss": None},
     {"id": "mossy", "name": "MOSSY", "image": "mossy.png", "boss": "demon"},
     {"id": "painted", "name": "PAINTED", "image": "painted.png", "boss": "sphere"},
+    {"id": "jupiter", "name": "JUPITER", "image": "jupiter.png", "boss": None, "level": 60},
     {"id": "failure", "name": "FAILURE", "image": "failure.png", "boss": None, "deaths": 100},
     {"id": "potato", "name": "POTATO", "image": "potato.png", "boss": None, "followers": 10},
     {"id": "vextail", "name": "VEXTAIL", "image": "vextail.png", "boss": None, "gift": True},
