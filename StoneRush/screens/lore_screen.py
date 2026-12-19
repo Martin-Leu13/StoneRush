@@ -206,6 +206,45 @@ def _ink(text, scale, color=INK):
     return ink
 
 
+def _without_lamp(image):
+    """Lord Slimers Maschine ohne die rote Lampe in der Brust: in Sepia wird sie ein dunkler Fleck.
+    Die Lampe = rote Pixel, rundherum ganz von der Maschine umschlossen (der Schleim oben und das Feuer
+    unten grenzen an den durchsichtigen Rand) - sie wird grau wie der Ring um sie herum (dann sieht die
+    Brust aus wie in der Zeichnung von THE CORRUPTOR)"""
+    image = image.copy()
+    w, h = image.get_size()
+
+    def red(x, y):
+        r, g, b, a = image.get_at((x, y))
+        return a >= 60 and r > 150 and r > g + 60
+
+    seen = set()
+    for sx in range(w):
+        for sy in range(h):
+            if (sx, sy) in seen or not red(sx, sy):
+                continue
+            group, todo, open_edge = [], [(sx, sy)], False
+            seen.add((sx, sy))
+            while todo:
+                x, y = todo.pop()
+                group.append((x, y))
+                for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                    if not (0 <= nx < w and 0 <= ny < h) or image.get_at((nx, ny)).a < 60:
+                        open_edge = True
+                    elif (nx, ny) not in seen and red(nx, ny):
+                        seen.add((nx, ny))
+                        todo.append((nx, ny))
+            if open_edge:
+                continue
+            ring = [tuple(image.get_at((x + dx, y + dy))) for x, y in group
+                    for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)) if (x + dx, y + dy) not in seen]
+            if ring:
+                gray = max(set(ring), key=ring.count)  # (die Farbe, die am meisten drumherum ist)
+                for x, y in group:
+                    image.set_at((x, y), gray)
+    return image
+
+
 def _sepia(image, scale, light=False):
     """Martins Bild als Sepia-Zeichnung (wie in einem alten Buch): vier Brauntöne nach der Helligkeit,
     scharf vergrößert. light: heller (THE CUBE als weißes Licht)"""
@@ -275,6 +314,8 @@ class LoreScreen(BaseScreen):
         rock = sprites.get_player_sprites(None)["idle"]
         pictures["rock"] = _sepia(rock, 6)
         slimer = (sprites.get_sprite("boss_frames") or [None])[0]  # Lord Slimer in seiner Maschine
+        if slimer is not None:
+            slimer = _without_lamp(slimer)  # (ohne die Lampe in der Brust - sonst ein dunkler Fleck)
         for key, image in (("slimer", slimer), ("corruptor", sprites.get_sprite("corruptor")),
                            ("slime", sprites.get_sprite("enemy"))):
             if image is not None and image.get_bounding_rect().width > 0:

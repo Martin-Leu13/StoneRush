@@ -15,7 +15,7 @@ Zeiten (ARRIVE_TIME, GRAB_TIME, TRANSFORM_TIME, DEATH_BREAK ...):
   slimer_arrive  Lord Slimer fliegt heran: Düsen kommen näher, bremsen, setzen auf
   cube_grab      THE CUBE wird in ihn hineingesaugt - immer höher, dann ein Plopp
   heart_heal     Power-up HEART: ein Herz kommt zurück (bumm-bumm, dann helle Glöckchen)
-  slimer_laugh   Lord Slimer lacht böse (MUUA-HA-HA-HA-HA-HA-HAAAA - knurrend, jedes HA etwas tiefer)
+  slimer_laugh   Lord Slimer lacht kräftig und böse (MUUA-HA-HA-HA-HA-HA-HAAAA - tief, mit Dämonenstimme)
   transform      die Verwandlung: Grollen, ein Dröhnen steigt, alle 0,35 s ein Sog (die Ringe),
                  immer mehr Knistern
   zap            ein Blitz schlägt in den Boden (Knall, Lichtbogen, Zischen)
@@ -462,7 +462,7 @@ def _laugh_voice(length, f_start, f_end, formants, growl, rasp, mouth_opens=0.0,
     breath = noise(length)
     if aspirate:  # H: erst Hauch, dann Stimme - der Hauch schwillt weich an (sonst knackt es: "P-HA")
         h = np.clip(t / 0.014, 0, 1) * np.clip(1 - (t - 0.014) / 0.05, 0, 1)
-        source = voice * env * np.clip((t - 0.03) / 0.03, 0, 1) + breath * (0.5 * h + rasp * env)
+        source = voice * env * np.clip((t - 0.03) / 0.03, 0, 1) + breath * (0.8 * h + rasp * env)  # (kräftiges H: lacht)
     else:
         source = voice * env + rasp * breath * env
     f1, f2, f3 = (f * rng.uniform(0.95, 1.05) for f in formants)
@@ -482,13 +482,14 @@ def _evil_laugh():
     deep = np.zeros(samples(total))  # die zweite, dämonische Stimme (eine Oktave tiefer)
     vowels = {"a": (700, 1150, 2500), "o": (540, 900, 2400), "u": (420, 800, 2300)}
     # Start, Länge, Tonhöhe am Anfang und am Ende, Vokal, Lautstärke, Knarzen
-    syllables = [(0.00, 0.36, 110, 145, "u", 1.0, 0.3),  # MUUA - langsam
-                 (0.44, 0.15, 190, 165, "a", 0.82, 0.25),
-                 (0.62, 0.14, 182, 158, "a", 0.88, 0.25),
-                 (0.78, 0.13, 173, 150, "a", 0.94, 0.3),
-                 (0.93, 0.12, 165, 142, "a", 1.0, 0.35),
-                 (1.07, 0.12, 156, 134, "o", 1.0, 0.4),
-                 (1.22, 0.66, 168, 100, "o", 1.08, 0.6)]  # HAAAA - fällt nach unten und knurrt
+    syllables = [(0.00, 0.36, 97, 128, "u", 1.0, 0.3),  # MUUA - langsam
+                 (0.44, 0.15, 167, 145, "a", 0.82, 0.15),  # die HAs knurren nur leicht: sonst kein Lachen
+                 (0.62, 0.14, 160, 139, "a", 0.88, 0.15),
+                 (0.78, 0.13, 152, 132, "a", 0.94, 0.18),
+                 (0.93, 0.12, 145, 125, "a", 1.0, 0.2),
+                 (1.07, 0.12, 137, 118, "o", 1.0, 0.25),
+                 (1.22, 0.66, 148, 88, "o", 1.08, 0.6)]  # HAAAA - fällt nach unten und knurrt
+    chest = np.zeros(samples(total))  # kräftig: bei jedem HA ein tiefer Stoß aus der Brust
     for i, (at, length, f_start, f_end, vowel, gain, growl) in enumerate(syllables):
         first = i == 0
         at = at + rng.uniform(-0.008, 0.008)
@@ -499,15 +500,22 @@ def _evil_laugh():
         low = _laugh_voice(length, f_start * 0.5, f_end * 0.5, darker, min(0.9, growl + 0.2), 0.1,
                            mouth_opens=0.1 if first else 0.0, aspirate=not first)
         place(deep, low, at + 0.006, gain)
-    out = out / np.max(np.abs(out)) + 0.22 * deep / np.max(np.abs(deep))
+        if not first:
+            t = times(min(length, 0.12))
+            thump = (np.sin(2 * np.pi * np.cumsum(f_start * 0.5 * (0.7 + 0.3 * np.exp(-t / 0.04))) / RATE)
+                     * np.exp(-t / 0.05) * np.clip(t / 0.004, 0, 1))
+            place(chest, thump, at + 0.02, gain)
+    out = (out / np.max(np.abs(out)) + 0.4 * deep / np.max(np.abs(deep))  # böse: die tiefe Stimme ist deutlich da
+           + 0.3 * chest / np.max(np.abs(chest)))
     # zum Schluss ein langer, zischender Atemzug (hhhhh)
     exhale = svf(noise(0.5), 1400.0, mode="low") * np.clip(times(0.5) / 0.08, 0, 1) * decay(0.5, 0.16)
     place(out, exhale / max(1e-9, float(np.max(np.abs(exhale)))), 1.84, 0.28)
     out /= np.max(np.abs(out))
     level = follow(out)
-    out = 0.85 * out + 0.16 * ring(out, 55.0) + 0.07 * tesla(90, total, jitter=0.12) * level  # ein Hauch Maschine
-    # stark übersteuert = laut und dicht (jedes HA gleich kräftig), der Hall etwas weiter hinten
-    return reverb(drive(out / np.max(np.abs(out)), 4.5), wet=0.24, size=1.3, tail=0.6)
+    out = 0.85 * out + 0.06 * ring(out, 55.0) + 0.04 * tesla(90, total, jitter=0.12) * level  # ein Hauch Maschine
+    # übersteuert = laut und dicht - aber nicht zu stark: sonst wird jedes HA ein Summen ohne A (dann klingt es
+    # nicht mehr nach Lachen). Wenig Hall: die Pausen zwischen den HAs bleiben hörbar
+    return reverb(drive(out / np.max(np.abs(out)), 2.4), wet=0.18, size=1.3, tail=0.6)
 
 
 def _laugh_v1():

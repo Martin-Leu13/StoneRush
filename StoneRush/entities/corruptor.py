@@ -14,8 +14,8 @@ So läuft das Level:
 4. Der Kampf ist anders als bei den anderen Bossen (keine Schutzblase, die er ablegt) - und schwer:
    - THE CUBE ist seine Rüstung: Er steckt in ihm (der lila Kern in der Brust ist seine Energie).
      Solange er drin ist, prallt Rammen ab, und Berühren kostet ein Leben.
-   - Er greift in Runden an: erst config.CORRUPTOR_MOVES_PER_ROUND zufällige Angriffe (in der letzten
-     Stufe einer mehr), dann die ÜBERLADUNG: Er lädt sich auf und schießt Ringe lila Kugeln in alle
+   - Er greift in Runden an: erst config.CORRUPTOR_MOVES_PER_ROUND Angriffe (in der letzten
+     Stufe einer mehr - gleichmäßig: jeder Angriff kommt einmal dran, gemischt, erst dann wieder alle), dann die ÜBERLADUNG: Er lädt sich auf und schießt Ringe lila Kugeln in alle
      Richtungen - dabei überhitzt er, die Düsen stottern, er stürzt ab und liegt qualmend am Boden.
    - JETZT rammen: Jeder Stoß reißt die Brust weiter auf (Risse um den Kern, lila Licht dringt heraus), beim
      config.CORRUPTOR_CUBE_KNOCKS-ten fliegt THE CUBE heraus - wie im Kino: Zeitlupe, Kinobalken, die
@@ -39,7 +39,7 @@ So läuft das Level:
      steigt hoch, ein Ziel am Boden folgt dem Stein, dann stürzt er herab: wegrennen, dann über die
      Schockwellen springen).
      Ab Stufe 2 auch: Killer Crystals, die Schwerkraft (der Stein fällt nach oben - oder wird ganz
-     schwer), den Bildschirm verdrehen und Laser-Regen (lila Laser von oben - zwischen den Linien
+     schwer), den Bildschirm verdrehen und Laser-Regen (lila Laser von oben über die ganze Map - zwischen den Linien
      stehen! Jeder Strahl schießt herab und schlägt im Boden ein: Funken, Brocken, Brandstelle).
      In allen Stufen auch: BLITZBOMBEN (er wirft 2 - 4 Bomben im Bogen aus der Brust - auf den Stein
      und neben ihn. Sie landen auf dem Boden, blinken und knistern immer schneller, ein Ring zeigt, wie
@@ -47,6 +47,7 @@ So läuft das Level:
      landen werden, blinkt schon vorher ein Ziel am Boden. Wer
      eine Bombe berührt, lässt sie sofort explodieren) und SLIMERS MINIONS beschwören (aus Toren in
      der Luft, entities/slimer_minion.py: sie fliegen heran und schießen rote Kugeln).
+     Er beschwört nie zu viele: höchstens config.CORRUPTOR_MAX_SUMMONS Gegner gibt es zugleich.
      Alle Schockwellen werden immer größer, je weiter sie laufen (WAVE_GROW). In Stufe 3: der VORTEX (der ganze Bildschirm dreht sich einmal herum, dabei schießt er
      Kugeln in einer Spirale), und beim Laser-Regen kommt eine zweite Reihe genau dazwischen.
    - Stufen hängen nur an seinen Leben, nicht an den Runden: Bringt ihn ein Treffer auf
@@ -197,6 +198,7 @@ MOVES = {1: ["orbs", "laser", "slimes", "rain", "slam", "bombs", "minions"],
          3: ["orbs", "laser", "slimes", "rain", "slam", "bombs", "minions", "crystals", "gravity", "twist",
              "laser_rain", "vortex"]}
 AIR_KINDS = (KillerCrystal, SlimerMinion)  # die kommen aus Toren in der Luft (die Schleime aus dem Boden)
+COLUMN_REACH = 30  # Laser-Regen: so viele Strahlen höchstens links und rechts vom Stein (die ganze Map FINAL)
 MINION_PUFF = RED_GOO + [(180, 180, 180), PALE]  # (ein Minion kommt aus dem Tor: roter Schleim, Blech)
 
 
@@ -282,13 +284,15 @@ class Corruptor(Boss):
     ALERT_SOUND = None  # (er hat seine eigene Filmszene)
     STEER = 3.2
     _bomb_glow = None  # (das Leuchten der Blitzbomben - einmal gemacht)
+    _bomb_images = {}  # (die Pixel-Bilder der Blitzbomben: je nach Blinken und Hitze)
 
     ARRIVE_TIME = 1.5  # s: so lange fliegt Lord Slimer heran ...
     GRAB_TIME = 0.9  # ... sammelt THE CUBE auf ...
     TRANSFORM_TIME = 3.4  # ... und verwandelt sich
     EMERGE_TIME = 1.3  # s: THE CORRUPTOR ist da - die Leiste füllt sich, dann geht es los
     ALERT_TIME = 2.0  # s: so lange steht das "!" über dem Stein, wenn Lord Slimer angeflogen kommt
-    MOVE_PAUSES = {1: 0.55, 2: 0.4, 3: 0.28}  # s Pause zwischen zwei Angriffen (je Stufe)
+    MOVE_PAUSES = {1: 0.3, 2: 0.2, 3: 0.12}  # s Pause zwischen zwei Angriffen (je Stufe)
+    TEMPO = {1: 1.2, 2: 1.3, 3: 1.4}  # so viel schneller laufen seine Angriffe ab (je Stufe): Schlag auf Schlag
     OVERLOAD_CHARGE = 1.0  # s lädt er sich vor der Überladung auf
     WAKE_TIME = 0.8  # s zittert er, bevor er wieder aufsteht (dann die Schockwelle)
     WAVE_ECHO = 0.55  # s: ab Stufe 2 kommt danach gleich noch eine Schockwelle
@@ -318,8 +322,10 @@ class Corruptor(Boss):
     BOMB_FLIGHT = 0.8  # s: so lange fliegt eine Blitzbombe im Bogen (aus der Brust) ...
     BOMB_GAP = 0.18  # (s zwischen zwei Würfen - vor dem ersten lädt die Brust 0,3 s)
     BOMB_FUSE = {1: 1.1, 2: 0.95, 3: 0.8}  # ... so lange blinkt und knistert sie am Boden ...
-    BOMB_RADIUS = 58  # ... dann explodiert sie: so weit (px) reichen die Blitze
-    BOMB_SIZE = 7  # px: Radius der Bombe - die Kugel ist genau 14 x 14 Pixel (mit ihrem dunklen Rand)
+    BOMB_RADIUS = 70  # ... dann explodiert sie: so weit (px) reichen die Blitze
+    BOMB_PIXELS = 14  # die Bombe ist 14 x 14 Pixel groß - Pixel-Art wie seine lila Kugeln (13 x 13) ...
+    BOMB_SCALE = 2  # ... und wie bei ihnen ist jeder Pixel 2 x 2 groß: 28 x 28 auf dem Bildschirm
+    BOMB_SIZE = BOMB_PIXELS * BOMB_SCALE // 2  # px: Radius der Bombe auf dem Bildschirm
     BOMB_GRAVITY = 900.0
     BOMB_BLAST = 0.3  # s zucken die Blitze der Explosion - in den ersten BOMB_HURT s tun sie weh
     BOMB_HURT = 0.12
@@ -421,6 +427,8 @@ class Corruptor(Boss):
         self.move_data = {}
         self.moves_done = 0
         self.last_move = None
+        self.move_bag = []  # die Angriffe, die noch drankommen (jeder einmal - dann ein neuer Beutel)
+        self.bag_stage = 0  # (für diese Stufe ist der Beutel)
         self.pause = 0.0
         self.combo = 0
         self.down_time = 0.0
@@ -757,13 +765,16 @@ class Corruptor(Boss):
         self._update_cinema(delta)
         self._update_wave_echo(delta)
 
+        # im Kampf laufen Laser, Laser-Regen, Bomben und Tore schneller ab (TEMPO) - die Kugeln und
+        # Schockwellen fliegen aber so schnell wie immer
+        tempo = self.TEMPO.get(self.stage, 1.0) if self.state == "fight" else 1.0
         self._update_shots(delta)
-        self._update_lasers(delta, player)
-        self._update_columns(delta, player)
+        self._update_lasers(delta * tempo, player)
+        self._update_columns(delta * tempo, player)
         self._update_waves(delta, player)
         self._update_hearts(delta, player)
-        self._update_bombs(delta, player)
-        self._update_portals(delta)
+        self._update_bombs(delta * tempo, player)
+        self._update_portals(delta * tempo)
         self._forget_rain()
         self.slimes = [slime for slime in self.slimes if not slime.is_dead]
         self.crystals = [crystal for crystal in self.crystals if not crystal.is_dead]
@@ -967,6 +978,7 @@ class Corruptor(Boss):
             if self.pause <= 0:
                 self._next_move(player)
             return
+        delta *= self.TEMPO.get(self.stage, 1.0)  # (die Angriffe laufen schneller ab als die Zeit)
         self.move_time += delta
         done = getattr(self, "_move_" + self.move)(delta, player, target)
         if done:
@@ -981,18 +993,34 @@ class Corruptor(Boss):
             self.move_data = {"rings": 0}
             sound_effects.play("overload", volume=0.5)
             return
-        pool = [m for m in MOVES[self.stage] if m != self.last_move]
-        if len(self.slimes) >= self._cfg("MAX_SLIMES") and "slimes" in pool:
-            pool.remove("slimes")
-        if len(self.crystals) >= self._cfg("MAX_CRYSTALS") and "crystals" in pool:
-            pool.remove("crystals")
-        if len(self.minions) >= self._cfg("MAX_MINIONS") and "minions" in pool:
-            pool.remove("minions")
-        self.move = random.choice(pool)
+        allowed = set(MOVES[self.stage])
+        if self._summon_room() <= 0:  # schon genug Gegner da: jetzt wird nicht beschworen
+            allowed -= {"slimes", "crystals", "minions"}
+        if len(self.slimes) >= self._cfg("MAX_SLIMES"):
+            allowed.discard("slimes")
+        if len(self.crystals) >= self._cfg("MAX_CRYSTALS"):
+            allowed.discard("crystals")
+        if len(self.minions) >= self._cfg("MAX_MINIONS"):
+            allowed.discard("minions")
+        # gleichmäßig: jeder Angriff kommt einmal dran (in zufälliger Reihenfolge), erst dann wieder alle
+        choices = [m for m in self.move_bag if m in allowed]
+        if self.bag_stage != self.stage or not choices:
+            self._fill_bag()
+            choices = [m for m in self.move_bag if m in allowed]
+        self.move = next((m for m in choices if m != self.last_move), choices[0])
+        self.move_bag.remove(self.move)
         self.moves_done += 1
         self.move_time = 0.0
         self.move_data = {}
         getattr(self, "_start_" + self.move, lambda p: None)(player)
+
+    def _fill_bag(self):
+        """Ein neuer Beutel: alle Angriffe dieser Stufe, gemischt (nie zweimal derselbe hintereinander)"""
+        bag = list(MOVES[self.stage])
+        random.shuffle(bag)
+        if len(bag) > 1 and bag[0] == self.last_move:
+            bag.append(bag.pop(0))
+        self.move_bag, self.bag_stage = bag, self.stage
 
     # Kugeln: Fächer aus dem Kern
 
@@ -1153,16 +1181,19 @@ class Corruptor(Boss):
         self._column_row(x0, self.move_data["reverse"])
 
     def _column_row(self, x0, reverse):
-        """Eine Reihe Strahlen (nacheinander): der Stein bei x0 steht genau zwischen zwei Strahlen"""
+        """Eine Reihe Strahlen über die GANZE Map (sonst stellt man sich an den Rand und ist sicher): der
+        Stein bei x0 steht genau zwischen zwei Strahlen. Um ihn herum gehen sie nacheinander an (eine
+        Welle über 9 Strahlen), weiter draußen zugleich mit dem Anfang oder dem Ende der Welle"""
         count = 9
-        order = list(range(-(count // 2), count // 2 + 1))
-        if reverse:
-            order.reverse()
-        for i, k in enumerate(order):
+        for k in range(-COLUMN_REACH, COLUMN_REACH + 1):
             x = x0 + (k + 0.5) * self.COLUMN_GAP
-            if 0 < x < self.level.pixel_width:  # er schlägt auf dem ersten Block ein, den er trifft
-                ground = self._find_ground(int(x // config.BLOCK_SIZE), 0)
-                self.columns.append({"x": x, "time": -i * 0.12, "ground": ground})
+            if not 0 < x < self.level.pixel_width:
+                continue
+            i = max(0, min(count - 1, k + count // 2))  # (der wievielte in der Welle)
+            if reverse:
+                i = count - 1 - i
+            ground = self._find_ground(int(x // config.BLOCK_SIZE), 0)  # er schlägt auf dem ersten Block ein
+            self.columns.append({"x": x, "time": -i * 0.12, "ground": ground})
 
     def _move_laser_rain(self, delta, player, target):
         self._hover(delta, target, speed=0.6)
@@ -1204,10 +1235,14 @@ class Corruptor(Boss):
         self.scorches = [s for s in self.scorches if s[2] < self.SCORCH_TIME]
 
     def _column_impact(self, x, ground):
-        """Ein Strahl schlägt im Boden ein: Funken und Brocken spritzen hoch, es knallt"""
-        self.shake = max(self.shake, 4)
+        """Ein Strahl schlägt im Boden ein: Funken und Brocken spritzen hoch, es knallt (weit weg vom Stein:
+        nur leise - und ohne Funken, die sieht dort keiner)"""
         self.scorches.append([x, ground, 0.0])
-        sound_effects.play("laser_strike", volume=0.3, limit=3)
+        sound_effects.play_at("laser_strike", x, ground, volume=0.3, limit=3)
+        player = self.level.get_player()
+        if player is not None and abs(player.position.x - x) > 700:
+            return
+        self.shake = max(self.shake, 4)
         if self.particle_system is None:
             return
         for _ in range(16):  # Funken spritzen hoch und zur Seite
@@ -1225,9 +1260,14 @@ class Corruptor(Boss):
 
     # Schleime beschwören (normale und Wüstenschleime)
 
+    def _summon_room(self):
+        """So viele Gegner darf er noch beschwören (alle Sorten zusammen, die Tore zählen schon mit)"""
+        alive = len(self.slimes) + len(self.crystals) + len(self.minions) + len(self.portals)
+        return self._cfg("MAX_SUMMONS") - alive
+
     def _start_slimes(self, player):
-        count = self.stage + 1
-        count = min(count, self._cfg("MAX_SLIMES") - len(self.slimes))
+        count = 2 if self.stage < 3 else 3
+        count = max(0, min(count, self._cfg("MAX_SLIMES") - len(self.slimes), self._summon_room()))
         kinds = [Enemy, DesertSlime][:count] + [random.choice((Enemy, DesertSlime)) for _ in range(count - 2)]
         random.shuffle(kinds)
         for (x, y), kind in zip(self._ground_spots(player, count), kinds):
@@ -1290,8 +1330,8 @@ class Corruptor(Boss):
     # Killer Crystals beschwören (ab 20 Leben)
 
     def _start_crystals(self, player):
-        count = 1 if self.stage == 1 else 2
-        count = min(count, self._cfg("MAX_CRYSTALS") - len(self.crystals))
+        count = 1 if self.stage < 3 else 2
+        count = max(0, min(count, self._cfg("MAX_CRYSTALS") - len(self.crystals), self._summon_room()))
         self._air_portals(player, count, KillerCrystal)
 
     def _move_crystals(self, delta, player, target):
@@ -1301,8 +1341,8 @@ class Corruptor(Boss):
     # SLIMERS MINIONS beschwören (Lord Slimers kleine Helfer aus der Raumstation)
 
     def _start_minions(self, player):
-        count = 2 if self.stage < 3 else 3
-        count = min(count, self._cfg("MAX_MINIONS") - len(self.minions))
+        count = 1 if self.stage < 3 else 2
+        count = max(0, min(count, self._cfg("MAX_MINIONS") - len(self.minions), self._summon_room()))
         self._air_portals(player, count, SlimerMinion)
 
     def _move_minions(self, delta, player, target):
@@ -2939,13 +2979,42 @@ class Corruptor(Boss):
         for shot in self.shots:
             shot.render(surface, camera_offset)
 
+    @classmethod
+    def _bomb_image(cls, blink, heat):
+        """Die Bombe als Pixel-Art (BOMB_PIXELS x BOMB_PIXELS, genau symmetrisch): dunkler Rand, ein
+        lila Ring, innen dunkel - und ein heller Kern, der mit der Hitze wächst"""
+        level = int(round(heat * 4))
+        key = (blink, level)
+        if key not in cls._bomb_images:
+            n = cls.BOMB_PIXELS
+            middle = n / 2
+            core = 1.6 + 0.45 * level
+            small = pygame.Surface((n, n), pygame.SRCALPHA)
+            for px in range(n):
+                for py in range(n):
+                    d = math.hypot(px + 0.5 - middle, py + 0.5 - middle)
+                    if d > middle:
+                        continue
+                    if d > middle - 1.2:
+                        color = BLACK_PURPLE  # der dunkle Rand
+                    elif d > middle - 2.6:
+                        color = MAGENTA if blink else PURPLE  # der Ring
+                    elif d <= core:
+                        color = PALE if blink else LIGHT_PURPLE  # der Kern
+                    else:
+                        color = DARK_PURPLE
+                    small.set_at((px, py), color)
+            size = n * cls.BOMB_SCALE
+            cls._bomb_images[key] = pygame.transform.scale(small, (size, size))
+        return cls._bomb_images[key]
+
     def _render_bombs(self, surface, camera_offset):
         """Blitzbomben (dunkle Kugeln mit lila Kern, Blitze knistern um sie herum - am Boden blinken sie
         immer schneller, ein Ring zeigt, wie weit die Explosion reicht) und ihre Explosionen"""
         ox, oy = camera_offset
         r = self.BOMB_SIZE
         if Corruptor._bomb_glow is None:
-            Corruptor._bomb_glow = make_glow(9, 3, MAGENTA, 150)
+            Corruptor._bomb_glow = make_glow(11, 2, MAGENTA, 150)
         glow = Corruptor._bomb_glow
         for bomb in self.bombs:
             if not bomb["landed"]:  # hier landet sie gleich: ein blinkendes Ziel am Boden
@@ -2962,10 +3031,8 @@ class Corruptor(Boss):
                 pygame.draw.circle(surface, (MAGENTA if blink else DEEP_PURPLE), (x, y), self.BOMB_RADIUS, 2)
             if blink or not bomb["landed"]:
                 surface.blit(glow, (x - glow.get_width() // 2, y - glow.get_height() // 2))
-            pygame.draw.circle(surface, BLACK_PURPLE, (x, y), r)  # (Radius 7: genau 14 x 14 Pixel)
-            pygame.draw.circle(surface, DARK_PURPLE, (x, y), r - 1)
-            pygame.draw.circle(surface, MAGENTA if blink else PURPLE, (x, y), r - 1, 2)
-            pygame.draw.circle(surface, PALE if blink else LIGHT_PURPLE, (x, y), int(r * 0.4 + 2 * heat))
+            image = self._bomb_image(blink, heat)
+            surface.blit(image, (x - image.get_width() // 2, y - image.get_height() // 2))
             for k in range(2 + int(3 * heat)):  # kleine Blitze springen um sie herum
                 angle = bomb["spin"] + k * 2.4 + random.uniform(-0.4, 0.4)
                 length = r + random.uniform(3, 8 + 8 * heat)
