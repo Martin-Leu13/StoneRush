@@ -461,7 +461,7 @@ def _strong_laugh():
                  (0.59, 0.12, 182, 152, "e", 0.95),
                  (0.72, 0.12, 190, 160, "a", 1.0),
                  (0.85, 0.12, 198, 165, "a", 0.95),
-                 (1.00, 0.45, 210, 100, "o", 1.0)]  # HAAAA - fällt nach unten (so endet ein Bösewicht-Lachen)
+                 (1.00, 0.45, 210, 100, "a", 1.0)]  # HAAAA - fällt nach unten (so endet ein Bösewicht-Lachen)
     syllables = [(at, length, f_start * 0.9, f_end * 0.9, vowel, gain)
                  for at, length, f_start, f_end, vowel, gain in syllables]
     for i, (at, length, f_start, f_end, vowel, gain) in enumerate(syllables):
@@ -1717,7 +1717,7 @@ def boss_alert():
 SOUNDS = [  # Name, Funktion, wie laut (Spitze 0..1)
     ("slimer_arrive", slimer_arrive, 0.8),
     ("cube_grab", cube_grab, 0.7),
-    ("slimer_laugh", slimer_laugh, 0.98),  # (spielt auch mit voller Lautstärke - corruptor.py)
+    ("slimer_laugh", slimer_laugh, 0.888),  # (das MWA-HA-HA... genau so laut wie in der Hörprobe B)
     ("transform", transform, 0.85),
     ("zap", zap, 0.7),
     ("emerge_boom", emerge_boom, 1.0),
