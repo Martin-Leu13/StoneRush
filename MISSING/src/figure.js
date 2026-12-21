@@ -43,6 +43,17 @@ export function makeFigure(look) {
       g.rotation.y = Math.atan2(x - g.position.x, z - g.position.z);
     },
   };
+  // Gesicht: nur beim Jumpscare. Keine Augen (die sieht man nie), nur ein dunkler, offener Mund.
+  const face = new THREE.Group();
+  // schiefer, offener Mund
+  const mouthMat = look.applyTo(new THREE.MeshBasicMaterial({ color: 0x1e0202, fog: false }));
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.01), mouthMat);
+  mouth.position.set(0.006, 1.805, 0.118);
+  mouth.rotation.z = -0.12;
+  face.add(mouth);
+  face.visible = false;
+  g.add(face);
+  fig.mouth = face;
   fig.armL.rotation.z = -0.06;
   fig.armR.rotation.z = 0.06;
   return fig;

@@ -50,8 +50,8 @@ async function run() {
   check('weit weg: kein Hinweis', ge.actionLabel() === '');
   player.pos.set(o.x + 0.3, 0, o.z);
   step(0.1);
-  check('am Schrank: "verstecken"', ge.actionLabel() === 'verstecken', `(${ge.actionLabel()})`);
-  check('Hinweis wird angezeigt', doc.getElementById('prompt').textContent === 'E: verstecken');
+  check('am Schrank: "hide"', ge.actionLabel() === 'hide', `(${ge.actionLabel()})`);
+  check('Hinweis wird angezeigt', doc.getElementById('prompt').textContent === 'E: hide');
   win.dispatchEvent(new win.KeyboardEvent('keydown', { code: 'KeyE' }));
   check('mit E im Schrank', ge.hidden && player.frozen);
   check('Schlitze sichtbar', doc.getElementById('slats').style.display === 'block');
@@ -81,15 +81,28 @@ async function run() {
   player.pos.set(1.0, 0, 1.0);
   ge.timer = 0;
   step(40);
+  check('Jumpscare: er springt dich an', g.getState() === 'scare' && g.jumpscare.active && ge.fig.mouth.visible);
+  for (let i = 0; i < 30; i++) g.jumpscare.update(1 / 60);
+  check('Jumpscare: Gesicht direkt vor der Kamera', Math.hypot(ge.fig.group.position.x - player.pos.x, ge.fig.group.position.z - player.pos.z) < 0.6);
+  for (let i = 0; i < 60; i++) g.jumpscare.update(1 / 60);
   check('er hat einen gesehen und gefunden', g.getState() === 'dead' && seen.states.has('chase'));
-  check('"ER HAT DICH GEFUNDEN" wird gezeigt', doc.getElementById('death').classList.contains('show'));
+  check('"HE FOUND YOU" wird gezeigt', doc.getElementById('death').classList.contains('show')
+        && doc.querySelector('#death h2').textContent === 'HE FOUND YOU');
 
-  // Weitermachen: wieder in der Garage, Mann weg
+  // Klick: ganz von vorne, wieder auf der Straße
+  const w = g.world;
+  g.watcher.sightings = 4;
+  sound.bulbHum();
   doc.getElementById('death').click();
   await wait(100);
-  check('nach Klick wieder in der Garage', !doc.getElementById('death').classList.contains('show')
-        && ge.running && ge.state === 'away' && garage.doorOpen === 0 && !ge.fig.group.visible);
-  check('Spieler am Startplatz', Math.abs(player.pos.z - garage.spawn.z) < 0.01);
+  check('nach Klick wieder auf der Straße', !doc.getElementById('death').classList.contains('show')
+        && player.world === w && !garage.scene.children.includes(g.camera));
+  check('Spieler am Anfang', Math.abs(player.pos.x - w.spawn.x) < 0.01 && Math.abs(player.pos.z - w.spawn.z) < 0.01);
+  check('Garage aus, Schrank-Zustand weg', !ge.running && !ge.hidden && !player.frozen
+        && doc.getElementById('slats').style.display === 'none' && doc.getElementById('prompt').style.display === 'none');
+  check('Silhouette fängt neu an', g.watcher.state === 'hidden' && g.watcher.sightings === 0 && g.watcher.grabTimer === null);
+  check('Taschenlampe an', player.flashlightOn);
+  check('Garagen-Summen ist aus', !sound.hum);
 
   const errs = doc.getElementById('errors').textContent.trim();
   check('am Ende keine Fehlermeldung', errs === '', errs);

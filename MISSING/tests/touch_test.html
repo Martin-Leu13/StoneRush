@@ -54,6 +54,12 @@ async function run() {
   // Darum lassen wir die Spielzeit hier selbst laufen (60 Schritte pro Sekunde).
   const step = (sec) => { for (let i = 0; i < sec * 60; i++) if (g.player.enabled) g.player.update(1 / 60); };
 
+  // Am Anfang steigt man aus dem Bus: erst wenn die Türen zu sind, darf man laufen.
+  check('Bus am Anfang da, man steht still', g.roadEvents.bus.group.visible && g.player.frozen);
+  g.roadEvents.phoneAt = 999;
+  for (let i = 0; i < 6.5 * 60; i++) g.roadEvents.update(1 / 60);
+  check('Bus fährt weg, man darf laufen', !g.player.frozen && g.roadEvents.bus.group.position.z > 18);
+
   // Joystick ganz nach vorne -> rennen
   const z0 = g.player.pos.z, x0 = g.player.pos.x, yaw0 = g.player.yaw;
   fire(win, layer, 'pointerdown', 2, 120, H - 110);

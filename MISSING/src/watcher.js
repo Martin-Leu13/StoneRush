@@ -36,8 +36,9 @@ export class Watcher {
     this.walk = 0;
     this.dir = new THREE.Vector2();
     this.sightings = 0;
-    this.grabAfter = 3 + Math.floor(Math.random() * 3);   // nach 3 bis 5 Begegnungen
+    this.grabAfter = 4 + Math.floor(Math.random() * 3);   // nach 4 bis 6 Begegnungen
     this.grabTimer = null;
+    this.behind = false;
   }
 
   inView(camera) {
@@ -121,18 +122,26 @@ export class Watcher {
       return;
     }
 
+    if (this.state === 'watching' && this.behind) {
+      // steht hinter dir (nach dem Telefon). Drehst du dich um: Schreck, er rennt weg.
+      this.face(player.pos.x, player.pos.z);
+      if (this.inView(camera)) {
+        this.behind = false;
+        if (this.sound) this.sound.sting(1);
+        this.startLeaving(player);
+      } else if (this.t > 14) {
+        this.behind = false;
+        this.hide(rand(12, 24));
+      }
+      return;
+    }
+
     if (this.state === 'watching') {
       this.face(player.pos.x, player.pos.z);
       // ganz leichtes Atmen
       this.group.position.y = Math.sin(this.t * 1.3) * 0.008;
       if (this.distTo(player) < TOO_CLOSE) {
-        this.state = 'leaving';
-        this.t = 0;
-        const dx = this.group.position.x - player.pos.x, dz = this.group.position.z - player.pos.z;
-        const len = Math.hypot(dx, dz) || 1;
-        // weg vom Spieler, etwas zur Seite (Richtung Wald)
-        const side = this.group.position.x < 0 ? -0.6 : 0.6;
-        this.dir.set(dx / len + side, dz / len).normalize();
+        this.startLeaving(player);
       } else if (this.t > this.watchFor && !this.inView(camera)) {
         this.hide(rand(12, 28));
       }
@@ -174,6 +183,51 @@ export class Watcher {
     this.pose(0);
     this.group.visible = true;
     if (this.onGrab) this.onGrab();
+  }
+
+  // nach dem Tod: alles wie beim ersten Start
+  reset() {
+    this.group.visible = false;
+    this.state = 'hidden';
+    this.timer = rand(20, 32);
+    this.t = 0;
+    this.walk = 0;
+    this.sightings = 0;
+    this.grabAfter = 4 + Math.floor(Math.random() * 3);
+    this.grabTimer = null;
+    this.behind = false;
+  }
+
+  startLeaving(player) {
+    this.state = 'leaving';
+    this.t = 0;
+    const dx = this.group.position.x - player.pos.x, dz = this.group.position.z - player.pos.z;
+    const len = Math.hypot(dx, dz) || 1;
+    // weg vom Spieler, etwas zur Seite (Richtung Wald)
+    const side = this.group.position.x < 0 ? -0.6 : 0.6;
+    this.dir.set(dx / len + side, dz / len).normalize();
+  }
+
+  // nach dem Anruf: steht ein paar Meter hinter dem Spieler
+  forceBehind(player) {
+    const bx = Math.sin(player.yaw), bz = Math.cos(player.yaw);   // nach hinten
+    for (const d of [7, 9, 5, 11]) {
+      for (const side of [0, 0.5, -0.5, 1, -1]) {
+        const x = player.pos.x + bx * d + bz * side * 2;      // etwas seitlich versetzt
+        const z = player.pos.z + bz * d - bx * side * 2;
+        if (!this.ok(x, z)) continue;
+        this.group.position.set(x, 0, z);
+        this.group.visible = true;
+        this.state = 'watching';
+        this.behind = true;
+        this.t = 0;
+        this.sightings++;
+        this.pose(0);
+        this.face(player.pos.x, player.pos.z);
+        return true;
+      }
+    }
+    return false;
   }
 
   // für Tests: sofort vor dem Spieler auftauchen

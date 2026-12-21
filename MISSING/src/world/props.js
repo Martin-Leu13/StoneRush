@@ -51,7 +51,7 @@ function addLamps(ctx) {
     pole.position.set(x, 3.8, z);
     ctx.scene.add(pole);
     block(ctx, 2.6, 0.12, 0.12, mats.metal, x + 1.25, 7.5, z);
-    block(ctx, 0.9, 0.2, 0.42, on ? mats.lampOn : mats.lampOff, x + 2.5, 7.38, z);
+    const head = block(ctx, 0.9, 0.2, 0.42, on ? mats.lampOn : mats.lampOff, x + 2.5, 7.38, z);
     ctx.circle(x, z, 0.15);
 
     if (on) {
@@ -60,6 +60,8 @@ function addLamps(ctx) {
       light.target.position.set(x + 2.9, 0, z);
       ctx.scene.add(light, light.target);
       ctx.litSpots.push({ x: x + 2.9, z });   // Lichtkegel auf dem Boden
+      // zum Flackern (wenn die Silhouette in der Nähe ist)
+      ctx.lamps.push({ light, head, x: x + 2.9, z, base: light.intensity, on: mats.lampOn, off: mats.lampOff });
     }
   });
 }
@@ -112,11 +114,14 @@ function addBusStop(ctx, x, z) {
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.6, 5), mats.darkMetal);
   pole.position.set(sx, 1.3, sz);
   ctx.scene.add(pole);
+  // das Schild hängt seitlich an der Stange (nicht mittendrin, sonst geht die Stange durch die Schrift)
   const sign = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.5, 0.5), [
     ctx.M({ map: tex.busSign() }), ctx.M({ map: tex.busSign() }),
     mats.darkMetal, mats.darkMetal, mats.darkMetal, mats.darkMetal,
   ]);
-  sign.position.set(sx, 2.45, sz);
+  sign.position.set(sx, 2.3, sz + 0.3);
+  block(ctx, 0.03, 0.03, 0.06, mats.darkMetal, sx, 2.5, sz + 0.05);   // Halter
+  block(ctx, 0.03, 0.03, 0.06, mats.darkMetal, sx, 2.1, sz + 0.05);
   ctx.scene.add(sign);
   ctx.circle(sx, sz, 0.1);
 }
@@ -139,6 +144,7 @@ function addPhoneBooth(ctx, x, z) {
   const light = new THREE.PointLight(0xc8dcff, 2.2, 5, 1.6);
   light.position.set(x, h - 0.15, z);
   ctx.scene.add(light);
+  ctx.booth = { x, z, light };
 }
 
 // Betonbrücke quer über die Straße. Sie geht links und rechts endlos weiter
@@ -159,12 +165,13 @@ function addOverpass(ctx, z) {
 // grünes Ausfahrtsschild rechts
 function addExitSign(ctx, x, z) {
   ctx.clearings.push({ minX: x - 4, maxX: x + 4, minZ: z - 2, maxZ: z + 2 });
-  const postGeo = new THREE.CylinderGeometry(0.08, 0.08, 5.2, 6);
+  // Pfosten stehen HINTER dem Schild, damit sie nicht durch die Schrift gehen
+  const postGeo = new THREE.CylinderGeometry(0.08, 0.08, 5.6, 6);
   for (const dx of [-1.8, 1.8]) {
     const p = new THREE.Mesh(postGeo, mats.darkMetal);
-    p.position.set(x + dx, 2.6, z);
+    p.position.set(x + dx, 2.8, z - 0.22);
     ctx.scene.add(p);
-    ctx.circle(x + dx, z, 0.12);
+    ctx.circle(x + dx, z - 0.22, 0.12);
   }
   const front = ctx.M({ map: tex.exitSign() });
   const sign = new THREE.Mesh(new THREE.BoxGeometry(5, 2.4, 0.1), [

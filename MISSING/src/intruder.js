@@ -12,13 +12,23 @@ import { makeFigure } from './figure.js';
 const WALK = 1.25;
 const CHASE = 3.6;
 const rand = (a, b) => a + Math.random() * (b - a);
+const angleTo = (a, b) => {
+  let d = a - b;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return d;
+};
 
 export class GarageEvents {
-  constructor({ garage, player, sound, look, onKill }) {
+  constructor({ garage, player, sound, look, onKill, onEscape, onCrowbar, setFade, say }) {
+    this.say = say || (() => {});
     this.garage = garage;
     this.player = player;
     this.sound = sound;
     this.onKill = onKill;
+    this.onEscape = onEscape;     // unter dem Tor durchgekrochen -> draußen
+    this.onCrowbar = onCrowbar;   // Brechstange in der Hand zeigen
+    this.setFade = setFade;
     this.running = false;
 
     this.fig = makeFigure(look);
@@ -63,6 +73,18 @@ export class GarageEvents {
     this.walk = 0;
     this.heart = 0;
     this.garage.setDoor(0);
+    // Flucht: Brechstange, Tor aufbiegen, rauskriechen
+    this.haveCrowbar = false;
+    this.garage.setCrowbar(true);
+    this.visits = 0;         // wie oft er schon drin war
+    this.unlocked = false;   // erst beim 2. Mal vergisst er das Schloss
+    this.knifeScare = 0;     // 0 = noch nicht, >0 = läuft, -1 = vorbei
+    this.garage.setBulb(1);
+    this.pry = 0;            // wie oft schon gehebelt (4 = Spalt groß genug)
+    this.pryCool = 0;
+    this.doorShown = 0;
+    this.crawl = -1;
+    this.player.cam.dy = 0;
   }
 
   start() {
@@ -108,6 +130,89 @@ export class GarageEvents {
     this.sound.creak();
   }
 
+  // --- Flucht ---
+  nearCrowbar() {
+    const c = this.garage.crowbar;
+    return !this.haveCrowbar && Math.hypot(this.player.pos.x - c.x, this.player.pos.z - c.z) < 1.15;
+  }
+
+  nearDoor() {
+    const p = this.player.pos;
+    return p.z < this.garage.front + 1.1 && Math.abs(p.x) < 2.3;
+  }
+
+  // Das Tor geht nur, wenn er nicht gerade drin ist
+  manAway() {
+    return this.state === 'away' || this.state === 'approach';
+  }
+
+  // E-Taste / Knopf: macht, was gerade geht
+  action() {
+    if (!this.running || this.crawl >= 0) return;
+    const label = this.actionLabel();
+    if (label === 'hide' || label === 'get out') this.toggleHide();
+    else if (label === 'take crowbar') {
+      this.haveCrowbar = true;
+      this.garage.setCrowbar(false);
+      this.sound.clank();
+      if (this.onCrowbar) this.onCrowbar(true);
+    } else if (label === 'pry door open') {
+      if (this.pryCool > 0) return;
+      this.pry++;
+      this.pryCool = 0.55;
+      this.sound.pry();
+      // das ist laut: er kommt vielleicht früher
+      if (this.state === 'away') this.timer = Math.max(1.5, this.timer - 5);
+    } else if (label === 'crawl out') {
+      this.startCrawl();
+    } else if (label === 'try the door') {
+      if (this.pryCool > 0) return;
+      this.pryCool = 0.8;
+      this.sound.rattle();
+      if (!this.unlocked && this.visits === 0) this.say('Locked. There\'s a padlock on the outside.', 3.5);
+      else if (!this.unlocked) this.say('Still locked... Maybe one time he forgets to lock it.', 4);
+      else this.say('Not locked anymore, but it\'s stuck. I need something to pry it open.', 4);
+    }
+  }
+
+  startCrawl() {
+    const p = this.player;
+    this.crawl = 0;
+    this.hidden = false;
+    p.frozen = true;
+    p.lookLimit = null;
+    this.crawlFrom = { x: p.pos.x, z: p.pos.z, yaw: p.yaw, pitch: p.pitch };
+    this.crawlX = Math.max(-1.6, Math.min(1.6, p.pos.x));
+    this.setPrompt('');
+    this.sound.drag(0, 1.6);
+  }
+
+  updateCrawl(dt) {
+    const p = this.player;
+    this.crawl += dt;
+    const t = this.crawl;
+    const f = this.garage.front;
+    const ease = (k) => { k = Math.min(Math.max(k, 0), 1); return k * k * (3 - 2 * k); };
+    // runter auf den Boden, zum Tor drehen
+    const a = ease(t / 0.8);
+    p.cam.dy = -1.25 * a;
+    p.yaw = this.crawlFrom.yaw + angleTo(0, this.crawlFrom.yaw) * a;
+    p.pitch = this.crawlFrom.pitch + (0.05 - this.crawlFrom.pitch) * a;
+    // unter dem Tor durch
+    const b = ease((t - 0.5) / 1.9);
+    const zA = this.crawlFrom.z, xA = this.crawlFrom.x;
+    p.pos.x = xA + (this.crawlX - xA) * b;
+    p.pos.z = zA + (f - 1.0 - zA) * b;
+    p.placeCamera();
+    if (t > 1.6) this.setFade(Math.min((t - 1.6) / 0.8, 1));
+    if (t >= 2.6) {
+      this.crawl = -1;
+      this.running = false;
+      this.setPrompt('');
+      this.onEscape();
+    }
+  }
+
   setPrompt(text) {
     if (text === this.promptText) return;
     this.promptText = text;
@@ -118,8 +223,14 @@ export class GarageEvents {
   // Text für die Anzeige unten (oder leer)
   actionLabel() {
     if (!this.running || this.state === 'chase') return '';
-    if (this.hidden) return 'rauskommen';
-    if (this.nearCabinet()) return 'verstecken';
+    if (this.crawl >= 0) return '';
+    if (this.hidden) return 'get out';
+    if (this.nearCabinet()) return 'hide';
+    if (this.nearCrowbar()) return 'take crowbar';
+    if (this.nearDoor() && this.manAway()) {
+      if (this.haveCrowbar && this.unlocked) return this.pry >= 4 ? 'crawl out' : 'pry door open';
+      return 'try the door';
+    }
     return '';
   }
 
@@ -156,8 +267,40 @@ export class GarageEvents {
   update(dt) {
     if (!this.running) return;
     this.t += dt;
+    if (this.crawl >= 0) {
+      this.updateCrawl(dt);
+      return;
+    }
     const label = this.actionLabel();
     this.setPrompt(label ? `E: ${label}` : '');
+
+    // die Messer: wenn man sie das erste Mal sieht, geht das Licht aus und hinter dir atmet jemand
+    if (this.knifeScare === 0 && this.manAway() && !this.hidden) {
+      const k = this.garage.knives;
+      if (Math.hypot(this.player.pos.x - k.x, this.player.pos.z - k.z) < 1.0) {
+        this.knifeScare = 0.001;
+        this.garage.setBulb(0);
+        this.sound.buzz();
+        this.sound.breathBehind();
+      }
+    } else if (this.knifeScare > 0) {
+      this.knifeScare += dt;
+      if (this.knifeScare > 2.6) {
+        this.knifeScare = -1;
+        this.garage.setBulb(1);
+        this.sound.buzz();
+      }
+    }
+
+    // aufgehebeltes Tor: geht ruckartig ein Stück hoch
+    this.pryCool = Math.max(0, this.pryCool - dt);
+    if (this.manAway()) {
+      const want = this.pry * 0.09;
+      if (this.doorShown < want) {
+        this.doorShown = Math.min(want, this.doorShown + dt * 0.6);
+        this.garage.setDoor(this.doorShown);
+      }
+    }
 
     // Herzklopfen, wenn man versteckt ist und er da ist
     if (this.hidden && this.fig.group.visible && this.canSee()) {
@@ -192,10 +335,21 @@ export class GarageEvents {
           this.sound.step('gravel', false, 0.12 + Math.min(this.t / 3.2, 1) * 0.45);
           this.stepT = 0.55;
         }
+        // die Glühbirne flackert, wenn er kommt
+        if (Math.random() < dt * 6) {
+          this.garage.setBulb(Math.random() < 0.5 ? 0.05 : 0.6);
+          if (Math.random() < 0.5) this.sound.buzz();
+        } else if (Math.random() < dt * 10) {
+          this.garage.setBulb(1);
+        }
         if (this.t >= 3.2) {
           this.state = 'opening';
           this.t = 0;
-          this.sound.garageDoorUp();
+          this.visits++;
+          this.garage.setBulb(1);
+          if (this.knifeScare > 0) this.knifeScare = 2.6;
+          if (!this.unlocked) this.sound.lockClick();   // er schließt auf
+          this.sound.garageDoorUp(this.unlocked ? 0 : 0.5);
           const g = this.fig.group;
           g.position.set(this.outsidePt.x, 0, this.outsidePt.z);
           this.fig.face(0, 0);
@@ -205,14 +359,16 @@ export class GarageEvents {
         break;
       }
 
-      case 'opening':
-        this.garage.setDoor(this.t / 2.2);
-        if (this.t >= 2.4) {
+      case 'opening': {
+        const t = this.unlocked ? this.t : this.t - 0.5;
+        this.garage.setDoor(Math.max(this.doorShown, t / 2.2));
+        if (t >= 2.4) {
           this.state = 'walking';
           this.leg = 0;
           this.t = 0;
         }
         break;
+      }
 
       case 'walking': {
         const pt = this.route[this.leg];
@@ -241,8 +397,20 @@ export class GarageEvents {
       case 'closing':
         this.garage.setDoor(1 - this.t / 1.2);
         if (this.t >= 1.3) {
+          // er hat das Tor wieder ganz zugemacht: nochmal hebeln
+          this.pry = 0;
+          this.doorShown = 0;
+          if (this.visits >= 2 && !this.unlocked) {
+            // diesmal kein Klicken vom Schloss
+            this.unlocked = true;
+            this.say('...no click. He didn\'t lock it this time.', 5);
+          } else if (!this.unlocked) {
+            this.sound.lockClick(0.4);
+            this.say('*click* ...He locked it again.', 3.5);
+          }
           this.state = 'away';
-          this.timer = rand(35, 55);
+          // nach dem 1. Besuch kommt er bald wieder, später seltener
+          this.timer = this.visits < 2 ? rand(20, 28) : rand(35, 55);
         }
         break;
 
@@ -250,7 +418,7 @@ export class GarageEvents {
         if (this.moveTo(this.player.pos, CHASE, dt) || this.dist() < 0.95) {
           this.state = 'caught';
           this.fig.pose(0);
-          this.onKill();
+          this.onKill(this.fig);
         }
         break;
     }

@@ -12,6 +12,23 @@ const FRONT = -D / 2;
 // Schrank an der linken Wand, Türen zeigen in den Raum (+x)
 const CAB = { x: -W / 2 + 0.33, z: 0.8, w: 1.1, h: 2.05, d: 0.62 };
 
+// rote Brechstange (liegt in der Garage, und dieselbe Form hält man später in der Hand)
+export function makeCrowbar(M) {
+  const g = new THREE.Group();
+  const mat = M({ color: 0x7a1c16 });
+  const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.85, 0.03), mat);
+  g.add(shaft);
+  const hook = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.14, 0.03), mat);
+  hook.position.set(0.05, 0.44, 0);
+  hook.rotation.z = -1.0;
+  g.add(hook);
+  const claw = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.09, 0.03), mat);
+  claw.position.set(-0.02, -0.45, 0);
+  claw.rotation.z = 0.5;
+  g.add(claw);
+  return g;
+}
+
 export function buildGarage(look) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x000000);
@@ -141,6 +158,72 @@ export function buildGarage(look) {
   }
   colliders.push({ minX: CAB.x - CAB.d / 2, maxX: CAB.x + CAB.d / 2, minZ: CAB.z - CAB.w / 2, maxZ: CAB.z + CAB.w / 2 });
 
+  // --- Brechstange: liegt hinten links auf dem Boden, neben den Reifen ---
+  const CROW = { x: -1.45, z: 2.75 };
+  const crowbar = makeCrowbar(M);
+  crowbar.position.set(CROW.x, 0.025, CROW.z);
+  crowbar.rotation.set(Math.PI / 2, 0, 0.7);
+  scene.add(crowbar);
+
+  // --- Werkbank mit blutigen Messern (linke Wand, vorne) ---
+  const BENCH = { x: -W / 2 + 0.32, z: -1.95, d: 0.6, l: 1.9, h: 0.9 };
+  const wood = M({ color: 0x3b2c1e });
+  box(BENCH.d, 0.06, BENCH.l, wood, BENCH.x, BENCH.h, BENCH.z);
+  for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    box(0.06, BENCH.h, 0.06, wood, BENCH.x + dx * (BENCH.d / 2 - 0.05), BENCH.h / 2, BENCH.z + dz * (BENCH.l / 2 - 0.05));
+  }
+  box(BENCH.d - 0.1, 0.04, BENCH.l - 0.1, wood, BENCH.x, 0.25, BENCH.z);       // unteres Brett
+  colliders.push({ minX: BENCH.x - BENCH.d / 2, maxX: BENCH.x + BENCH.d / 2, minZ: BENCH.z - BENCH.l / 2, maxZ: BENCH.z + BENCH.l / 2 });
+
+  const steelBlade = M({ color: 0xa4a6a8 });
+  const bloodMat = M({ color: 0x5a0606 });
+  const handle = M({ color: 0x151210 });
+  const knife = (x, z, rotY, len, wide) => {
+    const k = new THREE.Group();
+    k.position.set(x, BENCH.h + 0.035, z);
+    k.rotation.y = rotY;
+    const bw = wide ? 0.09 : 0.03;
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(len, 0.006, bw), steelBlade);
+    blade.position.x = len / 2;
+    k.add(blade);
+    const red = new THREE.Mesh(new THREE.BoxGeometry(len * 0.6, 0.008, bw * 0.9), bloodMat);   // Blut auf der Klinge
+    red.position.x = len * 0.62;
+    k.add(red);
+    const hd = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.02, 0.03), handle);
+    hd.position.x = -0.055;
+    k.add(hd);
+    scene.add(k);
+  };
+  knife(BENCH.x + 0.05, BENCH.z - 0.55, 0.4, 0.22, false);
+  knife(BENCH.x - 0.08, BENCH.z - 0.2, -0.9, 0.18, false);
+  knife(BENCH.x + 0.1, BENCH.z + 0.25, 1.8, 0.2, true);       // Hackmesser
+  knife(BENCH.x - 0.05, BENCH.z + 0.6, 2.9, 0.26, false);
+
+  // Blut: auf der Werkbank, Tropfen vorne dran, Pfütze darunter, Hand an der Wand,
+  // eine Schleifspur über den Boden zum Abfluss
+  const decal = (kind, seed, w, h, x, y, z, rx, ry, rz = 0) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), M({
+      map: tex.blood(kind, seed), transparent: true, alphaTest: 0.4,
+      polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+    }));
+    m.position.set(x, y, z);
+    m.rotation.set(rx, ry, rz);
+    scene.add(m);
+    return m;
+  };
+  decal('pool', 31, 0.6, 0.9, BENCH.x, BENCH.h + 0.032, BENCH.z, -Math.PI / 2, 0, 0.3);
+  decal('drips', 32, 0.9, 0.5, BENCH.x + BENCH.d / 2 + 0.005, BENCH.h - 0.26, BENCH.z - 0.1, 0, Math.PI / 2);
+  decal('pool', 33, 1.2, 1.1, BENCH.x + 0.45, 0.004, BENCH.z - 0.1, -Math.PI / 2, 0, 1.1);
+  decal('hand', 34, 0.32, 0.36, -W / 2 + 0.005, 1.45, BENCH.z + 0.35, 0, Math.PI / 2, 0.15);
+  decal('smear', 35, 0.9, 0.6, -W / 2 + 0.005, 1.15, BENCH.z - 0.45, 0, Math.PI / 2, -0.2);
+  decal('trail', 36, 0.5, 1.7, -1.6, 0.003, BENCH.z + 0.25, -Math.PI / 2, 0, -1.05);
+  decal('trail', 37, 0.45, 1.5, -0.45, 0.003, -0.95, -Math.PI / 2, 0, -1.25);
+  const drain = new THREE.Mesh(new THREE.CircleGeometry(0.16, 8), M({ color: 0x141414, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  drain.rotation.x = -Math.PI / 2;
+  drain.position.set(0.25, 0.002, -0.7);
+  scene.add(drain);
+  decal('pool', 38, 0.7, 0.7, 0.25, 0.0035, -0.7, -Math.PI / 2, 0, 0);
+
   let doorOpen = 0;
 
   return {
@@ -152,6 +235,16 @@ export function buildGarage(look) {
       inside: { x: CAB.x + 0.05, z: CAB.z },
       lookYaw: -Math.PI / 2,                    // Blick in den Raum (+x)
       outside: { x: CAB.x + CAB.d / 2 + 0.55, z: CAB.z },
+    },
+    crowbar: CROW,
+    knives: { x: BENCH.x + BENCH.d / 2 + 0.5, z: BENCH.z },   // davor stehen
+    // Glühbirne: 1 = an, 0 = aus
+    setBulb(k) {
+      light.intensity = 9 * k;
+      bulb.material.color.setHex(k > 0.3 ? 0xffe2b0 : 0x2a2620);
+    },
+    setCrowbar(visible) {
+      crowbar.visible = visible;
     },
     surfaceAt() {
       return 'asphalt';
@@ -192,7 +285,7 @@ export function buildGarage(look) {
       doorOpen = Math.min(Math.max(open, 0), 1);
       door.scale.y = Math.max(0.03, 1 - doorOpen);
       gap.visible = doorOpen < 0.02;
-      moon.intensity = 35 * doorOpen;
+      moon.intensity = 35 * Math.min(1, doorOpen * 2.2);
     },
     get doorOpen() {
       return doorOpen;

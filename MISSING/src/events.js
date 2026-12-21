@@ -65,6 +65,7 @@ export class Kidnapping {
     this.darkEl.style.display = 'block';
     this.darkEl.style.opacity = '0';
     const s = this.sound;
+    s.sting(1.1);   // Schreck!
     s.sack();
     s.breathing(0.35, 7, 0.42, 0.2);    // Panik
     s.drag(0.7, 2.6);

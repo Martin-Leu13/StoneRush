@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>MISSING Straßen-Test</title>
+<style>
+  body { margin: 0; background: #222; color: #eee; font: 14px monospace; }
+  iframe { width: 800px; height: 450px; border: 0; display: block; }
+  #out { padding: 8px; white-space: pre; }
+</style>
+</head>
+<body>
+<!-- Testet den Bus am Anfang, das Telefon, den Schreck hinter dir, flackernde
+     Laternen und die Messer in der Garage. Spielzeit wird hier selbst gezählt. -->
+<iframe id="a" src="../index.html?test&bus"></iframe>
+<pre id="out">läuft …</pre>
+<script>
+const out = document.getElementById('out');
+const results = [];
+const check = (name, ok, info = '') => results.push(`${ok ? 'OK  ' : 'FEHLER'} ${name} ${info}`);
+const wait = (ms) => new Promise(r => setTimeout(r, ms));
+
+async function run() {
+  await wait(2500);
+  const win = document.getElementById('a').contentWindow;
+  const doc = win.document;
+  const g = win.__missing;
+  const { player, watcher, roadEvents: re, sound, camera, world } = g;
+  sound.start();
+  sound.wind();
+  const step = (sec, look) => {
+    for (let i = 0; i < sec * 60; i++) {
+      if (player.enabled) player.update(1 / 60);
+      watcher.update(1 / 60, player, camera);
+      re.update(1 / 60);
+      if (look) look();
+    }
+  };
+  check('keine Fehlermeldung am Anfang', doc.getElementById('errors').textContent.trim() === '');
+
+  // --- Bus ---
+  watcher.timer = 999;
+  re.phoneAt = 999;
+  const bus = re.bus.group;
+  check('Bus steht da, Tür offen', bus.visible && re.bus.doorway.visible);
+  check('am Anfang nur umschauen', player.frozen);
+  step(1.6);
+  check('Türen zu', re.bus.doors.visible && !re.bus.doorway.visible);
+  step(0.5);
+  check('danach darf man laufen', !player.frozen);
+  // man kann nicht durch den Bus laufen
+  const p0 = { x: bus.position.x, z: bus.position.z + 2 };
+  const q = { x: p0.x, z: p0.z };
+  world.collide(q, 0.3);
+  check('Bus ist fest (man läuft nicht hindurch)', Math.abs(q.x - p0.x) > 1 || Math.abs(q.z - p0.z) > 1);
+  const z0 = bus.position.z;
+  step(6);
+  check('Bus fährt weg', bus.position.z > z0 + 15, `(${(bus.position.z - z0).toFixed(1)} m)`);
+  step(20);
+  check('Bus ist verschwunden', !bus.visible && re.busT < 0);
+
+  // --- Telefon ---
+  const booth = world.booth;
+  player.pos.set(booth.x + 1.4, 0, booth.z);
+  player.yaw = Math.PI / 2;   // Blick zur Zelle (-x)
+  re.phone = 'waiting'; re.phoneAt = re.t + 0.5;
+  step(1);
+  check('Telefon klingelt', re.phone === 'ringing');
+  check('"answer the phone" an der Zelle', re.actionLabel() === 'answer the phone' && doc.getElementById('prompt').textContent === 'E: answer the phone');
+  win.dispatchEvent(new win.KeyboardEvent('keydown', { code: 'KeyE' }));
+  check('rangegangen', re.phone === 'call');
+  step(2.6);
+  check('Flüstern: "I can see you."', doc.getElementById('subtitle').textContent.includes('I can see you'));
+  step(2.6);
+  check('Flüstern: "Don\'t turn around."', doc.getElementById('subtitle').textContent.includes("Don't turn around"));
+  const before = watcher.sightings;
+  step(2.6);
+  check('er steht hinter dir', watcher.group.visible && watcher.behind && watcher.sightings === before + 1);
+  const d = Math.hypot(watcher.group.position.x - player.pos.x, watcher.group.position.z - player.pos.z);
+  check('nah hinter dir (nicht vor dir)', d < 12 && !watcher.inView(camera), `(${d.toFixed(1)} m)`);
+  step(1);
+  check('solange du nicht hinschaust, bleibt er', watcher.state === 'watching');
+  // umdrehen
+  player.yaw += Math.PI;
+  player.placeCamera();
+  step(0.2);
+  check('umgedreht: Schreck, er rennt weg', watcher.state === 'leaving' && !watcher.behind);
+  // Laterne in seiner Nähe flackert
+  const lamp = world.lamps[0];
+  watcher.group.position.set(lamp.x + 2, 0, lamp.z);
+  watcher.group.visible = true; watcher.state = 'watching'; watcher.behind = false; watcher.t = 0; watcher.watchFor = 99;
+  player.pos.set(lamp.x + 30, 0, lamp.z + 20);
+  let flick = false;
+  step(1, () => { if (lamp.light.intensity < lamp.base * 0.5) flick = true; });
+  check('Laterne neben ihm flackert', flick);
+  watcher.hide(999);
+  step(0.1);
+  check('danach wieder normal', lamp.light.intensity === lamp.base);
+
+  // --- vom Bus überfahren: geheimes Ende ---
+  win.localStorage.removeItem('missing_secrets');
+  watcher.hide(999);
+  re.reset();
+  re.phoneAt = 999;
+  player.pos.set(-9.2, 0, 14.4);
+  re.startBus();
+  step(3);
+  check('Bus fährt los', re.speed > 0.5);
+  const b = re.bus.group.position;
+  player.pos.set(b.x, 0, b.z + re.bus.L / 2 + 6);
+  let honk = false;
+  step(4, () => { if (re.honked) honk = true; });
+  check('Bus hupt', honk);
+  check('vom Bus erwischt', re.hit !== -1);
+  check('man liegt am Boden', player.cam.dy < -1.3 && player.frozen, `(${player.cam.dy.toFixed(2)})`);
+  step(3);
+  check('geheimes Ende wird gezeigt', g.getState() === 'ended' && doc.getElementById('end').classList.contains('show')
+        && doc.getElementById('end-kind').textContent === 'SECRET ENDING' && doc.getElementById('end-title').textContent === 'LAST STOP');
+  check('geheimes Ende ist gespeichert', (win.localStorage.getItem('missing_secrets') || '').includes('bus')
+        && doc.getElementById('secrets').textContent.includes('LAST STOP'));
+  win.localStorage.removeItem('missing_secrets');
+
+  const errs = doc.getElementById('errors').textContent.trim();
+  check('am Ende keine Fehlermeldung', errs === '', errs);
+  out.textContent = results.join('\n');
+}
+run().catch(e => { out.textContent = 'Absturz: ' + e.message + '\n' + e.stack + '\n' + results.join('\n'); });
+</script>
+</body>
+</html>

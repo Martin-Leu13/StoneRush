@@ -208,32 +208,72 @@ export class Sound {
   }
 
   // er hat dich gefunden
+  // Rauschen, dessen Filter in der Zeit von f0 nach f1 wandert
+  sweep({ type = 'bandpass', f0, f1, q = 1, dur, gain, delay = 0, attack = 0.01 }) {
+    const c = this.ctx;
+    const t = c.currentTime + delay;
+    const src = c.createBufferSource();
+    src.buffer = this.noise;
+    const filter = c.createBiquadFilter();
+    filter.type = type;
+    filter.Q.value = q;
+    filter.frequency.setValueAtTime(f0, t);
+    filter.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    const env = c.createGain();
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.exponentialRampToValueAtTime(gain, t + attack);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(filter).connect(env).connect(this.master);
+    src.start(t, Math.random() * 1.5, dur + 0.05);
+  }
+
+  // kurzer Ton, der schnell ausklingt
+  tone({ type = 'sine', f0, f1 = f0, dur, gain, delay = 0 }) {
+    const c = this.ctx;
+    const t = c.currentTime + delay;
+    const o = c.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, t);
+    if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(this.master);
+    o.start(t);
+    o.stop(t + dur + 0.05);
+  }
+
+  // Jumpscare: ein Messerstich.
+  // Klinge zischt durch die Luft, metallisches Klirren, dumpfer nasser Stich,
+  // Klinge wird herausgezogen, danach ein tiefer Schreck-Ton.
   kill() {
     if (!this.ctx) return;
-    this.burst({ type: 'lowpass', freq: 80, q: 1, dur: 0.7, gain: 1.0 });
-    this.burst({ type: 'bandpass', freq: 1100, q: 0.6, dur: 0.5, gain: 0.45 });
-    this.burst({ type: 'highpass', freq: 3000, q: 0.5, dur: 0.25, gain: 0.25 });
-    const c = this.ctx;
-    const t = c.currentTime;
-    const o = c.createOscillator();
-    o.type = 'sawtooth';
-    o.frequency.setValueAtTime(220, t);
-    o.frequency.exponentialRampToValueAtTime(35, t + 1.6);
-    const f = c.createBiquadFilter();
-    f.type = 'lowpass';
-    f.frequency.value = 600;
-    const g = c.createGain();
-    g.gain.setValueAtTime(0.25, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.8);
-    o.connect(f).connect(g).connect(this.master);
-    o.start(t);
-    o.stop(t + 1.9);
+    // 1. Klinge zischt (Filter steigt schnell)
+    this.sweep({ type: 'bandpass', f0: 1800, f1: 7500, q: 2.5, dur: 0.14, gain: 0.5, attack: 0.1 });
+    // 2. metallisches "Schiing" der Klinge
+    for (const [f, v] of [[3150, 0.09], [4720, 0.06], [6380, 0.045], [8900, 0.03]]) {
+      this.tone({ f0: f, f1: f * 0.985, dur: 0.55, gain: v, delay: 0.02 });
+    }
+    // 3. der Stich: dumpfer Schlag + nasses Reißen
+    const hit = 0.14;
+    this.tone({ f0: 120, f1: 38, dur: 0.22, gain: 0.9, delay: hit });
+    this.burst({ type: 'lowpass', freq: 380, q: 1.2, dur: 0.11, gain: 1.0, delay: hit });
+    this.sweep({ type: 'bandpass', f0: 2400, f1: 420, q: 3.5, dur: 0.16, gain: 0.55, delay: hit + 0.01, attack: 0.004 });
+    this.sweep({ type: 'bandpass', f0: 900, f1: 260, q: 6, dur: 0.12, gain: 0.35, delay: hit + 0.06, attack: 0.004 });
+    // 4. Klinge wird herausgezogen (nass, schmatzend)
+    this.sweep({ type: 'bandpass', f0: 350, f1: 1600, q: 5, dur: 0.28, gain: 0.32, delay: hit + 0.45, attack: 0.03 });
+    this.sweep({ type: 'bandpass', f0: 2600, f1: 5200, q: 4, dur: 0.18, gain: 0.12, delay: hit + 0.52, attack: 0.03 });
+    // 5. tiefer, schräger Schreck-Ton darunter
+    this.tone({ type: 'sawtooth', f0: 92, f1: 41, dur: 2.2, gain: 0.09, delay: hit });
+    this.tone({ type: 'sawtooth', f0: 97, f1: 43, dur: 2.2, gain: 0.08, delay: hit });
   }
 
   // leises Summen der Glühbirne in der Garage (läuft weiter)
   bulbHum() {
     if (!this.ctx || this.hum) return;
     const c = this.ctx;
+    this.humOsc = [];
     const g = c.createGain();
     g.gain.setValueAtTime(0.0001, c.currentTime);
     g.gain.linearRampToValueAtTime(0.02, c.currentTime + 2);
@@ -245,8 +285,19 @@ export class Sound {
       og.gain.value = v;
       o.connect(og).connect(g);
       o.start();
+      this.humOsc.push(o);
     }
     this.hum = g;
+  }
+
+  stopHum() {
+    if (!this.hum) return;
+    const t = this.ctx.currentTime;
+    for (const o of this.humOsc) o.stop(t + 0.3);
+    this.hum.gain.cancelScheduledValues(t);
+    this.hum.gain.setTargetAtTime(0.0001, t, 0.08);
+    this.hum = null;
+    this.humOsc = [];
   }
 
   // Sack über den Kopf: Stoff raschelt laut, dumpfer Stoß
@@ -267,6 +318,398 @@ export class Sound {
     for (let i = 0; i < 4; i++) {
       this.burst({ type: 'bandpass', freq: 1200 + Math.random() * 1500, q: 0.9, dur: 0.15, gain: 0.1, delay: Math.random() * 0.5 });
     }
+  }
+
+  // Brechstange aufheben: Metall klirrt auf Beton
+  clank() {
+    if (!this.ctx) return;
+    this.tone({ f0: 1850, dur: 0.35, gain: 0.08 });
+    this.tone({ f0: 2710, dur: 0.25, gain: 0.05 });
+    this.burst({ type: 'bandpass', freq: 3200, q: 2, dur: 0.04, gain: 0.25 });
+    this.burst({ type: 'bandpass', freq: 2400, q: 2, dur: 0.03, gain: 0.12, delay: 0.12 });
+  }
+
+  // Tor mit der Brechstange aufbiegen: Blech kreischt, laut
+  pry() {
+    if (!this.ctx) return;
+    const c = this.ctx;
+    const t = c.currentTime;
+    const o = c.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(420 + Math.random() * 80, t);
+    o.frequency.linearRampToValueAtTime(760 + Math.random() * 120, t + 0.45);
+    const f = c.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = 1400;
+    f.Q.value = 5;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.14, t + 0.08);
+    g.gain.linearRampToValueAtTime(0.0001, t + 0.5);
+    o.connect(f).connect(g).connect(this.master);
+    o.start(t);
+    o.stop(t + 0.55);
+    this.burst({ type: 'lowpass', freq: 200, q: 1, dur: 0.15, gain: 0.5, delay: 0.42 });
+    this.burst({ type: 'bandpass', freq: 900, q: 1.2, dur: 0.25, gain: 0.25, delay: 0.42 });
+  }
+
+  // drinnen im Haus fällt etwas um: er hat dich gehört
+  thump() {
+    if (!this.ctx) return;
+    this.burst({ type: 'lowpass', freq: 110, q: 1, dur: 0.25, gain: 0.45 });
+    this.burst({ type: 'lowpass', freq: 160, q: 1, dur: 0.15, gain: 0.25, delay: 0.5 });
+  }
+
+  // Haustür geht auf: langes Knarren
+  houseDoor() {
+    if (!this.ctx) return;
+    const c = this.ctx;
+    const t = c.currentTime;
+    const o = c.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(180, t);
+    o.frequency.linearRampToValueAtTime(240, t + 0.5);
+    o.frequency.linearRampToValueAtTime(150, t + 1.1);
+    const f = c.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = 650;
+    f.Q.value = 7;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.09, t + 0.15);
+    g.gain.linearRampToValueAtTime(0.0001, t + 1.15);
+    o.connect(f).connect(g).connect(this.master);
+    o.start(t);
+    o.stop(t + 1.2);
+    this.burst({ type: 'bandpass', freq: 1800, q: 3, dur: 0.04, gain: 0.15 });
+  }
+
+  // er hat dich gesehen: schriller Schreck-Ton
+  spotted() {
+    if (!this.ctx) return;
+    this.tone({ type: 'sawtooth', f0: 880, f1: 830, dur: 0.9, gain: 0.05 });
+    this.tone({ type: 'sawtooth', f0: 932, f1: 880, dur: 0.9, gain: 0.05 });
+    this.tone({ f0: 70, f1: 45, dur: 1.2, gain: 0.5 });
+    this.burst({ type: 'lowpass', freq: 120, q: 1, dur: 0.3, gain: 0.6 });
+  }
+
+  // ein Auto kommt die Straße entlang (wird lauter)
+  carApproach() {
+    if (!this.ctx) return;
+    const c = this.ctx;
+    const t = c.currentTime;
+    const o = c.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(48, t);
+    o.frequency.linearRampToValueAtTime(70, t + 3.2);
+    o.frequency.linearRampToValueAtTime(38, t + 5);
+    const f = c.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 260;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.25, t + 3.2);
+    g.gain.linearRampToValueAtTime(0.12, t + 4.5);
+    g.gain.linearRampToValueAtTime(0.0001, t + 6.5);
+    o.connect(f).connect(g).connect(this.master);
+    o.start(t);
+    o.stop(t + 6.6);
+    // Reifen auf Asphalt
+    this.swell({ type: 'bandpass', freq: 700, q: 0.6, attack: 3.0, hold: 0.3, release: 0.8, gain: 0.12 });
+  }
+
+  brakes() {
+    if (!this.ctx) return;
+    this.sweep({ type: 'bandpass', f0: 2600, f1: 1900, q: 8, dur: 1.0, gain: 0.18, attack: 0.05 });
+    this.tone({ type: 'square', f0: 2200, f1: 1700, dur: 0.9, gain: 0.025 });
+  }
+
+  // ---------- Jumpscares ----------
+
+  // Schrei, wenn er dich anspringt: laut, schrill, verzerrt
+  scream() {
+    if (!this.ctx) return;
+    const c = this.ctx;
+    const t = c.currentTime;
+    const out = c.createGain();
+    out.gain.setValueAtTime(0.0001, t);
+    out.gain.exponentialRampToValueAtTime(1.0, t + 0.02);
+    out.gain.setValueAtTime(1.0, t + 0.45);
+    out.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
+    const shaper = c.createWaveShaper();
+    const curve = new Float32Array(256);
+    for (let i = 0; i < 256; i++) { const x = i / 128 - 1; curve[i] = Math.tanh(x * 4); }
+    shaper.curve = curve;
+    const formant = c.createBiquadFilter();
+    formant.type = 'bandpass';
+    formant.frequency.value = 1300;
+    formant.Q.value = 0.9;
+    shaper.connect(formant).connect(out).connect(this.master);
+    for (const f of [520, 553, 611, 760]) {
+      const o = c.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f * 0.8, t);
+      o.frequency.exponentialRampToValueAtTime(f * 1.25, t + 0.15);
+      o.frequency.exponentialRampToValueAtTime(f * 0.7, t + 1.1);
+      const vib = c.createOscillator();
+      vib.frequency.value = 9 + Math.random() * 5;
+      const vg = c.createGain();
+      vg.gain.value = f * 0.04;
+      vib.connect(vg).connect(o.frequency);
+      const g = c.createGain();
+      g.gain.value = 0.18;
+      o.connect(g).connect(shaper);
+      o.start(t); vib.start(t);
+      o.stop(t + 1.2); vib.stop(t + 1.2);
+    }
+    this.burst({ type: 'highpass', freq: 2500, q: 0.6, dur: 0.5, gain: 0.45 });
+    this.burst({ type: 'lowpass', freq: 90, q: 1, dur: 0.6, gain: 1.0 });
+  }
+
+  // Schreck-Schlag (Musik-Hit): tiefer Knall + schräge hohe Töne
+  sting(gain = 1) {
+    if (!this.ctx) return;
+    this.burst({ type: 'lowpass', freq: 85, q: 1, dur: 0.8, gain: 1.0 * gain });
+    this.burst({ type: 'bandpass', freq: 1600, q: 0.7, dur: 0.35, gain: 0.35 * gain });
+    for (const f of [1046, 1108, 1174, 1568]) {
+      this.tone({ type: 'sawtooth', f0: f, f1: f * 0.96, dur: 1.6, gain: 0.045 * gain });
+    }
+    this.tone({ f0: 55, f1: 38, dur: 1.8, gain: 0.6 * gain });
+  }
+
+  // ---------- Stimmung ----------
+
+  // Wind läuft immer (leise), Lautstärke mit setWind
+  wind() {
+    if (!this.ctx || this.windGain) return;
+    const c = this.ctx;
+    const src = c.createBufferSource();
+    src.buffer = this.noise;
+    src.loop = true;
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 420;
+    const bp = c.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 300;
+    bp.Q.value = 0.7;
+    // Böen: langsames Auf und Ab
+    const lfo = c.createOscillator();
+    lfo.frequency.value = 0.07;
+    const lfoG = c.createGain();
+    lfoG.gain.value = 180;
+    lfo.connect(lfoG).connect(bp.frequency);
+    const swell = c.createGain();
+    swell.gain.value = 0.6;
+    const lfo2 = c.createOscillator();
+    lfo2.frequency.value = 0.11;
+    const lfo2G = c.createGain();
+    lfo2G.gain.value = 0.35;
+    lfo2.connect(lfo2G).connect(swell.gain);
+    this.windGain = c.createGain();
+    this.windGain.gain.value = 0;
+    src.connect(lp).connect(bp).connect(swell).connect(this.windGain).connect(this.master);
+    src.start(); lfo.start(); lfo2.start();
+
+    // tiefes Grollen der Angst (wird lauter, wenn er in der Nähe ist)
+    this.dreadGain = c.createGain();
+    this.dreadGain.gain.value = 0;
+    const dl = c.createBiquadFilter();
+    dl.type = 'lowpass';
+    dl.frequency.value = 180;
+    dl.connect(this.dreadGain).connect(this.master);
+    for (const f of [49, 51.9, 73.4]) {
+      const o = c.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.value = f;
+      const g = c.createGain();
+      g.gain.value = 0.33;
+      o.connect(g).connect(dl);
+      o.start();
+    }
+  }
+
+  setWind(level) {
+    if (!this.windGain) return;
+    this.windGain.gain.setTargetAtTime(level * 0.55, this.ctx.currentTime, 0.8);
+  }
+
+  setDread(level) {
+    if (!this.dreadGain) return;
+    this.dreadGain.gain.setTargetAtTime(level * 0.16, this.ctx.currentTime, 0.6);
+  }
+
+  // ---------- Bus ----------
+
+  // Druckluft zischt (Türen)
+  hiss(delay = 0) {
+    if (!this.ctx) return;
+    this.swell({ type: 'highpass', freq: 3200, q: 0.5, attack: 0.03, hold: 0.35, release: 0.5, gain: 0.25, delay });
+  }
+
+  busDoor(delay = 0) {
+    if (!this.ctx) return;
+    this.hiss(delay);
+    this.burst({ type: 'lowpass', freq: 160, q: 1, dur: 0.2, gain: 0.5, delay: delay + 0.75 });
+    this.burst({ type: 'bandpass', freq: 1200, q: 3, dur: 0.06, gain: 0.15, delay: delay + 0.75 });
+  }
+
+  // Dieselmotor, der weiterläuft. set(drehzahl 0..1, lautstärke 0..1)
+  busEngine() {
+    if (!this.ctx) return { set() {}, stop() {} };
+    const c = this.ctx;
+    const o = c.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.value = 32;
+    const o2 = c.createOscillator();
+    o2.type = 'square';
+    o2.frequency.value = 16;
+    const f = c.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 220;
+    const g = c.createGain();
+    g.gain.value = 0;
+    const g2 = c.createGain();
+    g2.gain.value = 0.35;
+    o.connect(f);
+    o2.connect(g2).connect(f);
+    f.connect(g).connect(this.master);
+    o.start(); o2.start();
+    return {
+      set: (rpm, vol) => {
+        const t = c.currentTime;
+        o.frequency.setTargetAtTime(32 + rpm * 38, t, 0.15);
+        o2.frequency.setTargetAtTime(16 + rpm * 19, t, 0.15);
+        f.frequency.setTargetAtTime(200 + rpm * 260, t, 0.15);
+        g.gain.setTargetAtTime(vol * 0.3, t, 0.1);
+      },
+      stop: () => {
+        const t = c.currentTime;
+        g.gain.setTargetAtTime(0.0001, t, 0.2);
+        o.stop(t + 1.5); o2.stop(t + 1.5);
+      },
+    };
+  }
+
+  // ---------- Telefonzelle ----------
+
+  // ein Klingeln (2 Sekunden), wie ein altes Telefon
+  phoneRing(vol = 1) {
+    if (!this.ctx || vol < 0.01) return;
+    const c = this.ctx;
+    const t = c.currentTime;
+    const g = c.createGain();
+    g.gain.value = 0;
+    // Klöppel: 20-mal pro Sekunde an und aus
+    const am = c.createOscillator();
+    am.type = 'square';
+    am.frequency.value = 20;
+    const amG = c.createGain();
+    amG.gain.value = 0.5;
+    const env = c.createGain();
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.linearRampToValueAtTime(0.09 * vol, t + 0.02);
+    env.gain.setValueAtTime(0.09 * vol, t + 1.9);
+    env.gain.linearRampToValueAtTime(0.0001, t + 2.0);
+    am.connect(amG).connect(g.gain);
+    g.gain.value = 0.5;
+    const bp = c.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 1600;
+    bp.Q.value = 1.5;
+    for (const f of [1180, 1420, 2350]) {
+      const o = c.createOscillator();
+      o.type = 'triangle';
+      o.frequency.value = f;
+      o.connect(g);
+      o.start(t);
+      o.stop(t + 2.05);
+    }
+    g.connect(bp).connect(env).connect(this.master);
+    am.start(t);
+    am.stop(t + 2.05);
+  }
+
+  // abgehoben: Rauschen in der Leitung, langsames Atmen, Flüstern, dann aufgelegt
+  phoneVoice() {
+    if (!this.ctx) return;
+    this.burst({ type: 'bandpass', freq: 1500, q: 2, dur: 0.05, gain: 0.25 });   // Hörer klackt
+    this.swell({ type: 'bandpass', freq: 1800, q: 0.8, attack: 0.3, hold: 7.5, release: 0.3, gain: 0.025, delay: 0.2 });
+    for (let i = 0; i < 4; i++) {
+      this.swell({ type: 'bandpass', freq: 700, q: 1.2, attack: 0.7, hold: 0.2, release: 0.9, gain: 0.07, delay: 0.6 + i * 1.9 });
+    }
+    // Flüstern: kurze hohe Rauschsilben
+    const words = [2.4, 2.6, 2.85, 3.3, 3.5, 5.1, 5.3, 5.5, 5.8, 6.0];
+    for (const w of words) {
+      this.swell({ type: 'bandpass', freq: 2800 + Math.random() * 1800, q: 2.5, attack: 0.04, hold: 0.06, release: 0.1, gain: 0.09, delay: w });
+    }
+    this.burst({ type: 'bandpass', freq: 1200, q: 2, dur: 0.06, gain: 0.3, delay: 8.0 });   // aufgelegt
+    this.tone({ f0: 480, dur: 1.4, gain: 0.025, delay: 8.2 });                               // Leitung tot
+  }
+
+  // ---------- Garage ----------
+
+  // Vorhängeschloss schnappt zu (draußen)
+  lockClick(delay = 0) {
+    if (!this.ctx) return;
+    this.burst({ type: 'bandpass', freq: 2600, q: 4, dur: 0.03, gain: 0.2, delay });
+    this.burst({ type: 'bandpass', freq: 1700, q: 4, dur: 0.05, gain: 0.25, delay: delay + 0.09 });
+    this.tone({ f0: 2900, dur: 0.2, gain: 0.03, delay: delay + 0.09 });
+  }
+
+  // am abgeschlossenen Tor rütteln: Blech scheppert, Schloss klappert draußen
+  rattle() {
+    if (!this.ctx) return;
+    for (let i = 0; i < 9; i++) {
+      this.burst({ type: 'bandpass', freq: 900 + Math.random() * 1400, q: 3, dur: 0.05, gain: 0.12 + Math.random() * 0.1, delay: i * 0.07 + Math.random() * 0.03 });
+    }
+    this.burst({ type: 'lowpass', freq: 180, q: 1, dur: 0.2, gain: 0.35 });
+    this.burst({ type: 'lowpass', freq: 160, q: 1, dur: 0.2, gain: 0.3, delay: 0.32 });
+    this.lockClick(0.2);
+  }
+
+  // Bus hupt (tief und laut, zwei Töne)
+  horn() {
+    if (!this.ctx) return;
+    for (const f of [311, 392]) this.tone({ type: 'square', f0: f, dur: 1.1, gain: 0.07 });
+    this.tone({ type: 'sawtooth', f0: 155, dur: 1.1, gain: 0.05 });
+  }
+
+  // vom Bus erwischt: dumpfer Aufprall, Knacken, Glas
+  busHit() {
+    if (!this.ctx) return;
+    this.burst({ type: 'lowpass', freq: 70, q: 1, dur: 0.6, gain: 1.3 });
+    this.tone({ f0: 90, f1: 30, dur: 0.6, gain: 0.9 });
+    this.burst({ type: 'bandpass', freq: 700, q: 1, dur: 0.18, gain: 0.7 });
+    for (let i = 0; i < 6; i++) {
+      this.burst({ type: 'bandpass', freq: 900 + Math.random() * 1600, q: 3, dur: 0.04, gain: 0.35, delay: 0.02 + Math.random() * 0.15 });
+    }
+    for (let i = 0; i < 16; i++) {      // Glas klirrt
+      this.burst({ type: 'highpass', freq: 4500 + Math.random() * 3000, q: 1, dur: 0.03 + Math.random() * 0.05, gain: 0.15, delay: 0.05 + Math.random() * 0.5 });
+    }
+  }
+
+  // Räder rollen über einen drüber
+  crunch(delay = 0) {
+    if (!this.ctx) return;
+    this.burst({ type: 'lowpass', freq: 110, q: 1, dur: 0.3, gain: 0.9, delay });
+    for (let i = 0; i < 5; i++) {
+      this.burst({ type: 'bandpass', freq: 500 + Math.random() * 900, q: 2, dur: 0.05, gain: 0.3, delay: delay + Math.random() * 0.12 });
+    }
+  }
+
+  // Glühbirne flackert: kurzes elektrisches Knistern
+  buzz() {
+    if (!this.ctx) return;
+    this.tone({ type: 'square', f0: 120, dur: 0.12, gain: 0.03 });
+    this.burst({ type: 'highpass', freq: 4000, q: 0.7, dur: 0.05, gain: 0.08 });
+  }
+
+  // schwerer Atem direkt hinter dir
+  breathBehind() {
+    if (!this.ctx) return;
+    this.swell({ type: 'lowpass', freq: 650, attack: 0.6, hold: 0.25, release: 0.4, gain: 0.2 });
+    this.swell({ type: 'lowpass', freq: 420, attack: 0.15, hold: 0.1, release: 1.0, gain: 0.24, delay: 1.3 });
   }
 
   click() {

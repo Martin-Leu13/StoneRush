@@ -7,8 +7,12 @@ import { Sound } from './sound.js';
 import { TouchControls, probablyTouch } from './touch.js';
 import { Watcher } from './watcher.js';
 import { Kidnapping } from './events.js';
-import { buildGarage } from './world/garage.js';
+import { buildGarage, makeCrowbar } from './world/garage.js';
 import { GarageEvents } from './intruder.js';
+import { buildYard } from './world/yard.js';
+import { YardEvents } from './escape.js';
+import { RoadEvents } from './road.js';
+import { Jumpscare } from './jumpscare.js';
 
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');   // nur für mich zum Testen: ?test&x=..&z=..&yaw=..
@@ -33,14 +37,84 @@ const player = new Player(camera, scene, world, sound);
 // Die Silhouette, der Sack und die Garage
 const watcher = new Watcher(scene, world, look, sound);
 const garage = buildGarage(look);
+
+// Untertitel (Flüstern am Telefon, Gedanken)
+const subtitleEl = document.getElementById('subtitle');
+let subtitleTimer = null;
+function say(text, seconds = 3) {
+  subtitleEl.textContent = text;
+  subtitleEl.classList.add('show');
+  clearTimeout(subtitleTimer);
+  subtitleTimer = setTimeout(() => subtitleEl.classList.remove('show'), seconds * 1000);
+}
+function unsay() {
+  clearTimeout(subtitleTimer);
+  subtitleEl.classList.remove('show');
+}
+
+// Bus am Anfang, Telefon, flackernde Laternen
+const roadEvents = new RoadEvents({
+  world, scene, player, sound, look, watcher, say,
+  // vom Bus angefahren: die Silhouette verschwindet, gleich kommt das geheime Ende
+  onRunOver: () => { unsay(); touch.hide(); watcher.reset(); watcher.timer = 9999; },
+  onSecret: () => ended('bus'),
+});
+roadEvents.setFade = setFade;
+let introStarted = false;
+
+// Er springt dich an
+const jumpscare = new Jumpscare({ player, sound, camera });
+
 let activeScene = scene;
 let activeWorld = world;
 
-// In der Garage: Schrank zum Verstecken und der Mann, der hereinkommt
-const garageEvents = new GarageEvents({ garage, player, sound, look, onKill: () => killed() });
+// Schwarzblende (z.B. beim Rauskriechen)
+const fadeEl = document.getElementById('fade');
+function setFade(v) {
+  fadeEl.style.opacity = String(v);
+  fadeEl.style.display = v > 0.001 ? 'block' : 'none';
+}
+
+// Brechstange in der Hand (unten rechts im Bild)
+// (eigenes, dunkles Material: die eigene Taschenlampe soll sie nicht grell machen)
+const held = makeCrowbar(() => look.applyTo(new THREE.MeshBasicMaterial({ color: 0x3a0f0b, fog: false })));
+held.scale.setScalar(0.75);
+held.position.set(0.36, -0.44, -0.66);
+held.rotation.set(-0.85, 0.3, -0.5);
+held.visible = false;
+camera.add(held);
+function showCrowbar(on) { held.visible = on; }
+
+// In der Garage: Schrank zum Verstecken, der Mann, der hereinkommt, und die Flucht
+const garageEvents = new GarageEvents({
+  garage, player, sound, look, setFade, say,
+  onKill: (fig) => killed(fig),
+  onEscape: () => enterYard(),
+  onCrowbar: showCrowbar,
+});
+
+// Draußen im Hof
+const yard = buildYard(look);
+const yardEvents = new YardEvents({
+  yard, player, sound, look, setFade,
+  onKill: (fig) => killed(fig),
+  onEnd: () => ended(),
+});
+
+function enterYard() {
+  garageEvents.stop();
+  sound.stopHum();
+  yard.scene.add(camera);
+  player.enterWorld(yard, yard.scene);
+  activeScene = yard.scene;
+  activeWorld = yard;
+  yardEvents.start();
+  renderer.compile(yard.scene, camera);
+}
 
 function enterGarage() {
   watcher.group.visible = false;
+  roadEvents.leave();
   garage.scene.add(camera);
   player.enterWorld(garage, garage.scene);
   activeScene = garage.scene;
@@ -53,14 +127,24 @@ function enterGarage() {
 const deathEl = document.getElementById('death');
 const deathText = document.getElementById('death-text');
 
-function killed() {
-  state = 'dead';
+// erwischt: zuerst der Jumpscare, dann "HE FOUND YOU"
+function killed(fig) {
+  state = 'scare';
   player.enabled = false;
   player.keys.clear();
   garageEvents.stop();
+  yardEvents.stop();
+  setFade(0);
+  unsay();
   touch.hide();
-  sound.kill();
-  deathText.textContent = touchMode ? 'Tippen zum Weitermachen' : 'Klicken zum Weitermachen';
+  sound.setDread(0);
+  if (fig) jumpscare.start(fig, showDeath);
+  else { sound.kill(); showDeath(); }
+}
+
+function showDeath() {
+  state = 'dead';
+  deathText.textContent = touchMode ? 'Tap to start over' : 'Click to start over';
   // Animation neu starten
   deathEl.classList.remove('show');
   void deathEl.offsetWidth;
@@ -68,13 +152,86 @@ function killed() {
   if (document.pointerLockElement) document.exitPointerLock();
 }
 
-// nochmal in der Garage aufwachen (nicht ganz von vorne)
+// nach dem Tod ganz von vorne: wieder auf der Straße, die Silhouette fängt neu an
+function restart() {
+  jumpscare.cancel();
+  unsay();
+  roadEvents.reset();
+  introStarted = false;
+  garageEvents.stop();
+  garageEvents.reset();
+  yardEvents.stop();
+  yardEvents.reset();
+  setFade(0);
+  showCrowbar(false);
+  player.frozen = false;
+  player.lookLimit = null;
+  player.cam.dy = 0;
+  sound.stopHum();
+  scene.add(camera);
+  player.enterWorld(world, scene);
+  player.flashlightOn = true;
+  activeScene = scene;
+  activeWorld = world;
+  watcher.reset();
+}
+
+// --- Enden ---
+const endEl = document.getElementById('end');
+const endText = document.getElementById('end-text');
+const ENDINGS = {
+  escape: { kind: '', title: 'YOU GOT OUT', sub: 'To be continued...' },
+  bus: { kind: 'SECRET ENDING', title: 'LAST STOP', sub: 'Bus 14 never stops twice.' },
+};
+
+// gefundene geheime Enden (bleiben gespeichert) auf dem Titelbild zeigen
+function showSecrets() {
+  let found = [];
+  try { found = JSON.parse(localStorage.getItem('missing_secrets') || '[]'); } catch { /* egal */ }
+  document.getElementById('secrets').textContent = found.length
+    ? 'Secret endings found: ' + found.map(k => ENDINGS[k] ? ENDINGS[k].title : k).join(', ')
+    : '';
+}
+showSecrets();
+
+function ended(which = 'escape') {
+  const e = ENDINGS[which];
+  document.getElementById('end-kind').textContent = e.kind;
+  document.getElementById('end-title').textContent = e.title;
+  document.getElementById('end-sub').textContent = e.sub;
+  if (e.kind) {
+    try {
+      const found = JSON.parse(localStorage.getItem('missing_secrets') || '[]');
+      if (!found.includes(which)) found.push(which);
+      localStorage.setItem('missing_secrets', JSON.stringify(found));
+    } catch { /* egal */ }
+    showSecrets();
+  }
+  state = 'ended';
+  player.enabled = false;
+  player.keys.clear();
+  touch.hide();
+  endText.textContent = touchMode ? 'Tap to play again' : 'Click to play again';
+  endEl.classList.remove('show');
+  void endEl.offsetWidth;
+  endEl.classList.add('show');
+  if (document.pointerLockElement) document.exitPointerLock();
+}
+
+endEl.addEventListener('click', () => {
+  if (state !== 'ended') return;
+  endEl.classList.remove('show');
+  startOver();
+});
+
 deathEl.addEventListener('click', () => {
   if (state !== 'dead') return;
   deathEl.classList.remove('show');
-  player.enterWorld(garage, garage.scene);
-  player.flashlightOn = true;
-  garageEvents.start();
+  startOver();
+});
+
+function startOver() {
+  restart();
   sound.start();
   if (touchMode) {
     play();
@@ -83,7 +240,7 @@ deathEl.addEventListener('click', () => {
     const p = canvas.requestPointerLock();
     if (p && p.catch) p.catch(() => {});
   }
-});
+}
 
 const kidnapping = new Kidnapping({
   player,
@@ -93,6 +250,7 @@ const kidnapping = new Kidnapping({
 });
 
 watcher.onGrab = () => {
+  roadEvents.leave();
   player.enabled = false;
   player.keys.clear();
   kidnapping.start();
@@ -118,29 +276,40 @@ const touch = new TouchControls({
   onLook: (dx, dy) => { if (state === 'playing') player.look(dx, dy); },
   onFlashlight: () => { if (state === 'playing') player.toggleFlashlight(); },
   onPause: () => pause(),
-  onAction: () => { if (state === 'playing') garageEvents.toggleHide(); },
+  onAction: () => doAction(),
 });
 
-// E = verstecken / rauskommen
+// E = verstecken, rauskommen, Brechstange nehmen, Tor aufhebeln, rauskriechen
+function doAction() {
+  if (state !== 'playing' || kidnapping.active) return;
+  if (activeWorld === garage) garageEvents.action();
+  else if (activeWorld === world) roadEvents.action();
+}
 addEventListener('keydown', (e) => {
-  if (e.code === 'KeyE' && !e.repeat && state === 'playing' && activeWorld === garage) garageEvents.toggleHide();
+  if (e.code === 'KeyE' && !e.repeat) doAction();
 });
 
 if (lastPointerType === 'touch') {
   document.body.classList.add('touch');
-  overlayText.textContent = 'Tippen zum Starten';
+  overlayText.textContent = 'Tap to start';
 }
 
 function play() {
   state = 'playing';
   player.enabled = !kidnapping.active;
+  sound.wind();
+  // ganz am Anfang: man steigt aus dem Bus
+  if (!introStarted) {
+    introStarted = true;
+    if (!TEST && activeWorld === world) roadEvents.startBus();
+  }
   overlay.classList.add('hidden');
   if (touchMode) touch.show();
   if (!hintShown) {
     hintShown = true;
     hint.textContent = touchMode
-      ? 'Links: laufen (ganz schieben = rennen)  \u00b7  Rechts wischen: umschauen  \u00b7  LICHT: Taschenlampe'
-      : 'WASD laufen \u00b7 Maus umschauen \u00b7 Shift rennen \u00b7 F Taschenlampe \u00b7 Esc Pause';
+      ? 'Left: move (push all the way = run)  \u00b7  Swipe right side: look  \u00b7  LIGHT: flashlight'
+      : 'WASD move \u00b7 Mouse look \u00b7 Shift run \u00b7 F flashlight \u00b7 Esc pause';
     hint.classList.remove('hidden');
     setTimeout(() => hint.classList.add('hidden'), 9000);
   }
@@ -152,7 +321,7 @@ function pause() {
   player.enabled = false;
   player.keys.clear();
   touch.hide();
-  overlayText.textContent = touchMode ? 'PAUSE  -  Tippen zum Weitermachen' : 'PAUSE  -  Klicken zum Weitermachen';
+  overlayText.textContent = touchMode ? 'PAUSED  -  Tap to continue' : 'PAUSED  -  Click to continue';
   overlay.classList.remove('hidden');
 }
 
@@ -233,6 +402,12 @@ if (TEST) {
       garageEvents.toggleHide();
       if (params.has('noslats')) garageEvents.slats.style.display = 'none';
     }
+    if (params.has('crowbar')) {
+      garageEvents.haveCrowbar = true;
+      garage.setCrowbar(false);
+      showCrowbar(true);
+    }
+    if (params.has('pry')) { garageEvents.pry = num('pry', 4); garageEvents.doorShown = garageEvents.pry * 0.09; garage.setDoor(garageEvents.doorShown); }
     if (params.has('man')) {     // Mann steht vor dem Schrank
       const ge = garageEvents, pt = ge.route[3];
       ge.fig.group.position.set(pt.x, 0, pt.z);
@@ -244,6 +419,59 @@ if (TEST) {
       garage.setDoor(1);
     }
   }
+  if (params.has('yard')) {
+    enterYard();
+    showCrowbar(true);
+    yardEvents.intro = 0;
+    player.frozen = false;
+    player.cam.dy = 0;
+    setFade(0);
+    player.pos.x = num('x', player.pos.x);
+    player.pos.z = num('z', player.pos.z);
+    player.yaw = num('yaw', player.yaw);
+    player.pitch = num('pitch', 0);
+    player.flashlightOn = params.get('light') !== '0';
+    player.placeCamera();
+    if (params.has('out')) {    // Mann ist schon draußen und sucht
+      yardEvents.comeOut = 0;
+      yardEvents.update(0.01);
+      yardEvents.t = 5;
+      yardEvents.update(0.01);
+      const g = yardEvents.fig.group.position;
+      g.x = num('mx', g.x);
+      g.z = num('mz', g.z);
+      if (params.has('mface')) yardEvents.fig.face(player.pos.x, player.pos.z);
+    }
+    if (params.has('end')) {
+      yardEvents.startEnding();
+      for (let i = 0; i < num('endt', 0) * 60; i++) yardEvents.update(1 / 60);
+    }
+  }
+  introStarted = true;
+  if (params.has('scare')) {     // Jumpscare anhalten bei Zeit t (nur für Bilder)
+    const fig = activeWorld === yard ? yardEvents.fig : garageEvents.fig;
+    fig.group.position.set(player.pos.x + 2, 0, player.pos.z - 2);
+    fig.group.visible = true;
+    killed(fig);
+    for (let i = 0; i < num('scare', 0.2) * 60; i++) jumpscare.update(1 / 60);
+    jumpscare.active = false;
+    player.cam.shake = 0;
+  }
+  if (params.has('bus')) roadEvents.startBus();
+  if (params.has('runover')) {   // Bild: unter dem Bus, Zeit t nach dem Aufprall (nur für Tests)
+    watcher.timer = 9999;
+    roadEvents.phoneAt = 9999;
+    roadEvents.startBus();
+    for (let i = 0; i < 180; i++) roadEvents.update(1 / 60);
+    const b = roadEvents.bus.group.position;
+    player.pos.set(b.x, 0, b.z + roadEvents.bus.L / 2 + 0.3);
+    roadEvents.runOver();
+    for (let i = 0; i < num('runover', 0.5) * 60; i++) roadEvents.update(1 / 60);
+    roadEvents.update = () => {};
+    player.cam.shake = 0;
+  }
+  if (params.has('phone')) roadEvents.phoneAt = num('phone', 0);
+  if (params.has('behind')) watcher.forceBehind(player);
   if (params.has('watch')) watcher.forceAppear(player);
   if (params.has('grab')) setTimeout(() => watcher.grab(player), num('grab', 0) * 1000);
 }
@@ -254,6 +482,22 @@ if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
   setInterval(() => fetch('/__alive', { cache: 'no-store' }).catch(() => {}), 5000);
 }
 
+// Wind draußen (in der Garage nur gedämpft), Angst-Grollen, wenn er nah ist
+function updateMood() {
+  if (activeWorld === world) {
+    sound.setWind(kidnapping.active ? 0.3 : 1);
+  } else if (activeWorld === garage) {
+    sound.setWind(0.2);
+    const ge = garageEvents;
+    const near = ['approach', 'opening', 'walking', 'waiting', 'chase'].includes(ge.state) || ge.knifeScare > 0;
+    sound.setDread(near ? 1 : 0);
+  } else if (activeWorld === yard) {
+    sound.setWind(0.9);
+    const ye = yardEvents;
+    sound.setDread(ye.isOut() ? Math.max(0.15, 1 - ye.dist() / 25) : 0.1);
+  }
+}
+
 // --- Spielschleife ---
 let last = performance.now();
 function frame(now) {
@@ -262,15 +506,23 @@ function frame(now) {
   if (state === 'playing') {
     if (player.enabled) player.update(dt);
     if (kidnapping.active) kidnapping.update(dt);
-    else if (activeWorld === world) watcher.update(dt, player, camera);
-    else if (activeWorld === garage) garageEvents.update(dt);
+    else if (activeWorld === world) {
+      watcher.update(dt, player, camera);
+      roadEvents.update(dt);
+    } else if (activeWorld === garage) garageEvents.update(dt);
+    else if (activeWorld === yard) yardEvents.update(dt);
+    updateMood();
+  } else if (state === 'scare') {
+    jumpscare.update(dt);
   }
   activeWorld.update(dt, camera);
-  const label = state === 'playing' && activeWorld === garage ? garageEvents.actionLabel() : '';
+  const label = state !== 'playing' || kidnapping.active ? ''
+    : activeWorld === garage ? garageEvents.actionLabel()
+    : activeWorld === world ? roadEvents.actionLabel() : '';
   touch.setAction(label || null);
   look.render(activeScene, camera, now / 1000);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
-window.__missing = { scene, camera, player, renderer, watcher, kidnapping, garage, sound, garageEvents, getState: () => state };
+window.__missing = { roadEvents, jumpscare, scene, world, yard, yardEvents, setFade, held, camera, player, renderer, watcher, kidnapping, garage, sound, garageEvents, getState: () => state };

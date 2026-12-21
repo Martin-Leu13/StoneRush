@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>MISSING Flucht-Test</title>
+<style>
+  body { margin: 0; background: #222; color: #eee; font: 14px monospace; }
+  iframe { width: 800px; height: 450px; border: 0; display: block; }
+  #out { padding: 8px; white-space: pre; }
+</style>
+</head>
+<body>
+<!-- Testet die Flucht: Brechstange, Tor aufhebeln, rauskriechen, der Hof,
+     der Mann draußen, Ende von Kapitel 1. Spielzeit wird hier selbst gezählt. -->
+<iframe id="a" src="../index.html?test&garage&touch"></iframe>
+<pre id="out">läuft …</pre>
+<script>
+const out = document.getElementById('out');
+const results = [];
+const check = (name, ok, info = '') => results.push(`${ok ? 'OK  ' : 'FEHLER'} ${name} ${info}`);
+const wait = (ms) => new Promise(r => setTimeout(r, ms));
+
+async function run() {
+  await wait(2500);
+  const win = document.getElementById('a').contentWindow;
+  const doc = win.document;
+  const g = win.__missing;
+  const { player, garage, garageEvents: ge, yard, yardEvents: ye, sound } = g;
+  sound.start();
+  const prompt = () => doc.getElementById('prompt').textContent;
+  const stepG = (sec) => {
+    for (let i = 0; i < sec * 60; i++) {
+      if (g.getState() !== 'playing') break;
+      if (player.enabled) player.update(1 / 60);
+      if (player.world === garage) ge.update(1 / 60);
+      else ye.update(1 / 60);
+    }
+  };
+  const seenStates = new Set();
+  const stepY = (sec) => {
+    for (let i = 0; i < sec * 60; i++) {
+      if (g.getState() !== 'playing') break;
+      if (player.enabled) player.update(1 / 60);
+      ye.update(1 / 60);
+      seenStates.add(ye.state);
+    }
+  };
+  check('keine Fehlermeldung am Anfang', doc.getElementById('errors').textContent.trim() === '');
+
+  // --- Garage: Tor geht ohne Brechstange nicht ---
+  ge.timer = 999;
+  player.pos.set(0.2, 0, garage.front + 0.6);
+  stepG(0.1);
+  check('Tor: "try the door"', ge.actionLabel() === 'try the door' && prompt() === 'E: try the door', `(${prompt()})`);
+  ge.action();
+  check('rütteln: abgeschlossen (Text)', doc.getElementById('subtitle').textContent.includes('padlock'));
+  stepG(1);
+  // er war zweimal da: beim 2. Mal schließt er nicht mehr ab
+  ge.visits = 2; ge.state = 'closing'; ge.t = 0;
+  stepG(1.5);
+  check('nach dem 2. Besuch: nicht abgeschlossen + Text', ge.unlocked && doc.getElementById('subtitle').classList.contains('show'));
+  ge.timer = 999;
+  stepG(0.1);
+  ge.action();
+  check('ohne Brechstange: klemmt (Text)', doc.getElementById('subtitle').textContent.includes('pry it open'));
+  stepG(1);
+
+  // --- blutige Messer: Licht geht aus, jemand atmet hinter dir ---
+  const k = garage.knives;
+  player.pos.set(k.x + 0.2, 0, k.z);
+  stepG(0.2);
+  check('bei den Messern: Licht geht aus', ge.knifeScare > 0 && g.garage.scene.children.some(o => o.isPointLight && o.intensity === 0));
+  stepG(3);
+  check('danach Licht wieder an, nur einmal', ge.knifeScare === -1 && g.garage.scene.children.some(o => o.isPointLight && o.intensity === 9));
+
+  // --- Brechstange nehmen ---
+  player.pos.set(garage.crowbar.x + 0.6, 0, garage.crowbar.z - 0.4);
+  stepG(0.1);
+  check('bei der Brechstange: "take crowbar"', ge.actionLabel() === 'take crowbar', `(${ge.actionLabel()})`);
+  win.dispatchEvent(new win.KeyboardEvent('keydown', { code: 'KeyE' }));
+  check('Brechstange genommen und in der Hand', ge.haveCrowbar && g.held.visible);
+
+  // --- Tor aufhebeln ---
+  player.pos.set(0.2, 0, garage.front + 0.6);
+  ge.timer = 60;
+  stepG(0.1);
+  check('am Tor: "pry door open"', ge.actionLabel() === 'pry door open', `(${ge.actionLabel()})`);
+  for (let i = 0; i < 4; i++) { ge.action(); stepG(0.7); }
+  check('4x gehebelt: Tor ein Stück offen', ge.pry === 4 && garage.doorOpen > 0.3 && garage.doorOpen < 0.4, `(${garage.doorOpen.toFixed(2)})`);
+  check('Hebeln ist laut: er kommt früher', ge.timer < 45, `(${ge.timer.toFixed(1)} s)`);
+  check('jetzt: "crawl out"', ge.actionLabel() === 'crawl out');
+
+  // er macht das Tor wieder zu -> nochmal hebeln
+  ge.state = 'closing'; ge.t = 0;
+  stepG(1.5);
+  check('Tor wieder zu: Hebeln von vorne', ge.pry === 0 && garage.doorOpen === 0 && ge.state === 'away');
+  ge.timer = 60;
+  for (let i = 0; i < 4; i++) { ge.action(); stepG(0.7); }
+
+  // --- rauskriechen ---
+  ge.action();
+  check('Kriechen beginnt', ge.crawl >= 0 && player.frozen);
+  stepG(1.2);
+  check('beim Kriechen unten am Boden', player.cam.dy < -1.1, `(${player.cam.dy.toFixed(2)})`);
+  stepG(1.6);
+  check('draußen im Hof', player.world === yard && ye.running && !ge.running);
+  check('Garagen-Summen aus', !sound.hum);
+  stepY(2);
+  check('aufgestanden, Bild hell', !player.frozen && player.cam.dy === 0 && doc.getElementById('fade').style.display === 'none');
+  check('Brechstange noch in der Hand', g.held.visible);
+  check('er steht im Fenster', ye.state === 'inside' && yard.windowFigure);
+
+  // --- Lärm auf dem Kies: er kommt raus ---
+  player.pos.set(0, 0, -7); player.yaw = 0;
+  ye.comeOut = 999;
+  player.keys.add('KeyW'); player.keys.add('ShiftLeft');
+  stepY(1.2);
+  player.keys.clear();
+  check('Rennen auf Kies macht Lärm', ye.comeOut <= 2, `(Lärm ${ye.noise.toFixed(2)})`);
+  stepY(2.5);
+  check('er kommt aus dem Haus', ye.state !== 'inside' && ye.fig.group.visible, `(${ye.state})`);
+
+  // --- Gras ist leise ---
+  ye.reset(); ye.comeOut = 999;
+  player.pos.set(8, 0, -10); player.yaw = 0;
+  player.keys.add('KeyW');
+  stepY(2);
+  player.keys.clear();
+  check('Gehen auf Gras ist leise', ye.noise === 0 && ye.comeOut > 900, `(Lärm ${ye.noise.toFixed(2)})`);
+
+  // --- hinter einem Busch sieht er dich nicht ---
+  ye.reset();
+  ye.state = 'wait'; ye.route = [{ x: 5.6, z: -18, wait: 999 }]; ye.leg = 0;
+  ye.fig.group.visible = true;
+  ye.fig.group.position.set(5.6, 0, -18.5);
+  ye.fig.face(5.6, -30); ye.sweep = 0;
+  player.flashlightOn = true;
+  player.pos.set(5.6, 0, -26.2);
+  check('hinter dem Busch: nicht gesehen (auch mit Lampe)', !ye.sees());
+  player.pos.set(8.5, 0, -26.2);
+  check('neben dem Busch mit Lampe: gesehen', ye.sees());
+  player.flashlightOn = false;
+  player.pos.set(9.5, 0, -30);
+  check('weiter weg ohne Lampe, außerhalb seines Lichts: nicht gesehen', !ye.sees());
+
+  // --- Ende: auf die Straße ---
+  ye.reset();
+  ye.comeOut = 999;
+  player.pos.set(0, 0, -50.4); player.yaw = 0;
+  player.keys.add('KeyW');
+  stepY(1);
+  player.keys.clear();
+  check('auf der Straße: Ende beginnt', ye.ending >= 0 && yard.passing.visible && player.frozen);
+  stepY(7);
+  check('"YOU GOT OUT" wird gezeigt', g.getState() === 'ended' && doc.getElementById('end').classList.contains('show'));
+  doc.getElementById('end').click();
+  await wait(100);
+  check('danach wieder ganz am Anfang', player.world === g.world && !g.held.visible && !ye.running && !player.frozen
+        && g.getState() === 'playing', `(${g.getState()})`);
+
+  // --- er erwischt dich draußen ---
+  g.yard.scene.add(g.camera);
+  // direkt in den Hof (wie nach dem Rauskriechen)
+  ge.start();
+  ge.haveCrowbar = true; ge.pry = 4; ge.unlocked = true;
+  player.enterWorld(garage, garage.scene);
+  player.pos.set(0.2, 0, garage.front + 0.6);
+  ge.action();
+  stepG(3);
+  stepY(2);
+  ye.comeOut = 0;
+  stepY(0.1);
+  ye.t = 5;
+  stepY(0.1);
+  // er steht 9 m vor dir und schaut in deine Richtung
+  ye.fig.group.position.set(player.pos.x - 4, 0, player.pos.z - 9);
+  ye.state = 'wait'; ye.route = [{ x: player.pos.x - 4, z: player.pos.z - 9, wait: 999 }]; ye.leg = 0; ye.t = 0;
+  ye.fig.face(player.pos.x, player.pos.z);
+  player.flashlightOn = true;
+  stepY(6);
+  for (let i = 0; i < 90; i++) g.jumpscare.update(1 / 60);
+  check('er hat dich gesehen und erwischt', g.getState() === 'dead' && seenStates.has('chase'),
+        `(${g.getState()}, ${ye.state}, im Hof: ${player.world === yard}, Abstand ${ye.dist().toFixed(1)}, ${[...seenStates]})`);
+  check('"HE FOUND YOU" wird gezeigt', doc.getElementById('death').classList.contains('show'));
+  doc.getElementById('death').click();
+  await wait(100);
+  check('nach dem Tod: ganz von vorne', player.world === g.world && !ye.running && g.getState() === 'playing');
+
+  const errs = doc.getElementById('errors').textContent.trim();
+  check('am Ende keine Fehlermeldung', errs === '', errs);
+  out.textContent = results.join('\n');
+}
+run().catch(e => { out.textContent = 'Absturz: ' + e.message + '\n' + e.stack + '\n' + results.join('\n'); });
+</script>
+</body>
+</html>

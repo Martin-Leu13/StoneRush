@@ -22,7 +22,7 @@ export class TouchControls {
     layer.className = 'hidden';
     layer.innerHTML = `
       <div class="stick-base"><div class="stick-knob"></div></div>
-      <button class="tbtn tbtn-light" type="button">LICHT</button>
+      <button class="tbtn tbtn-light" type="button">LIGHT</button>
       <button class="tbtn tbtn-pause" type="button" aria-label="Pause">II</button>
       <button class="tbtn tbtn-act" type="button"></button>
     `;

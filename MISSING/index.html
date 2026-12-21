@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
@@ -14,8 +14,8 @@
     const el = document.getElementById('errors');
     if (el) { el.textContent += msg + '\n'; el.style.display = 'block'; }
   }
-  addEventListener('error', e => showError('Fehler: ' + (e.message || e) + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')));
-  addEventListener('unhandledrejection', e => showError('Fehler: ' + (e.reason && e.reason.message || e.reason)));
+  addEventListener('error', e => showError('Error: ' + (e.message || e) + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')));
+  addEventListener('unhandledrejection', e => showError('Error: ' + (e.reason && e.reason.message || e.reason)));
 </script>
 <script type="importmap">
   { "imports": { "three": "./lib/three.module.js" } }
@@ -26,19 +26,30 @@
 
 <div id="overlay">
   <h1>MISSING</h1>
-  <p id="overlay-text">Klicken zum Starten</p>
-  <p class="small">Kopfhörer empfohlen</p>
+  <p id="overlay-text">Click to start</p>
+  <p class="small">Headphones recommended</p>
+  <p id="secrets" class="small secrets"></p>
 </div>
 
 <div id="hint" class="hidden">
-  WASD laufen &middot; Maus umschauen &middot; Shift rennen &middot; F Taschenlampe &middot; Esc Pause
+  WASD move &middot; Mouse look &middot; Shift run &middot; F flashlight &middot; Esc pause
 </div>
 
-<div id="rotate">Bitte das Gerät quer halten</div>
+<div id="rotate">Please turn your device sideways</div>
 
 <div id="death">
-  <h2>ER HAT DICH GEFUNDEN</h2>
-  <p id="death-text">Klicken zum Weitermachen</p>
+  <h2>HE FOUND YOU</h2>
+  <p id="death-text">Click to start over</p>
+</div>
+
+<div id="fade"></div>
+<div id="subtitle"></div>
+
+<div id="end">
+  <p id="end-kind" class="end-kind"></p>
+  <h2 id="end-title">YOU GOT OUT</h2>
+  <p id="end-sub" class="end-sub">To be continued...</p>
+  <p id="end-text">Click to play again</p>
 </div>
 
 <pre id="errors"></pre>

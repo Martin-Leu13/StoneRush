@@ -144,6 +144,123 @@ export const tex = {
     }, rx, ry);
   },
 
+  // Holzverkleidung des Hauses (waagerechte Bretter, alte Farbe)
+  siding(rx = 1, ry = 1) {
+    return canvasTex(32, 32, 23, (g, w, h, r) => {
+      fill(g, w, h, '#5b5a4c');
+      speckle(g, w, h, r, ['#666553', '#4f4e42', '#6f6d5a', '#47463b'], 260);
+      for (let y = 0; y < h; y += 6) {
+        g.fillStyle = '#34342b';
+        g.fillRect(0, y + 5, w, 1);
+        g.fillStyle = 'rgba(120,118,100,0.35)';
+        g.fillRect(0, y, w, 1);
+      }
+      g.fillStyle = 'rgba(30,28,20,0.3)';
+      for (let i = 0; i < 3; i++) g.fillRect((r() * w) | 0, 0, 1, (h * (0.4 + r() * 0.6)) | 0);
+    }, rx, ry);
+  },
+
+  // Dachschindeln
+  shingles(rx = 1, ry = 1) {
+    return canvasTex(32, 32, 24, (g, w, h, r) => {
+      fill(g, w, h, '#2a2624');
+      speckle(g, w, h, r, ['#332e2b', '#1f1c1a', '#3a3431'], 300);
+      g.fillStyle = '#151312';
+      for (let y = 0; y < h; y += 8) {
+        g.fillRect(0, y, w, 1);
+        const off = (y / 8) % 2 ? 5 : 0;
+        for (let x = off; x < w; x += 10) g.fillRect(x, y, 1, 8);
+      }
+    }, rx, ry);
+  },
+
+  // Fenster mit warmem Licht. withFigure: ein schwarzer Mann steht dahinter.
+  houseWindow(lit, withFigure = false) {
+    return canvasTex(32, 40, withFigure ? 26 : 25, (g, w, h, r) => {
+      fill(g, w, h, lit ? '#d9a35a' : '#0d0f12');
+      if (lit) {
+        // Vorhang links und rechts, Licht in der Mitte heller
+        g.fillStyle = '#e9bd75';
+        g.fillRect(9, 6, 14, 28);
+        g.fillStyle = '#a8743a';
+        g.fillRect(2, 2, 6, 36);
+        g.fillRect(24, 2, 6, 36);
+        speckle(g, w, h, r, ['rgba(120,70,20,0.35)'], 60);
+      }
+      if (withFigure) {
+        g.fillStyle = '#000';
+        g.beginPath();
+        g.arc(16, 11, 4, 0, Math.PI * 2);   // Kopf
+        g.fill();
+        g.fillRect(14, 14, 4, 2);            // Hals
+        g.fillRect(9, 16, 14, 24);           // Schultern, Körper
+      }
+      // Fensterkreuz und Rahmen
+      g.fillStyle = '#2a261f';
+      g.fillRect(0, 0, w, 2);
+      g.fillRect(0, h - 2, w, 2);
+      g.fillRect(0, 0, 2, h);
+      g.fillRect(w - 2, 0, 2, h);
+      g.fillRect(15, 0, 2, h);
+      g.fillRect(0, 19, w, 2);
+    });
+  },
+
+  // Blut (durchsichtiger Hintergrund). kind: 'pool', 'drips', 'smear', 'hand', 'trail'
+  blood(kind, seed = 30) {
+    return canvasTex(64, 64, seed, (g, w, h, r) => {
+      g.clearRect(0, 0, w, h);
+      const dark = ['#4a0606', '#5c0808', '#3a0404', '#6a0d0a'];
+      const blob = (x, y, rad) => {
+        g.fillStyle = dark[(r() * dark.length) | 0];
+        g.beginPath();
+        g.arc(x, y, rad, 0, Math.PI * 2);
+        g.fill();
+      };
+      if (kind === 'pool') {
+        for (let i = 0; i < 26; i++) blob(32 + (r() - 0.5) * 30, 32 + (r() - 0.5) * 24, 3 + r() * 9);
+        for (let i = 0; i < 30; i++) blob(32 + (r() - 0.5) * 58, 32 + (r() - 0.5) * 58, 0.8 + r() * 1.6);
+      } else if (kind === 'drips') {
+        for (let i = 0; i < 9; i++) {
+          const x = 6 + r() * 52, len = 10 + r() * 46;
+          g.fillStyle = dark[(r() * dark.length) | 0];
+          g.fillRect(x | 0, 0, 2 + (r() * 2 | 0), len | 0);
+          blob(x + 1.5, len, 2.2);
+        }
+        for (let i = 0; i < 10; i++) blob(r() * w, r() * 10, 2 + r() * 4);
+      } else if (kind === 'smear') {
+        for (let i = 0; i < 5; i++) {
+          g.fillStyle = dark[(r() * dark.length) | 0];
+          const y = 14 + i * 7 + r() * 4;
+          g.beginPath();
+          g.moveTo(4, y);
+          g.quadraticCurveTo(32, y - 8 + r() * 10, 60, y + 4 + r() * 8);
+          g.lineTo(60, y + 7);
+          g.quadraticCurveTo(32, y + 2 + r() * 6, 4, y + 5);
+          g.fill();
+        }
+      } else if (kind === 'hand') {
+        g.fillStyle = '#5a0707';
+        g.beginPath();
+        g.ellipse(32, 40, 11, 13, 0, 0, Math.PI * 2);   // Handfläche
+        g.fill();
+        const fingers = [[17, 30, -0.7, 9], [24, 18, -0.2, 13], [32, 15, 0, 15], [40, 17, 0.15, 13], [46, 24, 0.35, 10]];
+        for (const [x, y, a, l] of fingers) {
+          g.save();
+          g.translate(x, y);
+          g.rotate(a);
+          g.fillRect(-2.5, -l / 2, 5, l);
+          g.restore();
+        }
+        // herunterlaufende Tropfen
+        for (let i = 0; i < 4; i++) g.fillRect(24 + i * 5 + (r() * 3 | 0), 50, 2, 6 + r() * 12);
+      } else {
+        // Schleifspur
+        for (let i = 0; i < 40; i++) blob(10 + r() * 44, i * 1.6, 1.5 + r() * 4);
+      }
+    });
+  },
+
   // grünes Autobahnschild (erfundener Ort)
   exitSign() {
     return canvasTex(128, 64, 18, (g, w, h, r) => {
@@ -156,7 +273,7 @@ export const tex = {
       g.font = 'bold 11px Arial, sans-serif';
       g.fillText('EXIT 7', w / 2, 17);
       g.font = 'bold 18px Arial, sans-serif';
-      g.fillText('MILLBROOK', w / 2, 38);
+      g.fillText('VEXTOWN', w / 2, 38);
       g.font = 'bold 11px Arial, sans-serif';
       g.fillText('1/2 MILE', w / 2, 55);
       speckle(g, w, h, r, ['rgba(0,0,0,0.35)', 'rgba(120,110,90,0.3)'], 220);

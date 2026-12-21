@@ -26,6 +26,8 @@ export function buildWorld(scene, look) {
     // Bereiche ohne Bäume (Brücke, Schild, Haltestelle …)
     clearings: [],
     litSpots: [],      // wo eine Laterne den Boden beleuchtet
+    lamps: [],         // Laternen, die flackern können
+    booth: null,       // Telefonzelle
   };
 
   scene.background = new THREE.Color(NIGHT);
@@ -44,9 +46,13 @@ export function buildWorld(scene, look) {
   const bounds = { minX: -58, maxX: 58, minZ: -285, maxZ: 285 };
 
   return {
-    spawn: { x: -8.3, z: 13, yaw: -0.2 },
+    // man steigt hier aus dem Bus aus (der Bus steht rechts, man schaut zu ihm)
+    spawn: { x: -9.2, z: 14.4, yaw: -0.62 },
     bounds,
     litSpots: ctx.litSpots,
+    lamps: ctx.lamps,
+    booth: ctx.booth,
+    extraCollide: null,     // z.B. der Bus, solange er da steht
 
     surfaceAt(x, z) {
       const a = Math.abs(x);
@@ -87,6 +93,7 @@ export function buildWorld(scene, look) {
           }
         }
       }
+      if (this.extraCollide) this.extraCollide(p, r);
       p.x = Math.min(Math.max(p.x, bounds.minX), bounds.maxX);
       p.z = Math.min(Math.max(p.z, bounds.minZ), bounds.maxZ);
     },
