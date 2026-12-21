@@ -1,0 +1,273 @@
+html, body {
+  margin: 0;
+  height: 100%;
+  background: #000;
+  overflow: hidden;
+  cursor: default;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: none;
+}
+
+#game {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  image-rendering: pixelated;
+}
+
+#overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.82);
+  color: #c9c2b0;
+  font-family: "Courier New", Courier, monospace;
+  cursor: pointer;
+  user-select: none;
+}
+
+#overlay h1 {
+  margin: 0 0 1.2em;
+  font-size: 4.5em;
+  letter-spacing: 0.35em;
+  font-weight: normal;
+  color: #d8d0bc;
+  text-shadow: 2px 0 #5a0d0d, -2px 0 #0d2a5a;
+  animation: flicker 4s infinite steps(1);
+}
+
+#overlay p { margin: 0.3em; font-size: 1.2em; }
+#overlay .small { font-size: 0.85em; opacity: 0.5; }
+
+@keyframes flicker {
+  0%, 100% { opacity: 1; }
+  41% { opacity: 0.55; }
+  42% { opacity: 1; }
+  77% { opacity: 0.7; }
+  78% { opacity: 1; }
+}
+
+#hint {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 24px;
+  text-align: center;
+  color: #b8b2a2;
+  font-family: "Courier New", Courier, monospace;
+  font-size: 14px;
+  text-shadow: 1px 1px #000;
+  transition: opacity 2s;
+  pointer-events: none;
+}
+
+.hidden { opacity: 0; pointer-events: none !important; }
+#overlay.hidden { display: none; }
+
+/* ---------- Der Sack ---------- */
+
+#sack {
+  display: none;
+  position: fixed;
+  inset: -4%;
+  z-index: 2;
+  background-size: cover, 288px 288px;
+  image-rendering: pixelated;
+  transform: translateY(-110%);
+  pointer-events: none;
+}
+
+#sack-dark {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+}
+
+#overlay { z-index: 6; }
+
+/* ---------- Schrank, Hinweis, gefunden ---------- */
+
+/* Blick durch die Lüftungsschlitze des Schranks */
+#slats {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0) 40%, rgba(0,0,0,0.75) 92%),
+    linear-gradient(to right, rgba(0,0,0,0) 49.6%, #000 49.6%, #000 50.4%, rgba(0,0,0,0) 50.4%),
+    repeating-linear-gradient(to bottom, rgba(6,6,6,0.96) 0 13px, rgba(0,0,0,0) 13px 30px);
+}
+
+#prompt {
+  display: none;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 18%;
+  z-index: 2;
+  text-align: center;
+  color: #d8d0bc;
+  font: 16px "Courier New", Courier, monospace;
+  text-shadow: 1px 1px #000, 0 0 6px #000;
+  pointer-events: none;
+}
+body.touch #prompt { display: none !important; }
+
+#death {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #000;
+  color: #8e1010;
+  font-family: "Courier New", Courier, monospace;
+  cursor: pointer;
+}
+#death.show { display: flex; }
+#death h2 {
+  margin: 0 0 1em;
+  font-size: min(3em, 9vw);
+  font-weight: normal;
+  letter-spacing: 0.2em;
+  text-align: center;
+  opacity: 0;
+  animation: death-in 2.5s 0.8s forwards;
+}
+#death p {
+  margin: 0;
+  color: #8a8270;
+  opacity: 0;
+  animation: death-in 1s 2.6s forwards;
+}
+@keyframes death-in { to { opacity: 1; } }
+
+/* ---------- Handy und iPad ---------- */
+
+body.touch #overlay h1 { font-size: min(4.5em, 12vw); letter-spacing: 0.25em; }
+body.touch #hint {
+  top: calc(14px + env(safe-area-inset-top));
+  bottom: auto;
+  padding: 0 70px;
+  font-size: 13px;
+}
+
+#touch {
+  position: fixed;
+  inset: 0;
+  touch-action: none;
+  font-family: "Courier New", Courier, monospace;
+}
+#touch.hidden { display: none; }
+
+.stick-base {
+  position: absolute;
+  left: calc(110px + env(safe-area-inset-left));
+  top: calc(100% - 110px - env(safe-area-inset-bottom));
+  width: 120px;
+  height: 120px;
+  margin: -60px 0 0 -60px;
+  border-radius: 50%;
+  border: 2px solid rgba(200, 192, 170, 0.25);
+  background: rgba(200, 192, 170, 0.06);
+  opacity: 0.55;
+  pointer-events: none;
+}
+.stick-base.active { opacity: 1; }
+.stick-base.run { border-color: rgba(220, 150, 110, 0.6); }
+.stick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: rgba(200, 192, 170, 0.3);
+  transform: translate(-50%, -50%);
+}
+
+.tbtn {
+  position: absolute;
+  border: 2px solid rgba(200, 192, 170, 0.35);
+  background: rgba(20, 22, 26, 0.45);
+  color: rgba(216, 208, 188, 0.85);
+  font: bold 13px "Courier New", Courier, monospace;
+  border-radius: 50%;
+  touch-action: none;
+  padding: 0;
+}
+.tbtn:active { background: rgba(200, 192, 170, 0.25); }
+.tbtn-light {
+  right: calc(34px + env(safe-area-inset-right));
+  bottom: calc(40px + env(safe-area-inset-bottom));
+  width: 74px;
+  height: 74px;
+}
+.tbtn-act {
+  right: calc(24px + env(safe-area-inset-right));
+  bottom: calc(130px + env(safe-area-inset-bottom));
+  width: auto;
+  height: 52px;
+  padding: 0 18px;
+  border-radius: 26px;
+  font-size: 14px;
+  text-transform: uppercase;
+}
+.tbtn-pause {
+  right: calc(14px + env(safe-area-inset-right));
+  top: calc(12px + env(safe-area-inset-top));
+  width: 44px;
+  height: 44px;
+  font-size: 15px;
+}
+
+/* Handy hochkant: bitte drehen (iPad hochkant geht) */
+#rotate {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 7;
+  align-items: center;
+  justify-content: center;
+  padding: 2em;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  text-align: center;
+  background: #000;
+  color: #c9c2b0;
+  font: 1.2em "Courier New", Courier, monospace;
+}
+@media (orientation: portrait) and (max-aspect-ratio: 2/3) {
+  body.touch #rotate { display: flex; }
+}
+
+#errors {
+  display: none;
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  margin: 0;
+  padding: 8px;
+  background: rgba(90, 0, 0, 0.9);
+  color: #fff;
+  font: 13px monospace;
+  white-space: pre-wrap;
+  z-index: 10;
+}

@@ -1,0 +1,6 @@
+# Die oberste .gitignore ignoriert alle "lib/"-Ordner. Three.js gehört aber zum Spiel.
+!lib/
+
+# esbuild (lädt build_web.py automatisch) und fertige Builds
+tools/
+build/

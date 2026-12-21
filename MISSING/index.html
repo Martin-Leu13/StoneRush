@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>MISSING</title>
+<link rel="stylesheet" href="style.css">
+<script>
+  // Fehler sichtbar machen, statt nur einen schwarzen Bildschirm zu zeigen.
+  function showError(msg) {
+    const el = document.getElementById('errors');
+    if (el) { el.textContent += msg + '\n'; el.style.display = 'block'; }
+  }
+  addEventListener('error', e => showError('Fehler: ' + (e.message || e) + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')));
+  addEventListener('unhandledrejection', e => showError('Fehler: ' + (e.reason && e.reason.message || e.reason)));
+</script>
+<script type="importmap">
+  { "imports": { "three": "./lib/three.module.js" } }
+</script>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="overlay">
+  <h1>MISSING</h1>
+  <p id="overlay-text">Klicken zum Starten</p>
+  <p class="small">Kopfhörer empfohlen</p>
+</div>
+
+<div id="hint" class="hidden">
+  WASD laufen &middot; Maus umschauen &middot; Shift rennen &middot; F Taschenlampe &middot; Esc Pause
+</div>
+
+<div id="rotate">Bitte das Gerät quer halten</div>
+
+<div id="death">
+  <h2>ER HAT DICH GEFUNDEN</h2>
+  <p id="death-text">Klicken zum Weitermachen</p>
+</div>
+
+<pre id="errors"></pre>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

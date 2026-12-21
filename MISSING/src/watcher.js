@@ -1,0 +1,183 @@
+// Die schwarze Silhouette.
+//  - taucht in der Ferne auf (meist im Nebel) und beobachtet den Spieler
+//  - kommt man ihr zu nah, dreht sie sich um und rennt weg
+//  - nach ein paar Begegnungen steht sie irgendwann unbemerkt hinter dem Spieler
+//    -> dann wird onGrab() aufgerufen (der Sack)
+import * as THREE from 'three';
+import { makeFigure } from './figure.js';
+
+const TOO_CLOSE = 16;       // näher als das -> sie rennt weg
+const GONE_DIST = 48;       // so weit weg -> sie verschwindet im Nebel
+const RUN_SPEED = 7;        // Meter pro Sekunde, schneller als der Spieler rennen kann
+
+const rand = (a, b) => a + Math.random() * (b - a);
+
+export class Watcher {
+  constructor(scene, world, look, sound) {
+    this.world = world;
+    this.sound = sound;
+    this.onGrab = null;
+
+    const fig = makeFigure(look);
+    const g = fig.group;
+    this.fig = fig;
+    this.legL = fig.legL;
+    this.legR = fig.legR;
+    this.armL = fig.armL;
+    this.armR = fig.armR;
+
+    g.visible = false;
+    scene.add(g);
+    this.group = g;
+
+    this.state = 'hidden';
+    this.timer = rand(20, 32);       // bis zum ersten Auftauchen
+    this.t = 0;
+    this.walk = 0;
+    this.dir = new THREE.Vector2();
+    this.sightings = 0;
+    this.grabAfter = 3 + Math.floor(Math.random() * 3);   // nach 3 bis 5 Begegnungen
+    this.grabTimer = null;
+  }
+
+  inView(camera) {
+    const p = new THREE.Vector3(this.group.position.x, 1.3, this.group.position.z).project(camera);
+    return p.z < 1 && Math.abs(p.x) < 1.05 && Math.abs(p.y) < 1.05;
+  }
+
+  distTo(player) {
+    return Math.hypot(player.pos.x - this.group.position.x, player.pos.z - this.group.position.z);
+  }
+
+  hide(next) {
+    this.group.visible = false;
+    this.state = 'hidden';
+    this.timer = next;
+  }
+
+  ok(x, z) {
+    const b = this.world.bounds;
+    if (x < b.minX + 2 || x > b.maxX - 2 || z < b.minZ + 2 || z > b.maxZ - 2) return false;
+    const p = { x, z };
+    this.world.collide(p, 0.45);
+    return Math.abs(p.x - x) + Math.abs(p.z - z) < 0.01;   // steckt nicht in etwas drin
+  }
+
+  // sucht eine Stelle 24-34 m entfernt, schräg vor dem Spieler.
+  // Am liebsten im Licht einer Laterne, da sieht man sie am besten.
+  appear(player) {
+    const px = player.pos.x, pz = player.pos.z;
+    const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw);
+    const candidates = [];
+    for (const s of this.world.litSpots || []) {
+      const x = s.x + rand(-2.5, 2.5), z = s.z + rand(-3, 3);
+      const d = Math.hypot(x - px, z - pz);
+      const ahead = ((x - px) * fx + (z - pz) * fz) / (d || 1);
+      if (d > 22 && d < 38 && ahead > 0.3) candidates.push([x, z]);
+    }
+    if (candidates.length === 0 || Math.random() < 0.4) {
+      for (let i = 0; i < 25; i++) {
+        const a = player.yaw + (Math.random() < 0.5 ? -1 : 1) * rand(0.3, 0.9);
+        const d = rand(24, 34);
+        candidates.push([px - Math.sin(a) * d, pz - Math.cos(a) * d]);
+      }
+    }
+    for (const [x, z] of candidates) {
+      if (!this.ok(x, z)) continue;
+      this.group.position.set(x, 0, z);
+      this.group.visible = true;
+      this.state = 'watching';
+      this.t = 0;
+      this.watchFor = rand(12, 24);
+      this.sightings++;
+      this.pose(0);
+      return true;
+    }
+    return false;
+  }
+
+  face(x, z) {
+    const dx = x - this.group.position.x, dz = z - this.group.position.z;
+    this.group.rotation.y = Math.atan2(dx, dz);
+  }
+
+  pose(swing, amp = 1) {
+    this.fig.pose(swing, amp);
+  }
+
+  update(dt, player, camera) {
+    this.t += dt;
+
+    if (this.state === 'hidden') {
+      // genug Begegnungen -> irgendwann, wenn man nicht damit rechnet
+      if (this.sightings >= this.grabAfter) {
+        if (this.grabTimer === null) this.grabTimer = rand(15, 40);
+        this.grabTimer -= dt;
+        if (this.grabTimer <= 0) this.grab(player);
+        return;
+      }
+      this.timer -= dt;
+      if (this.timer <= 0 && !this.appear(player)) this.timer = 2;
+      return;
+    }
+
+    if (this.state === 'watching') {
+      this.face(player.pos.x, player.pos.z);
+      // ganz leichtes Atmen
+      this.group.position.y = Math.sin(this.t * 1.3) * 0.008;
+      if (this.distTo(player) < TOO_CLOSE) {
+        this.state = 'leaving';
+        this.t = 0;
+        const dx = this.group.position.x - player.pos.x, dz = this.group.position.z - player.pos.z;
+        const len = Math.hypot(dx, dz) || 1;
+        // weg vom Spieler, etwas zur Seite (Richtung Wald)
+        const side = this.group.position.x < 0 ? -0.6 : 0.6;
+        this.dir.set(dx / len + side, dz / len).normalize();
+      } else if (this.t > this.watchFor && !this.inView(camera)) {
+        this.hide(rand(12, 28));
+      }
+      return;
+    }
+
+    if (this.state === 'leaving') {
+      const p = this.group.position;
+      const nx = p.x + this.dir.x * RUN_SPEED * dt;
+      const nz = p.z + this.dir.y * RUN_SPEED * dt;
+      const q = { x: nx, z: nz };
+      this.world.collide(q, 0.4);
+      p.x = q.x;
+      p.z = q.z;
+      this.face(p.x + this.dir.x, p.z + this.dir.y);
+      const before = Math.floor(this.walk / Math.PI);
+      this.walk += dt * 14;
+      this.pose(Math.sin(this.walk), 1.7);
+      p.y = Math.abs(Math.sin(this.walk)) * 0.09;
+      const d = this.distTo(player);
+      // Schritte: je weiter weg, desto leiser
+      if (this.sound && Math.floor(this.walk / Math.PI) !== before) {
+        const vol = Math.pow(Math.max(0, 1 - d / GONE_DIST), 1.5) * 0.9;
+        if (vol > 0.02) this.sound.step(this.world.surfaceAt(p.x, p.z), true, vol);
+      }
+      if (d > GONE_DIST || (this.t > 2 && !this.inView(camera)) || this.t > 8) {
+        this.hide(rand(12, 28));
+      }
+    }
+  }
+
+  // stellt sich direkt hinter den Spieler (man sieht sie nicht)
+  grab(player) {
+    this.state = 'grab';
+    const bx = player.pos.x + Math.sin(player.yaw) * 0.9;
+    const bz = player.pos.z + Math.cos(player.yaw) * 0.9;
+    this.group.position.set(bx, 0, bz);
+    this.face(player.pos.x, player.pos.z);
+    this.pose(0);
+    this.group.visible = true;
+    if (this.onGrab) this.onGrab();
+  }
+
+  // für Tests: sofort vor dem Spieler auftauchen
+  forceAppear(player) {
+    this.appear(player);
+  }
+}

@@ -1,0 +1,175 @@
+// Dinge an der Straße: Laternen, Leitplanke, Bushaltestelle, Telefonzelle, Brücke, Schild.
+import * as THREE from 'three';
+import { tex } from './textures.js';
+
+let mats;
+
+function materials(ctx) {
+  const { M, B } = ctx;
+  return {
+    metal: M({ map: tex.metal() }),
+    panel: M({ map: tex.metal(4, 3), color: 0x9a9890 }),
+    darkMetal: M({ map: tex.metal(), color: 0x6a6a6a }),
+    concrete: M({ map: tex.concrete() }),
+    lampOn: B({ color: 0xffc070, fog: false }),
+    lampOff: M({ color: 0x2a2a26 }),
+    glass: M({ color: 0x8fa4b0, transparent: true, opacity: 0.28, depthWrite: false }),
+    boothRed: M({ color: 0x6e1c18 }),
+    booth: B({ color: 0xd8e2e8 }),
+    sign: M({ color: 0x0d4f2e }),
+  };
+}
+
+function block(ctx, w, h, d, mat, x, y, z, collide = false) {
+  // lange Kästen in Stücke teilen, damit sie beim Wackeln nicht kippen
+  const seg = (s) => Math.max(1, Math.ceil(s / 4));
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d, seg(w), seg(h), seg(d)), mat);
+  m.position.set(x, y, z);
+  ctx.scene.add(m);
+  if (collide) ctx.box(x, z, w, d);
+  return m;
+}
+
+export function addProps(ctx) {
+  mats = materials(ctx);
+  addLamps(ctx);
+  addGuardrail(ctx);
+  addBusStop(ctx, -10.8, 8);
+  addPhoneBooth(ctx, -11.2, 14.5);
+  addOverpass(ctx, -120);
+  addExitSign(ctx, 11.6, -58);
+}
+
+// Straßenlaternen links. Viele sind kaputt.
+function addLamps(ctx) {
+  const x = -8.7;
+  const pattern = [1, 0, 1, 1, 0, 1, 0, 0, 1, 1, 0, 1];
+  const poleGeo = new THREE.CylinderGeometry(0.08, 0.12, 7.6, 6);
+  pattern.forEach((on, i) => {
+    const z = -250 + i * 45;
+    const pole = new THREE.Mesh(poleGeo, mats.metal);
+    pole.position.set(x, 3.8, z);
+    ctx.scene.add(pole);
+    block(ctx, 2.6, 0.12, 0.12, mats.metal, x + 1.25, 7.5, z);
+    block(ctx, 0.9, 0.2, 0.42, on ? mats.lampOn : mats.lampOff, x + 2.5, 7.38, z);
+    ctx.circle(x, z, 0.15);
+
+    if (on) {
+      const light = new THREE.SpotLight(0xffa850, 170, 24, 0.95, 0.7, 1.5);
+      light.position.set(x + 2.5, 7.25, z);
+      light.target.position.set(x + 2.9, 0, z);
+      ctx.scene.add(light, light.target);
+      ctx.litSpots.push({ x: x + 2.9, z });   // Lichtkegel auf dem Boden
+    }
+  });
+}
+
+// Leitplanke rechts, mit Lücken
+function addGuardrail(ctx) {
+  const x = 8.9;
+  const postGeo = new THREE.BoxGeometry(0.12, 0.75, 0.12);
+  const posts = [];
+  for (let start = -290; start < 290; start += 52) {
+    const len = 40;
+    const zc = start + len / 2;
+    block(ctx, 0.06, 0.3, len, mats.metal, x, 0.6, zc);
+    ctx.box(x, zc, 0.12, len);
+    for (let z = start; z <= start + len; z += 2.5) posts.push(z);
+  }
+  const inst = new THREE.InstancedMesh(postGeo, mats.darkMetal, posts.length);
+  const m = new THREE.Matrix4();
+  posts.forEach((z, i) => {
+    m.makeTranslation(x + 0.08, 0.37, z);
+    inst.setMatrixAt(i, m);
+  });
+  ctx.scene.add(inst);
+}
+
+// Wartehäuschen, offen zur Straße hin (+x)
+function addBusStop(ctx, x, z) {
+  ctx.clearings.push({ minX: x - 3, maxX: x + 3, minZ: z - 4, maxZ: z + 11 });
+  block(ctx, 2.2, 0.1, 3.8, mats.concrete, x + 0.2, 0.05, z);
+  block(ctx, 0.08, 2.3, 3.2, mats.panel, x - 0.75, 1.25, z, true);            // Rückwand
+  block(ctx, 1.4, 2.3, 0.08, mats.panel, x - 0.05, 1.25, z - 1.6, true);      // Seiten
+  block(ctx, 1.4, 2.3, 0.08, mats.panel, x - 0.05, 1.25, z + 1.6, true);
+  block(ctx, 1.8, 0.1, 3.5, mats.darkMetal, x - 0.1, 2.45, z);                // Dach
+  block(ctx, 0.4, 0.08, 2.4, mats.darkMetal, x - 0.45, 0.48, z);              // Bank
+  block(ctx, 0.06, 0.45, 0.06, mats.darkMetal, x - 0.45, 0.22, z - 1.0);
+  block(ctx, 0.06, 0.45, 0.06, mats.darkMetal, x - 0.45, 0.22, z + 1.0);
+
+  // Vermisst-Plakat innen an der Rückwand
+  const poster = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.55, 0.82),
+    ctx.M({ map: tex.missingPoster() }),
+  );
+  poster.rotation.y = Math.PI / 2;
+  poster.rotation.z = 0.04;
+  poster.position.set(x - 0.70, 1.45, z - 0.5);
+  ctx.scene.add(poster);
+
+  // Haltestellenschild
+  const sx = x + 1.3, sz = z + 2.6;
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.6, 5), mats.darkMetal);
+  pole.position.set(sx, 1.3, sz);
+  ctx.scene.add(pole);
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.5, 0.5), [
+    ctx.M({ map: tex.busSign() }), ctx.M({ map: tex.busSign() }),
+    mats.darkMetal, mats.darkMetal, mats.darkMetal, mats.darkMetal,
+  ]);
+  sign.position.set(sx, 2.45, sz);
+  ctx.scene.add(sign);
+  ctx.circle(sx, sz, 0.1);
+}
+
+// alte Telefonzelle mit schwachem Licht
+function addPhoneBooth(ctx, x, z) {
+  const w = 1.0, h = 2.3;
+  for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    block(ctx, 0.08, h, 0.08, mats.boothRed, x + dx * w / 2, h / 2, z + dz * w / 2);
+  }
+  block(ctx, w + 0.1, 0.25, w + 0.1, mats.boothRed, x, h + 0.1, z);           // Dach
+  block(ctx, 0.85, 0.12, 0.02, mats.booth, x, h + 0.1, z + 0.56);             // Leuchtschild
+  block(ctx, 0.02, h - 0.2, w - 0.1, mats.glass, x - w / 2, h / 2, z);       // Glas
+  block(ctx, w - 0.1, h - 0.2, 0.02, mats.glass, x, h / 2, z - w / 2);
+  block(ctx, w - 0.1, h - 0.2, 0.02, mats.glass, x, h / 2, z + w / 2);
+  block(ctx, 0.02, h - 0.2, w - 0.1, mats.glass, x + w / 2, h / 2, z);
+  block(ctx, 0.12, 0.35, 0.22, mats.darkMetal, x - 0.42, 1.35, z);            // Telefon
+  ctx.box(x, z, w + 0.1, w + 0.1);
+
+  const light = new THREE.PointLight(0xc8dcff, 2.2, 5, 1.6);
+  light.position.set(x, h - 0.15, z);
+  ctx.scene.add(light);
+}
+
+// Betonbrücke quer über die Straße. Sie geht links und rechts endlos weiter
+// (bis weit in den Nebel) und steht alle 16 Meter auf Pfeilern.
+function addOverpass(ctx, z) {
+  const HALF = 220;
+  ctx.clearings.push({ minX: -HALF, maxX: HALF, minZ: z - 8, maxZ: z + 8 });
+  const conc = ctx.M({ map: tex.concrete((HALF * 2) / 12, 1) });
+  block(ctx, HALF * 2, 1.1, 7, conc, 0, 6.55, z);
+  block(ctx, HALF * 2, 0.9, 0.25, conc, 0, 7.55, z - 3.4);
+  block(ctx, HALF * 2, 0.9, 0.25, conc, 0, 7.55, z + 3.4);
+  for (let x = 10.8; x < HALF; x += 16) {
+    block(ctx, 1.4, 6, 3, mats.concrete, -x, 3, z, true);
+    block(ctx, 1.4, 6, 3, mats.concrete, x, 3, z, true);
+  }
+}
+
+// grünes Ausfahrtsschild rechts
+function addExitSign(ctx, x, z) {
+  ctx.clearings.push({ minX: x - 4, maxX: x + 4, minZ: z - 2, maxZ: z + 2 });
+  const postGeo = new THREE.CylinderGeometry(0.08, 0.08, 5.2, 6);
+  for (const dx of [-1.8, 1.8]) {
+    const p = new THREE.Mesh(postGeo, mats.darkMetal);
+    p.position.set(x + dx, 2.6, z);
+    ctx.scene.add(p);
+    ctx.circle(x + dx, z, 0.12);
+  }
+  const front = ctx.M({ map: tex.exitSign() });
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(5, 2.4, 0.1), [
+    mats.sign, mats.sign, mats.sign, mats.sign, front, mats.sign,
+  ]);
+  sign.position.set(x, 4.6, z);
+  ctx.scene.add(sign);
+}

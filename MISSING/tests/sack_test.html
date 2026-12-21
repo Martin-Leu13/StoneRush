@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>MISSING Sack-Test</title>
+<style>
+  body { margin: 0; background: #222; color: #eee; font: 14px monospace; }
+  iframe { width: 800px; height: 450px; border: 0; display: block; }
+  #out { padding: 8px; white-space: pre; }
+</style>
+</head>
+<body>
+<!-- Testet Silhouette, Sack und Garage. Die Spielzeit wird hier selbst weitergezählt
+     (60 Schritte pro Sekunde), weil der Test-Browser in eingebetteten Seiten keine Bilder rechnet. -->
+<iframe id="a" src="../index.html?test&x=-3&z=0&yaw=0"></iframe>
+<pre id="out">läuft …</pre>
+<script>
+const out = document.getElementById('out');
+const results = [];
+const check = (name, ok, info = '') => results.push(`${ok ? 'OK  ' : 'FEHLER'} ${name} ${info}`);
+const wait = (ms) => new Promise(r => setTimeout(r, ms));
+
+async function run() {
+  await wait(2500);
+  const win = document.getElementById('a').contentWindow;
+  const g = win.__missing;
+  const { player, watcher, kidnapping, garage, scene } = g;
+  const step = (sec) => {
+    for (let i = 0; i < sec * 60; i++) {
+      if (player.enabled) player.update(1 / 60);
+      if (kidnapping.active) kidnapping.update(1 / 60);
+      else if (player.world !== garage) watcher.update(1 / 60, player, g.camera);
+    }
+  };
+  check('keine Fehlermeldung', win.document.getElementById('errors').textContent.trim() === '');
+  g.sound.start();   // Ton an, damit auch die Geräusche getestet werden
+  check('Ton läuft', !!g.sound.ctx);
+
+  // 1) Silhouette taucht auf und beobachtet
+  watcher.timer = 0;
+  step(0.1);
+  check('Silhouette taucht auf', watcher.state === 'watching' && watcher.group.visible,
+        `(Abstand ${watcher.distTo(player).toFixed(1)} m)`);
+
+  // 2) zu nah -> sie geht weg
+  const wp = watcher.group.position;
+  player.pos.x = wp.x + 3; player.pos.z = wp.z + 3;
+  step(0.1);
+  check('geht weg, wenn man zu nah kommt', watcher.state === 'leaving');
+  const d0 = watcher.distTo(player);
+  step(1);
+  check('entfernt sich', watcher.distTo(player) > d0 + 1, `(${d0.toFixed(1)} -> ${watcher.distTo(player).toFixed(1)} m)`);
+  step(12);
+  check('verschwindet danach', watcher.state === 'hidden' && !watcher.group.visible);
+
+  // 3) nach genug Begegnungen: Sack
+  player.pos.set(-3, 0, 0);
+  watcher.sightings = watcher.grabAfter;
+  watcher.grabTimer = 0.5;
+  watcher.state = 'hidden';
+  step(1);
+  check('Sack beginnt', kidnapping.active && !player.enabled);
+  const behind = (watcher.group.position.x - player.pos.x) * -Math.sin(player.yaw)
+               + (watcher.group.position.z - player.pos.z) * -Math.cos(player.yaw);
+  check('Silhouette steht hinter dem Spieler', behind < 0, `(${behind.toFixed(2)})`);
+  const sackEl = win.document.getElementById('sack');
+  check('Sack ist zu sehen', sackEl.style.display === 'block');
+
+  // 4) Garage
+  step(4);
+  check('jetzt in der Garage', player.world === garage && garage.scene.children.includes(player.light));
+  check('Bild ist schwarz', parseFloat(win.document.getElementById('sack-dark').style.opacity) > 0.95);
+  check('noch nicht bewegen', !player.enabled);
+  step(6);
+  check('Sack weg, man kann laufen', !kidnapping.active && player.enabled && sackEl.style.display === 'none');
+
+  // 5) Garage ist zu: man kommt nicht raus
+  player.keys.add('KeyW');
+  step(6);
+  player.keys.delete('KeyW');
+  check('Tor hält einen auf', player.pos.z > -3.5, `(z=${player.pos.z.toFixed(2)})`);
+  player.keys.add('KeyA');
+  step(6);
+  player.keys.delete('KeyA');
+  check('Wand hält einen auf', player.pos.x > -3, `(x=${player.pos.x.toFixed(2)})`);
+  check('Silhouette nicht in der Garage', !garage.scene.children.includes(watcher.group));
+
+  const errs = win.document.getElementById('errors').textContent.trim();
+  check('am Ende keine Fehlermeldung', errs === '', errs);
+  out.textContent = results.join('\n');
+}
+run().catch(e => { out.textContent = 'Absturz: ' + e.message + '\n' + results.join('\n'); });
+</script>
+</body>
+</html>

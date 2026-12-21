@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>MISSING Touch-Test</title>
+<style>
+  body { margin: 0; background: #222; color: #eee; font: 14px monospace; }
+  iframe { width: 844px; height: 390px; border: 0; display: block; }
+  #out { padding: 8px; white-space: pre; }
+</style>
+</head>
+<body>
+<!-- Testet die Handy-Steuerung mit künstlichen Finger-Berührungen.
+     Aufruf über den Server: /tests/touch_test.html -->
+<iframe id="a"></iframe>
+<pre id="out">läuft …</pre>
+<script>
+const out = document.getElementById('out');
+const results = [];
+const check = (name, ok, info = '') => results.push(`${ok ? 'OK  ' : 'FEHLER'} ${name} ${info}`);
+// ?page=../build/web/index.html testet die fertige Website-Version
+document.getElementById('a').src = new URLSearchParams(location.search).get('page') || '../index.html';
+const wait = (ms) => new Promise(r => setTimeout(r, ms));
+
+function fire(win, el, type, id, x, y, kind = 'touch') {
+  el.dispatchEvent(new win.PointerEvent(type, {
+    pointerId: id, pointerType: kind, clientX: x, clientY: y, bubbles: true, cancelable: true,
+  }));
+}
+
+async function run() {
+  const frame = document.getElementById('a');
+  await wait(2500);
+  const win = frame.contentWindow, doc = win.document;
+  const g = win.__missing;
+  check('Spiel geladen', !!g);
+  const errs = doc.getElementById('errors').textContent.trim();
+  check('keine Fehlermeldung', errs === '', errs);
+
+  // Start durch Tippen auf den Titel
+  const overlay = doc.getElementById('overlay');
+  fire(win, overlay, 'pointerdown', 1, 400, 200);
+  fire(win, overlay, 'pointerup', 1, 400, 200);
+  overlay.click();
+  await wait(300);
+  check('Touch-Modus an', doc.body.classList.contains('touch'));
+  check('Titel weg', overlay.classList.contains('hidden'));
+  const layer = doc.getElementById('touch');
+  check('Touch-Knöpfe sichtbar', layer && !layer.classList.contains('hidden'));
+
+  const W = win.innerWidth, H = win.innerHeight;
+
+  // Im unsichtbaren Test-Browser laufen in eingebetteten Seiten keine Bilder.
+  // Darum lassen wir die Spielzeit hier selbst laufen (60 Schritte pro Sekunde).
+  const step = (sec) => { for (let i = 0; i < sec * 60; i++) if (g.player.enabled) g.player.update(1 / 60); };
+
+  // Joystick ganz nach vorne -> rennen
+  const z0 = g.player.pos.z, x0 = g.player.pos.x, yaw0 = g.player.yaw;
+  fire(win, layer, 'pointerdown', 2, 120, H - 110);
+  fire(win, layer, 'pointermove', 2, 120, H - 180);
+  step(1);
+  const dz = g.player.pos.z - z0;
+  check('läuft vorwärts', dz < -2, `(dz=${dz.toFixed(2)})`);
+  check('rennt bei vollem Ausschlag', g.player.running);
+  fire(win, layer, 'pointerup', 2, 120, H - 180);
+  step(0.5);
+  const z1 = g.player.pos.z;
+  step(0.4);
+  check('bleibt stehen nach Loslassen', Math.abs(g.player.pos.z - z1) < 0.05);
+
+  // halber Ausschlag -> gehen, nicht rennen
+  fire(win, layer, 'pointerdown', 3, 120, H - 110);
+  fire(win, layer, 'pointermove', 3, 120, H - 140);
+  step(0.4);
+  check('geht bei halbem Ausschlag', !g.player.running && g.player.vel.length() > 0.3,
+        `(v=${g.player.vel.length().toFixed(2)})`);
+  fire(win, layer, 'pointerup', 3, 120, H - 140);
+
+  // Wischen rechts -> umschauen, während der Joystick gehalten wird (zwei Finger)
+  fire(win, layer, 'pointerdown', 4, 120, H - 110);
+  fire(win, layer, 'pointerdown', 5, W - 300, H / 2);
+  fire(win, layer, 'pointermove', 5, W - 200, H / 2);
+  check('umschauen mit Wischen', g.player.yaw < yaw0 - 0.2, `(yaw ${yaw0.toFixed(2)} -> ${g.player.yaw.toFixed(2)})`);
+  fire(win, layer, 'pointerup', 5, W - 200, H / 2);
+  fire(win, layer, 'pointerup', 4, 120, H - 110);
+
+  // Taschenlampe
+  const before = g.player.flashlightOn;
+  fire(win, layer.querySelector('.tbtn-light'), 'pointerdown', 6, W - 70, H - 77);
+  check('Taschenlampe schaltet', g.player.flashlightOn !== before);
+
+  // Pause und weiter
+  fire(win, layer.querySelector('.tbtn-pause'), 'pointerdown', 7, W - 36, 34);
+  await wait(100);
+  check('Pause zeigt Overlay', !overlay.classList.contains('hidden') && layer.classList.contains('hidden'));
+  const zp = g.player.pos.z;
+  step(0.3);
+  check('steht still in der Pause', g.player.pos.z === zp);
+  fire(win, overlay, 'pointerdown', 8, 400, 200);
+  overlay.click();
+  await wait(200);
+  check('weiter nach Tippen', overlay.classList.contains('hidden') && !layer.classList.contains('hidden'));
+
+  out.textContent = results.join('\n');
+  document.title = results.some(r => r.startsWith('FEHLER')) ? 'FEHLER' : 'ALLES OK';
+}
+run().catch(e => { out.textContent = 'Absturz: ' + e.message + '\n' + results.join('\n'); });
+</script>
+</body>
+</html>
