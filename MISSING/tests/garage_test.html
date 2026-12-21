@@ -66,7 +66,8 @@ async function run() {
 
   // Der Mann kommt, man ist versteckt -> er sucht und geht wieder
   ge.timer = 0;
-  step(60);
+  // bis er drin war und wieder gegangen ist (danach kommt er irgendwann wieder)
+  for (let k = 0; k < 600 && !(seen.atCabinet && ge.state === 'away' && garage.doorOpen < 0.01); k++) step(0.1);
   check('Tor ging auf', seen.doorMax > 0.95);
   check('er stand vor dem Schrank', seen.atCabinet);
   check('er hat einen nicht gefunden', g.getState() === 'playing' && !seen.states.has('chase'));
@@ -81,10 +82,10 @@ async function run() {
   player.pos.set(1.0, 0, 1.0);
   ge.timer = 0;
   step(40);
-  check('Jumpscare: er springt dich an', g.getState() === 'scare' && g.jumpscare.active && ge.fig.mouth.visible);
+  check('Jumpscare: er springt dich an', g.getState() === 'scare' && g.jumpscare.active && !ge.fig.mouth);
   for (let i = 0; i < 30; i++) g.jumpscare.update(1 / 60);
   check('Jumpscare: Gesicht direkt vor der Kamera', Math.hypot(ge.fig.group.position.x - player.pos.x, ge.fig.group.position.z - player.pos.z) < 0.6);
-  for (let i = 0; i < 60; i++) g.jumpscare.update(1 / 60);
+  for (let i = 0; i < 80; i++) g.jumpscare.update(1 / 60);
   check('er hat einen gesehen und gefunden', g.getState() === 'dead' && seen.states.has('chase'));
   check('"HE FOUND YOU" wird gezeigt', doc.getElementById('death').classList.contains('show')
         && doc.querySelector('#death h2').textContent === 'HE FOUND YOU');

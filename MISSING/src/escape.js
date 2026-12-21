@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { makeFigure } from './figure.js';
 
 const WALK = 1.45;
-const CHASE = 4.6;
+const CHASE = 4.9;           // schneller als du rennst (3,8)
 const rand = (a, b) => a + Math.random() * (b - a);
 const angDiff = (a, b) => {
   let d = a - b;
@@ -28,8 +28,14 @@ const PATROL = [
   { x: 0, z: -27, wait: 1.5 },
   { x: 3.6, z: -33.5 },
   { x: -1.5, z: -41 },
-  { x: 0.5, z: -47.5, wait: 3 },
-  { x: -2.8, z: -38 },
+  { x: 0.5, z: -47.5, wait: 2 },
+  { x: 3.2, z: -56 },
+  { x: -1, z: -64, wait: 2 },
+  { x: 2.6, z: -72 },
+  { x: 0, z: -80, wait: 3 },
+  { x: -2.8, z: -69 },
+  { x: 2.4, z: -58 },
+  { x: -2.8, z: -45 },
   { x: 2.4, z: -29 },
   { x: -2.8, z: -21, wait: 1.5 },
   { x: -2.6, z: -8, wait: 2 },
@@ -183,15 +189,26 @@ export class YardEvents {
       : (p.running ? 0.12 : 0);
     this.noise += loud;
     if (this.state === 'inside') {
-      if (this.noise >= 1 && this.comeOut > 2) {
-        this.comeOut = 2;                     // er hat dich gehört!
+      if (this.noise >= 1 && this.comeOut > 1.2) {
+        this.comeOut = 1.2;                   // er hat dich gehört!
         this.sound.thump();
       }
       return;
     }
+    const d = this.dist();
+    // Rennen hört er von weit weg: dann rennt er sofort hinterher
+    const hunt = (loud >= 0.45 && d < 30) || (loud >= 0.12 && p.running && d < 16);
+    if (this.state === 'chase') {
+      if (hunt) { this.lastSeen = { x: p.pos.x, z: p.pos.z }; if (this.lost > 0) this.lost = 0.01; }
+      return;
+    }
     if (this.state === 'walk' || this.state === 'wait') {
-      const d = this.dist();
-      if ((loud >= 0.45 && d < 26) || (loud >= 0.12 && d < 10) || (loud > 0 && d < 5)) {
+      if (hunt) {
+        this.state = 'chase';
+        this.lost = 0.01;
+        this.lastSeen = { x: p.pos.x, z: p.pos.z };
+        this.sound.spotted();
+      } else if ((loud >= 0.12 && d < 10) || (loud > 0 && d < 5)) {
         this.investigate(p.pos.x, p.pos.z);
       }
     }
@@ -385,7 +402,7 @@ export class YardEvents {
     if (this.state === 'chase' || this.state === 'walk') this.fig.pose(0);
     this.sound.carApproach();
     this.yard.passing.visible = true;
-    this.yard.passing.position.set(-75, 0, -53.6);
+    this.yard.passing.position.set(-75, 0, this.yard.roadZ - 2.3);
   }
 
   updateEnding(dt) {

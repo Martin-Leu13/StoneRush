@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="de">
+<head><meta charset="utf-8"><title>MISSING Schleich-Test</title>
+<style>body{margin:0;background:#222;color:#eee;font:14px monospace}iframe{width:800px;height:450px;border:0;display:block}#out{padding:8px;white-space:pre}</style>
+</head>
+<body>
+<!-- Draußen leise auf dem Gras gehen (nicht rennen, Lampe aus): man soll die Straße erreichen können. -->
+<iframe id="a" src="../index.html?test&yard"></iframe>
+<pre id="out">läuft …</pre>
+<script>
+const out = document.getElementById('out');
+const results = [];
+const check = (name, ok, info = '') => results.push(`${ok ? 'OK  ' : 'FEHLER'} ${name} ${info}`);
+const wait = (ms) => new Promise(r => setTimeout(r, ms));
+async function run() {
+  await wait(2500);
+  const win = document.getElementById('a').contentWindow;
+  const doc = win.document;
+  const g = win.__missing;
+  const { player, yard, yardEvents: ye } = g;
+  for (const lane of [3.0, -3.0]) {
+    ye.start(); ye.intro = 0; player.frozen = false;
+    player.pos.set(lane, 0, -4.5);
+    player.flashlightOn = false;
+    player.keys.clear(); player.keys.add('KeyW');
+    const states = new Set();
+    let t = 0;
+    for (; t < 80 * 60 && g.getState() === 'playing' && ye.ending < 0; t++) {
+      // auf der eigenen Spur bleiben (um Bäume herum lenken macht der Test nicht)
+      player.yaw = (player.pos.x - lane) * 0.4;
+      player.update(1 / 60);
+      ye.update(1 / 60);
+      states.add(ye.state);
+    }
+    player.keys.clear();
+    check(`leise auf dem Gras bei x=${lane}: Straße erreicht`, ye.ending >= 0,
+          `(${(t / 60).toFixed(0)} s, ${g.getState()}, ${[...states]}, z=${player.pos.z.toFixed(1)})`);
+    if (g.getState() !== 'playing') { for (let i = 0; i < 120; i++) g.jumpscare.update(1 / 60); doc.getElementById('death').click(); await wait(100); }
+    ye.stop();
+  }
+  const errs = doc.getElementById('errors').textContent.trim();
+  check('keine Fehlermeldung', errs === '', errs);
+  out.textContent = results.join('\n');
+}
+run().catch(e => { out.textContent = 'Absturz: ' + e.message + '\n' + e.stack + '\n' + results.join('\n'); });
+</script>
+</body>
+</html>

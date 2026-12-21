@@ -94,16 +94,7 @@ export function makeFigure(look) {
       return twitched;
     },
   };
-  // Gesicht: nur beim Jumpscare. Keine Augen (die sieht man nie), nur ein dunkler, offener Mund.
-  const face = new THREE.Group();
-  const mouthMat = look.applyTo(new THREE.MeshBasicMaterial({ color: 0x1e0202, fog: false }));
-  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.07, 0.01), mouthMat);
-  mouth.position.set(0.004, 0.04, 0.108);
-  mouth.rotation.z = -0.12;
-  face.add(mouth);
-  face.visible = false;
-  headPivot.add(face);
-  fig.mouth = face;
+  // Kein Gesicht: keine Augen, kein Mund. Nur schwarz.
   headPivot.rotation.z = fig.tilt;
   headPivot.rotation.x = 0.12;
   armL.rotation.z = -0.05;

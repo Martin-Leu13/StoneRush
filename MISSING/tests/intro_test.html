@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="de">
+<head><meta charset="utf-8"><title>MISSING Vorspann-Test</title>
+<style>body{margin:0;background:#222;color:#eee;font:14px monospace}iframe{width:1280px;height:720px;border:0;display:block}#out{padding:8px;white-space:pre}</style>
+</head>
+<body>
+<!-- Vorspann: Warnung -> Klick -> INSPIRED BY REAL STORIES -> VEXTAIL PRESENTS -> Titelbildschirm.
+     ?stop=warn|story|presents|title hält an der Stelle an (für Bilder). -->
+<iframe id="a" src="../index.html"></iframe>
+<pre id="out">läuft …</pre>
+<script>
+const out = document.getElementById('out');
+const stop = new URLSearchParams(location.search).get('stop');
+const results = [];
+const check = (name, ok, info = '') => results.push(`${ok ? 'OK  ' : 'FEHLER'} ${name} ${info}`);
+const wait = (ms) => new Promise(r => setTimeout(r, ms));
+async function run() {
+  await wait(4500);
+  const doc = document.getElementById('a').contentWindow.document;
+  const intro = doc.getElementById('intro');
+  const card = () => doc.getElementById('intro-card');
+  check('Vorspann ist da und deckt alles zu', !!intro && getComputedStyle(intro).zIndex === '30');
+  check('Warnung ist eingeblendet', doc.getElementById('intro-warning').classList.contains('show'));
+  check('"Click to continue" ist da', /continue/.test(doc.getElementById('intro-continue').textContent)
+        && doc.getElementById('intro-continue').classList.contains('show'));
+  if (stop === 'warn') return;
+  intro.click();
+  await wait(1900 + 2800);
+  check('INSPIRED BY REAL STORIES', card().textContent === 'INSPIRED BY REAL STORIES' && card().classList.contains('show'));
+  if (stop === 'story') return;
+  await wait(2800);
+  check('dazwischen schwarz', !card().classList.contains('show'));
+  await wait(2800);
+  check('VEXTAIL PRESENTS', card().textContent === 'VEXTAIL PRESENTS' && card().classList.contains('show'));
+  if (stop === 'presents') return;
+  await wait(9500);
+  check('Vorspann ist weg', !doc.getElementById('intro'));
+  check('Titelbildschirm ist zu sehen', !doc.getElementById('overlay').classList.contains('hidden')
+        && doc.querySelector('#overlay h1').textContent === 'MISSING');
+  const errs = doc.getElementById('errors').textContent.trim();
+  check('keine Fehlermeldung', errs === '', errs);
+}
+run().then(() => { out.textContent = results.join('\n'); })
+  .catch(e => { out.textContent = 'Absturz: ' + e.message + '\n' + results.join('\n'); });
+</script>
+</body>
+</html>

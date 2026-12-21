@@ -146,7 +146,7 @@ async function run() {
   // --- Ende: auf die Straße ---
   ye.reset();
   ye.comeOut = 999;
-  player.pos.set(0, 0, -50.4); player.yaw = 0;
+  player.pos.set(0, 0, yard.roadZ + 0.9); player.yaw = 0;
   player.keys.add('KeyW');
   stepY(1);
   player.keys.clear();
@@ -178,13 +178,43 @@ async function run() {
   ye.fig.face(player.pos.x, player.pos.z);
   player.flashlightOn = true;
   stepY(6);
-  for (let i = 0; i < 90; i++) g.jumpscare.update(1 / 60);
+  for (let i = 0; i < 120; i++) g.jumpscare.update(1 / 60);
   check('er hat dich gesehen und erwischt', g.getState() === 'dead' && seenStates.has('chase'),
         `(${g.getState()}, ${ye.state}, im Hof: ${player.world === yard}, Abstand ${ye.dist().toFixed(1)}, ${[...seenStates]})`);
   check('"HE FOUND YOU" wird gezeigt', doc.getElementById('death').classList.contains('show'));
   doc.getElementById('death').click();
   await wait(100);
   check('nach dem Tod: ganz von vorne', player.world === g.world && !ye.running && g.getState() === 'playing');
+
+  // --- einfach geradeaus die Einfahrt runterrennen (Lampe aus): er hört dich und holt dich ein ---
+  seenStates.clear();
+  ge.start();
+  ge.haveCrowbar = true; ge.pry = 4; ge.unlocked = true;
+  player.enterWorld(garage, garage.scene);
+  player.pos.set(0.2, 0, garage.front + 0.6);
+  ge.action();
+  stepG(3);
+  stepY(2);
+  player.flashlightOn = false;
+  player.pos.x = -1.6;             // links am Auto vorbei, dann geradeaus
+  player.yaw = 0;
+  player.keys.add('KeyW'); player.keys.add('ShiftLeft');
+  let maxZ = 0;
+  for (let i = 0; i < 40 * 60 && g.getState() === 'playing' && ye.ending < 0; i++) {
+    player.yaw = 0;
+    player.update(1 / 60);
+    ye.update(1 / 60);
+    seenStates.add(ye.state);
+    maxZ = Math.min(maxZ, player.pos.z);
+  }
+  player.keys.clear();
+  check('geradeaus rennen: er hört dich, rennt hinterher und erwischt dich vor der Straße',
+        g.getState() === 'scare' && seenStates.has('chase') && ye.ending < 0,
+        `(${g.getState()}, ${[...seenStates]}, bis z=${maxZ.toFixed(1)}, Straße bei ${yard.roadZ})`);
+  for (let i = 0; i < 120; i++) g.jumpscare.update(1 / 60);
+  check('danach tot', g.getState() === 'dead');
+  doc.getElementById('death').click();
+  await wait(100);
 
   const errs = doc.getElementById('errors').textContent.trim();
   check('am Ende keine Fehlermeldung', errs === '', errs);

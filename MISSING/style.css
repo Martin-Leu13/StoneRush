@@ -358,3 +358,78 @@ body.touch #hint {
   white-space: pre-wrap;
   z-index: 10;
 }
+
+/* ---------- Vorspann: Warnung, INSPIRED BY REAL STORIES, VEXTAIL PRESENTS ---------- */
+
+#intro {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: #000;
+  color: #c9c2b0;
+  font-family: "Courier New", Courier, monospace;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  user-select: none;
+  transition: opacity 1.5s ease;
+}
+#intro.done { opacity: 0; pointer-events: none; }
+
+#intro-warning {
+  max-width: 44em;
+  padding: 0 1.5em;
+  text-align: center;
+  opacity: 0;
+  transition: opacity 3s ease;
+}
+#intro-warning.show { opacity: 1; }
+#intro-warning h2 {
+  margin: 0 0 1.4em;
+  font-size: 2em;
+  font-weight: normal;
+  letter-spacing: 0.4em;
+  color: #9c1a14;
+}
+#intro-warning p { margin: 0 0 1.2em; font-size: 1.05em; line-height: 1.5; }
+
+#intro-continue {
+  position: absolute;
+  bottom: 12%;
+  left: 0;
+  right: 0;
+  margin: 0;
+  text-align: center;
+  font-size: 0.9em;
+  opacity: 0;
+  transition: opacity 1.5s ease;
+}
+#intro-continue.show { opacity: 0.55; animation: introBlink 2.4s ease-in-out 1.5s infinite; }
+#intro-continue.gone { opacity: 0; animation: none; transition: opacity 0.6s ease; }
+@keyframes introBlink {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 0.15; }
+}
+
+#intro-card {
+  position: absolute;
+  margin: 0;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 1.7em;
+  letter-spacing: 0.45em;
+  opacity: 0;
+  transition: opacity 2s ease;
+  pointer-events: none;
+}
+#intro-card.show { opacity: 1; }
+#intro-card.presents { font-size: 1.4em; letter-spacing: 0.6em; color: #d8d0bc; }
+
+@media (max-width: 700px), (max-height: 450px) {
+  #intro-warning p { font-size: 0.85em; }
+  #intro-warning h2 { font-size: 1.5em; margin-bottom: 0.9em; }
+  #intro-card { font-size: 1.1em; letter-spacing: 0.3em; }
+  #intro-card.presents { font-size: 1em; letter-spacing: 0.4em; }
+}

@@ -13,6 +13,7 @@ import { buildYard } from './world/yard.js';
 import { YardEvents } from './escape.js';
 import { RoadEvents } from './road.js';
 import { Jumpscare } from './jumpscare.js';
+import { runIntro } from './intro.js';
 
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');   // nur für mich zum Testen: ?test&x=..&z=..&yaw=..
@@ -369,6 +370,10 @@ document.addEventListener('visibilitychange', () => {
 document.addEventListener('mousemove', (e) => {
   if (state === 'playing' && !touchMode) player.look(e.movementX, e.movementY);
 });
+
+// Vorspann (Warnung, INSPIRED BY REAL STORIES, VEXTAIL PRESENTS) - beim Testen nicht
+if (TEST) document.getElementById('intro').remove();
+else runIntro({ sound, touch: probablyTouch() });
 
 if (TEST) {
   state = 'playing';

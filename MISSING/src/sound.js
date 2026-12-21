@@ -247,8 +247,24 @@ export class Sound {
   // Jumpscare: ein Messerstich.
   // Klinge zischt durch die Luft, metallisches Klirren, dumpfer nasser Stich,
   // Klinge wird herausgezogen, danach ein tiefer Schreck-Ton.
-  kill() {
+  // second: der zweite Stich (etwas tiefer, danach pfeift es in den Ohren)
+  kill(second = false) {
     if (!this.ctx) return;
+    if (second) {
+      const hit = 0.1;
+      this.sweep({ type: 'bandpass', f0: 1400, f1: 6000, q: 2.5, dur: 0.1, gain: 0.45, attack: 0.08 });
+      this.tone({ f0: 100, f1: 30, dur: 0.3, gain: 1.0, delay: hit });
+      this.burst({ type: 'lowpass', freq: 320, q: 1.2, dur: 0.14, gain: 1.0, delay: hit });
+      this.sweep({ type: 'bandpass', f0: 1900, f1: 300, q: 4, dur: 0.2, gain: 0.6, delay: hit + 0.01, attack: 0.004 });
+      this.sweep({ type: 'bandpass', f0: 700, f1: 180, q: 7, dur: 0.18, gain: 0.4, delay: hit + 0.08, attack: 0.004 });
+      // Fallen: dumpfer Aufprall auf dem Boden
+      this.tone({ f0: 80, f1: 35, dur: 0.35, gain: 0.8, delay: 0.42 });
+      this.burst({ type: 'lowpass', freq: 200, q: 1, dur: 0.2, gain: 0.8, delay: 0.42 });
+      // Ohrenpfeifen, das langsam verklingt
+      this.tone({ f0: 3950, f1: 3900, dur: 4.5, gain: 0.05, delay: hit });
+      this.tone({ f0: 46, f1: 30, dur: 3.5, gain: 0.25, delay: hit });
+      return;
+    }
     // 1. Klinge zischt (Filter steigt schnell)
     this.sweep({ type: 'bandpass', f0: 1800, f1: 7500, q: 2.5, dur: 0.14, gain: 0.5, attack: 0.1 });
     // 2. metallisches "Schiing" der Klinge
@@ -426,44 +442,95 @@ export class Sound {
 
   // ---------- Jumpscares ----------
 
-  // Schrei, wenn er dich anspringt: laut, schrill, verzerrt
+  // Schrei, wenn er dich anspringt: unmenschlich, schrill, verzerrt, stotternd.
+  // Mehrere Schichten: ein kreischender Chor, ein metallisches Quietschen (Ringmodulation),
+  // ein tiefes Brüllen und ein Bass-Schlag. Die ersten 0,3 s flackert der Ton wie das Bild.
   scream() {
     if (!this.ctx) return;
     const c = this.ctx;
     const t = c.currentTime;
     const out = c.createGain();
     out.gain.setValueAtTime(0.0001, t);
-    out.gain.exponentialRampToValueAtTime(1.0, t + 0.02);
-    out.gain.setValueAtTime(1.0, t + 0.45);
-    out.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
+    out.gain.exponentialRampToValueAtTime(1.0, t + 0.012);
+    out.gain.setValueAtTime(1.0, t + 0.75);
+    out.gain.exponentialRampToValueAtTime(0.0001, t + 1.6);
+    // Stottern
+    const gate = c.createGain();
+    gate.gain.setValueAtTime(0.55, t);
+    gate.gain.setValueAtTime(1, t + 0.32);
+    const sq = c.createOscillator();
+    sq.type = 'square';
+    sq.frequency.value = 14;
+    const sqg = c.createGain();
+    sqg.gain.value = 0.45;
+    sq.connect(sqg).connect(gate.gain);
+    sq.start(t);
+    sq.stop(t + 0.32);
     const shaper = c.createWaveShaper();
-    const curve = new Float32Array(256);
-    for (let i = 0; i < 256; i++) { const x = i / 128 - 1; curve[i] = Math.tanh(x * 4); }
+    const curve = new Float32Array(512);
+    for (let i = 0; i < 512; i++) { const x = i / 256 - 1; curve[i] = Math.tanh(x * 6); }
     shaper.curve = curve;
-    const formant = c.createBiquadFilter();
-    formant.type = 'bandpass';
-    formant.frequency.value = 1300;
-    formant.Q.value = 0.9;
-    shaper.connect(formant).connect(out).connect(this.master);
-    for (const f of [520, 553, 611, 760]) {
+    shaper.connect(gate).connect(out).connect(this.master);
+    const osc = (type, f0, f1, f2, gain, dest, vibHz = 10) => {
       const o = c.createOscillator();
-      o.type = 'sawtooth';
-      o.frequency.setValueAtTime(f * 0.8, t);
-      o.frequency.exponentialRampToValueAtTime(f * 1.25, t + 0.15);
-      o.frequency.exponentialRampToValueAtTime(f * 0.7, t + 1.1);
+      o.type = type;
+      o.frequency.setValueAtTime(f0, t);
+      o.frequency.exponentialRampToValueAtTime(f1, t + 0.12);
+      o.frequency.exponentialRampToValueAtTime(f2, t + 1.5);
       const vib = c.createOscillator();
-      vib.frequency.value = 9 + Math.random() * 5;
+      vib.frequency.value = vibHz + Math.random() * 5;
       const vg = c.createGain();
-      vg.gain.value = f * 0.04;
+      vg.gain.value = f1 * 0.05;
       vib.connect(vg).connect(o.frequency);
       const g = c.createGain();
-      g.gain.value = 0.18;
-      o.connect(g).connect(shaper);
+      g.gain.value = gain;
+      o.connect(g).connect(dest);
       o.start(t); vib.start(t);
-      o.stop(t + 1.2); vib.stop(t + 1.2);
+      o.stop(t + 1.65); vib.stop(t + 1.65);
+    };
+    // 1. kreischender Chor (schräg, nicht im Einklang)
+    const formant = c.createBiquadFilter();
+    formant.type = 'bandpass';
+    formant.frequency.value = 1400;
+    formant.Q.value = 0.8;
+    formant.connect(shaper);
+    for (const f of [520, 553, 611, 698, 760]) osc('sawtooth', f * 0.7, f * 1.35, f * 0.55, 0.16, formant);
+    // 2. metallisches Quietschen: hohe Töne, ringmoduliert (klingt nicht mehr menschlich)
+    const ring = c.createGain();
+    ring.gain.value = 0;
+    const rm = c.createOscillator();
+    rm.frequency.value = 67;
+    rm.connect(ring.gain);
+    rm.start(t); rm.stop(t + 1.65);
+    const hp = c.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 1500;
+    ring.connect(hp).connect(gate);
+    for (const f of [1870, 2010, 2390, 3150]) osc('sawtooth', f * 1.4, f, f * 0.62, 0.07, ring, 17);
+    // 3. tiefes Brüllen
+    const low = c.createBiquadFilter();
+    low.type = 'lowpass';
+    low.frequency.value = 420;
+    low.connect(shaper);
+    osc('sawtooth', 95, 74, 41, 0.5, low, 6);
+    osc('square', 101, 77, 43, 0.3, low, 7);
+    this.swell({ type: 'bandpass', freq: 380, q: 0.8, attack: 0.02, hold: 0.6, release: 0.6, gain: 0.5 });
+    // 4. Bass-Schlag und Zischen
+    this.tone({ f0: 70, f1: 22, dur: 1.1, gain: 1.0 });
+    this.burst({ type: 'lowpass', freq: 90, q: 1, dur: 0.7, gain: 1.0 });
+    this.burst({ type: 'highpass', freq: 3000, q: 0.6, dur: 0.6, gain: 0.5 });
+  }
+
+  // Vorspann: tiefer, dumpfer Schlag, der lange nachhallt (wie eine ferne Tür in einem großen Raum)
+  introHit(last = false) {
+    if (!this.ctx) return;
+    this.tone({ f0: 62, f1: 30, dur: 2.8, gain: 0.7 });
+    this.burst({ type: 'lowpass', freq: 110, q: 1, dur: 1.2, gain: 0.8 });
+    this.swell({ type: 'lowpass', freq: 160, attack: 0.05, hold: 0.4, release: 3.2, gain: 0.12 });
+    // leiser, schräger Ton darüber
+    for (const f of last ? [196, 207.6] : [233, 246.9]) {
+      this.tone({ type: 'triangle', f0: f, f1: f * 0.985, dur: 4.2, gain: 0.03, delay: 0.05 });
     }
-    this.burst({ type: 'highpass', freq: 2500, q: 0.6, dur: 0.5, gain: 0.45 });
-    this.burst({ type: 'lowpass', freq: 90, q: 1, dur: 0.6, gain: 1.0 });
   }
 
   // Schreck-Schlag (Musik-Hit): tiefer Knall + schräge hohe Töne

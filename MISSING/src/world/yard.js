@@ -10,11 +10,12 @@ import * as THREE from 'three';
 import { rng, tex } from './textures.js';
 
 const NIGHT = 0x0c1016;
-export const ROAD_Z = -51.3;          // ab hier ist man auf der Straße = entkommen
+// Die Einfahrt ist lang (fast 90 m): wer einfach losrennt, den hört er und holt ihn ein.
+export const ROAD_Z = -91.3;          // ab hier ist man auf der Straße = entkommen
 const GARAGE = { minX: -3.2, maxX: 3.2, minZ: -3.55, maxZ: 3.8, h: 3.0 };
 const HOUSE = { minX: -17, maxX: -7, minZ: -22, maxZ: -10, h: 4.6 };
 const CAR = { minX: -0.6, maxX: 1.2, minZ: -15.3, maxZ: -10.7 };
-const BOUNDS = { minX: -23, maxX: 21, minZ: -60, maxZ: 8 };
+const BOUNDS = { minX: -23, maxX: 21, minZ: -100, maxZ: 8 };
 
 export function buildYard(look) {
   const scene = new THREE.Scene();
@@ -51,13 +52,13 @@ export function buildYard(look) {
 
   // --- Boden ---
   const over = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
-  flat(90, 85, M({ map: tex.grass(45, 42) }), 0, -27.5);
-  const gravel = M({ map: tex.gravel(2, 20), ...over });
-  flat(4.4, 47.5, gravel, 0, -27.25, 0.002);                       // Kieseinfahrt
+  flat(90, 125, M({ map: tex.grass(45, 62) }), 0, -47.5);
+  const gravel = M({ map: tex.gravel(2, 36), ...over });
+  flat(4.4, 87.5, gravel, 0, -47.25, 0.002);                       // Kieseinfahrt
   flat(4.8, 2, M({ map: tex.gravel(2, 1), ...over }), -4.6, -16.5, 0.002);   // Weg zur Haustür
-  flat(90, 8, M({ map: tex.asphalt(22, 2), ...over }), 0, -55, 0.003);       // Straße
-  flat(90, 0.1, M({ color: 0xa88a2a, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), 0, -55.1, 0.005);
-  flat(90, 0.1, M({ color: 0xa88a2a, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), 0, -54.85, 0.005);
+  flat(90, 8, M({ map: tex.asphalt(22, 2), ...over }), 0, -95, 0.003);       // Straße
+  flat(90, 0.1, M({ color: 0xa88a2a, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), 0, -95.1, 0.005);
+  flat(90, 0.1, M({ color: 0xa88a2a, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), 0, -94.85, 0.005);
 
   // --- Garage von außen ---
   const blocks = M({ map: tex.blocks(7.4 / 1.6, GARAGE.h / 0.8) });
@@ -167,16 +168,16 @@ export function buildYard(look) {
 
   // --- Straßenlaterne und Briefkasten am Ende der Einfahrt ---
   const metal = M({ map: tex.metal(), color: 0x6a6a6a });
-  box(0.16, 7, 0.16, metal, 4.4, 3.5, -50.6);
-  box(0.12, 0.12, 2.0, metal, 4.4, 6.95, -51.6);
-  box(0.42, 0.2, 0.9, B({ color: 0xffc070, fog: false }), 4.4, 6.8, -52.5);
+  box(0.16, 7, 0.16, metal, 4.4, 3.5, -90.6);
+  box(0.12, 0.12, 2.0, metal, 4.4, 6.95, -91.6);
+  box(0.42, 0.2, 0.9, B({ color: 0xffc070, fog: false }), 4.4, 6.8, -92.5);
   const lamp = new THREE.SpotLight(0xffa850, 170, 24, 0.95, 0.7, 1.5);
-  lamp.position.set(4.4, 6.7, -52.5);
-  lamp.target.position.set(3.4, 0, -52.5);
+  lamp.position.set(4.4, 6.7, -92.5);
+  lamp.target.position.set(3.4, 0, -92.5);
   scene.add(lamp, lamp.target);
-  colliders.push({ x: 4.4, z: -50.6, r: 0.15 });
-  box(0.08, 1.1, 0.08, M({ color: 0x3a2a1c }), -3.0, 0.55, -49.8);
-  box(0.28, 0.3, 0.5, M({ color: 0x4a4e4c }), -3.0, 1.2, -49.8);
+  colliders.push({ x: 4.4, z: -90.6, r: 0.15 });
+  box(0.08, 1.1, 0.08, M({ color: 0x3a2a1c }), -3.0, 0.55, -89.8);
+  box(0.28, 0.3, 0.5, M({ color: 0x4a4e4c }), -3.0, 1.2, -89.8);
 
   // --- Bäume: Wald ringsum, ein paar im Hof. Büsche zum Verstecken. ---
   const trunkGeo = new THREE.CylinderGeometry(0.08, 0.14, 1, 5);
@@ -185,14 +186,15 @@ export function buildYard(look) {
   coneGeo.translate(0, 0.5, 0);
   const trees = [];
   const free = (x, z) => !(x > -19 && x < -5 && z > -24 && z < -8)
-    && !(x > -4 && x < 4 && z > -6 && z < 6) && !(z < -50 && z > -60) && !(Math.abs(x) < 3.5 && z < -2);
+    && !(x > -4 && x < 4 && z > -6 && z < 6) && !(z < -90 && z > -100) && !(Math.abs(x) < 3.5 && z < -2);
   for (let i = 0; i < 2200 && trees.length < 420; i++) {
-    const x = -44 + rand() * 88, z = -72 + rand() * 88;
-    const edge = x < -24 || x > 22 || z > 9 || z < -61;
+    const x = -44 + rand() * 88, z = -112 + rand() * 128;
+    const edge = x < -24 || x > 22 || z > 9 || z < -101;
     if (!edge || !free(x, z)) continue;
     trees.push([x, z]);
   }
-  const yardTrees = [[8.5, -6.5], [11, -21], [-9.5, -31], [12, -40], [-14, -42], [9, -46.5], [-19, -5], [16, -12]];
+  const yardTrees = [[8.5, -6.5], [11, -21], [-9.5, -31], [12, -40], [-14, -42], [9, -46.5], [-19, -5], [16, -12],
+    [-10, -53], [13, -58], [-15, -63], [8.5, -67], [-9, -72], [15, -76], [-13, -82], [10, -85], [-18, -88]];
   for (const t of yardTrees) trees.push(t);
   const o = new THREE.Object3D();
   const trunks = new THREE.InstancedMesh(trunkGeo, M({ map: tex.bark() }), trees.length);
@@ -220,7 +222,8 @@ export function buildYard(look) {
   scene.add(trunks, lower, upper);
 
   // dichte Büsche: man kann sich dahinter ducken
-  const bushes = [[5.6, -23.5], [-4.8, -30.5], [5.4, -36.5], [-5.2, -43], [7.6, -14.5], [-4.4, -8.5], [-12, -27], [10.5, -30]];
+  const bushes = [[5.6, -23.5], [-4.8, -30.5], [5.4, -36.5], [-5.2, -43], [7.6, -14.5], [-4.4, -8.5], [-12, -27], [10.5, -30],
+    [5.2, -51], [-5.0, -57.5], [5.6, -64], [-5.4, -70.5], [5.0, -77], [-5.2, -83], [11, -71], [-11, -76]];
   const bushGeo = new THREE.IcosahedronGeometry(1, 0);
   const bushMat = M({ map: tex.needles(), color: 0x9aa088 });
   for (const [x, z] of bushes) {
@@ -294,8 +297,8 @@ export function buildYard(look) {
     passing,
 
     surfaceAt(x, z) {
-      if (z < -50.9 && z > -59) return 'asphalt';
-      if (Math.abs(x) < 2.2 && z < GARAGE.minZ && z > -51) return 'gravel';
+      if (z < -90.9 && z > -99) return 'asphalt';
+      if (Math.abs(x) < 2.2 && z < GARAGE.minZ && z > -91) return 'gravel';
       if (x < -2.2 && x > -7 && Math.abs(z - DOOR.z) < 1) return 'gravel';
       return 'grass';
     },
