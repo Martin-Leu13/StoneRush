@@ -415,7 +415,8 @@ if (TEST) {
       ge.fig.group.visible = true;
       ge.state = 'waiting';
       ge.leg = 3;
-      ge.t = -1000;
+      ge.route[3] = { ...pt, wait: 999 };   // bleibt stehen (nur für Bilder)
+      ge.t = num("mant", -1000);
       garage.setDoor(1);
     }
   }
@@ -473,6 +474,15 @@ if (TEST) {
   if (params.has('phone')) roadEvents.phoneAt = num('phone', 0);
   if (params.has('behind')) watcher.forceBehind(player);
   if (params.has('watch')) watcher.forceAppear(player);
+  if (params.has('watchat')) {   // Silhouette d Meter vor dir (nur für Bilder)
+    const d = num('watchat', 12);
+    watcher.group.position.set(player.pos.x - Math.sin(player.yaw) * d, 0, player.pos.z - Math.cos(player.yaw) * d);
+    watcher.group.visible = true;
+    watcher.state = 'watching';
+    watcher.t = 0;
+    watcher.watchFor = 999;
+    watcher.face(player.pos.x, player.pos.z);
+  }
   if (params.has('grab')) setTimeout(() => watcher.grab(player), num('grab', 0) * 1000);
 }
 

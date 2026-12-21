@@ -125,6 +125,7 @@ export class Watcher {
     if (this.state === 'watching' && this.behind) {
       // steht hinter dir (nach dem Telefon). Drehst du dich um: Schreck, er rennt weg.
       this.face(player.pos.x, player.pos.z);
+      this.fig.idle(dt, this.t);
       if (this.inView(camera)) {
         this.behind = false;
         if (this.sound) this.sound.sting(1);
@@ -138,6 +139,20 @@ export class Watcher {
 
     if (this.state === 'watching') {
       this.face(player.pos.x, player.pos.z);
+      // Kopf hängt schief und zuckt (mit Knacken, wenn man nah genug ist)
+      const d0 = this.distTo(player);
+      if (this.fig.idle(dt, this.t) && this.sound) this.sound.crack(Math.max(0, 1 - d0 / 32) * 0.8);
+      // schaut man weg, steht er plötzlich näher
+      this.creepT = (this.creepT ?? 6) - dt;
+      if (this.creepT <= 0) {
+        this.creepT = 5 + Math.random() * 4;
+        if (!this.inView(camera) && d0 > TOO_CLOSE + 5) {
+          const p = this.group.position;
+          const k = Math.min(0.35, (d0 - TOO_CLOSE - 3) / d0);
+          const nx = p.x + (player.pos.x - p.x) * k, nz = p.z + (player.pos.z - p.z) * k;
+          if (this.ok(nx, nz)) { p.x = nx; p.z = nz; }
+        }
+      }
       // ganz leichtes Atmen
       this.group.position.y = Math.sin(this.t * 1.3) * 0.008;
       if (this.distTo(player) < TOO_CLOSE) {

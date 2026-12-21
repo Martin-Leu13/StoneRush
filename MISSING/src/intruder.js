@@ -114,8 +114,7 @@ export class GarageEvents {
       p.pos.set(cab.inside.x, 0, cab.inside.z);
       p.yaw = cab.lookYaw;
       p.pitch = -0.05;
-      p.lookLimit = { yaw: cab.lookYaw, yawRange: 0.55, pitchRange: 0.35 };
-      if (p.flashlightOn) p.flashlightOn = false;   // Licht aus, sonst sieht er dich
+      p.lookLimit = { yaw: cab.lookYaw, yawRange: 0.55, pitchRange: 0.6 };
       this.garage.setHidden(true);
       this.slats.style.display = 'block';
     } else {
@@ -388,8 +387,11 @@ export class GarageEvents {
 
       case 'waiting': {
         const pt = this.route[this.leg];
-        // leicht atmen / umsehen
+        // leicht atmen / umsehen, Kopf zuckt
         this.fig.group.rotation.y += Math.sin(this.t * 1.7) * 0.004;
+        if (this.fig.idle(dt, this.t)) this.sound.crack(this.dist() < 3 ? 0.9 : 0.4);
+        // vor dem Schrank: er beugt sich langsam herunter und schaut durch die Schlitze
+        if (pt.cabinet) this.fig.lean(Math.min(1, Math.max(0, (this.t - 0.6) / 2.2)) * (this.t < pt.wait - 0.8 ? 1 : 0.3));
         if (this.t >= pt.wait) this.nextLeg();
         break;
       }
@@ -425,6 +427,7 @@ export class GarageEvents {
   }
 
   nextLeg() {
+    this.fig.lean(0);
     this.leg++;
     this.state = 'walking';
     this.t = 0;

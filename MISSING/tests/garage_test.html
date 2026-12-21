@@ -55,7 +55,7 @@ async function run() {
   win.dispatchEvent(new win.KeyboardEvent('keydown', { code: 'KeyE' }));
   check('mit E im Schrank', ge.hidden && player.frozen);
   check('Schlitze sichtbar', doc.getElementById('slats').style.display === 'block');
-  check('Taschenlampe aus', !player.flashlightOn);
+  check('Taschenlampe bleibt an (man sieht ihn)', player.flashlightOn);
   const p0 = player.pos.clone();
   player.keys.add('KeyW');
   step(1);

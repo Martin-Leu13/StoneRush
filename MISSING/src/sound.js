@@ -698,6 +698,14 @@ export class Sound {
     }
   }
 
+  // Knacken im Nacken, wenn sein Kopf zuckt
+  crack(vol = 1) {
+    if (!this.ctx || vol < 0.02) return;
+    this.burst({ type: 'bandpass', freq: 2200, q: 5, dur: 0.02, gain: 0.25 * vol });
+    this.burst({ type: 'bandpass', freq: 1400, q: 5, dur: 0.025, gain: 0.2 * vol, delay: 0.035 });
+    this.burst({ type: 'bandpass', freq: 1800, q: 6, dur: 0.02, gain: 0.15 * vol, delay: 0.07 });
+  }
+
   // Glühbirne flackert: kurzes elektrisches Knistern
   buzz() {
     if (!this.ctx) return;

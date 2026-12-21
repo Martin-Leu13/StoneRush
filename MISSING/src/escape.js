@@ -317,8 +317,9 @@ export class YardEvents {
 
       case 'wait': {
         const pt = this.route[this.leg];
-        // umsehen, mit der Lampe hin und her
+        // umsehen, mit der Lampe hin und her, Kopf zuckt
         this.sweep = Math.sin(this.t * 1.6) * (pt.search ? 1.3 : 0.7);
+        if (this.fig.idle(dt, this.t) && this.dist() < 15) this.sound.crack(Math.max(0, 1 - this.dist() / 15));
         if (this.t >= pt.wait) this.nextLeg();
         break;
       }

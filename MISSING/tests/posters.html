@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>MISSING Plakate (groß)</title>
+<script type="importmap">{ "imports": { "three": "../lib/three.module.js" } }</script>
+<style>
+  body { margin: 0; background: #333; display: flex; gap: 12px; padding: 12px; }
+  canvas { width: 240px; height: 360px; image-rendering: pixelated; }
+</style>
+</head>
+<body>
+<!-- Zeigt die fünf Vermisst-Plakate groß an (zum Anschauen der Gesichter). -->
+<script type="module">
+import { tex } from '../src/world/textures.js';
+for (let i = 0; i < 5; i++) document.body.append(tex.missingPoster(i).image);
+</script>
+</body>
+</html>

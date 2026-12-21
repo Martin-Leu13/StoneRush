@@ -99,15 +99,15 @@ function addBusStop(ctx, x, z) {
   block(ctx, 0.06, 0.45, 0.06, mats.darkMetal, x - 0.45, 0.22, z - 1.0);
   block(ctx, 0.06, 0.45, 0.06, mats.darkMetal, x - 0.45, 0.22, z + 1.0);
 
-  // Vermisst-Plakat innen an der Rückwand
-  const poster = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.55, 0.82),
-    ctx.M({ map: tex.missingPoster() }),
-  );
-  poster.rotation.y = Math.PI / 2;
-  poster.rotation.z = 0.04;
-  poster.position.set(x - 0.70, 1.45, z - 0.5);
-  ctx.scene.add(poster);
+  // fünf Vermisst-Plakate innen an der Rückwand, jedes mit einem anderen Gesicht
+  const posterGeo = new THREE.PlaneGeometry(0.5, 0.75);
+  [-1.24, -0.62, 0, 0.62, 1.24].forEach((dz, i) => {
+    const poster = new THREE.Mesh(posterGeo, ctx.M({ map: tex.missingPoster(i) }));
+    poster.rotation.y = Math.PI / 2;
+    poster.rotation.z = [0.04, -0.03, 0.02, -0.05, 0.03][i];
+    poster.position.set(x - 0.70 + i * 0.001, [1.5, 1.42, 1.55, 1.46, 1.38][i], z + dz);
+    ctx.scene.add(poster);
+  });
 
   // Haltestellenschild
   const sx = x + 1.3, sz = z + 2.6;

@@ -35,7 +35,9 @@ export class Jumpscare {
     this.fromPitch = p.pitch;
     fig.group.visible = true;
     fig.mouth.visible = true;
+    fig.headPivot.rotation.z = 0.45;      // Kopf ganz schief
     fig.pose(0);
+    if (fig.lean) fig.lean(0);
     fig.group.rotation.x = 0;
     // Arm hoch zum Zustechen
     fig.armR.rotation.x = -2.6;
@@ -48,7 +50,7 @@ export class Jumpscare {
     const p = this.player;
     const g = this.fig.group;
     const eyeY = this.camera.position.y;
-    g.position.set(p.pos.x + this.dir.x * dist, eyeY - 1.87, p.pos.z + this.dir.z * dist);
+    g.position.set(p.pos.x + this.dir.x * dist, eyeY - this.fig.headY, p.pos.z + this.dir.z * dist);
     this.fig.face(p.pos.x, p.pos.z);
   }
 
@@ -68,7 +70,7 @@ export class Jumpscare {
     p.placeCamera();
     // er schnellt heran
     const near = Math.min(t / 0.16, 1);
-    this.place(1.6 - near * 1.08 + Math.sin(t * 40) * 0.015);
+    this.place(1.6 - near * 1.05 + Math.sin(t * 40) * 0.015);
     // Messer sticht zu
     if (t >= 0.42 && !this.stabbed) {
       this.stabbed = true;

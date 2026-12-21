@@ -296,29 +296,270 @@ export const tex = {
     });
   },
 
-  // Vermisst-Plakat an der Bushaltestelle. Noch ohne Namen: das kommt mit der Story.
-  missingPoster() {
-    return canvasTex(48, 72, 20, (g, w, h, r) => {
-      fill(g, w, h, '#bdb49a');
-      g.fillStyle = '#1b1b1b';
-      g.font = 'bold 10px Arial, sans-serif';
+  // Vermisst-Plakat an der Bushaltestelle: Kopie eines Fotos (schwarz-weiß, körnig).
+  // i = 0..4: fünf verschiedene, erfundene Kinder/Jugendliche.
+  missingPoster(i = 0) {
+    return canvasTex(96, 144, 40 + i, (g, w, h, r) => {
+      // Papier, unterschiedlich vergilbt
+      fill(g, w, h, ['#cfc7ab', '#c4bb9c', '#d2cbb4', '#bfb491', '#cac2a4'][i % 5]);
+      speckle(g, w, h, r, ['rgba(120,100,60,0.18)', 'rgba(255,255,240,0.25)'], 500);
+      g.fillStyle = '#161514';
       g.textAlign = 'center';
-      g.fillText('MISSING', w / 2, 11);
+      g.font = 'bold 21px Arial, sans-serif';
+      g.fillText('MISSING', w / 2, 21);
       // Foto
-      g.fillStyle = '#6b665a';
-      g.fillRect(10, 15, 28, 30);
-      g.fillStyle = '#2b2925';
-      g.beginPath();
-      g.arc(24, 27, 7, 0, Math.PI * 2);
-      g.fill();
-      g.fillRect(13, 36, 22, 9);
-      // unleserlicher Text
+      g.fillStyle = '#2a2824';
+      g.fillRect(15, 26, 66, 72);
+      paintFace(g, 17, 28, 62, 68, FACES[i % FACES.length], r);
+      photocopy(g, 17, 28, 62, 68, r);
+      g.fillStyle = '#161514';
+      g.font = 'bold 9px Arial, sans-serif';
+      g.fillText('HAVE YOU SEEN ME?', w / 2, 110);
+      // unleserlicher Text (Name, Alter, zuletzt gesehen ...)
       g.fillStyle = '#3a372f';
-      for (let y = 50; y < 68; y += 3) g.fillRect(6, y, 16 + (r() * 20) | 0, 1);
-      speckle(g, w, h, r, ['rgba(80,60,30,0.35)', 'rgba(255,255,240,0.15)'], 260);
-      // Wasserschaden
-      g.fillStyle = 'rgba(90,70,40,0.3)';
-      g.fillRect(0, (h * 0.75) | 0, w, h);
+      for (let y = 116; y < 138; y += 4) g.fillRect(12, y, (30 + r() * 42) | 0, 2);
+      // Klebeband oben
+      g.fillStyle = 'rgba(235,230,200,0.55)';
+      g.fillRect(4, 0, 18, 7);
+      g.fillRect(w - 22, 0, 18, 7);
+      // Wasserflecken, Knicke
+      g.fillStyle = 'rgba(110,85,45,0.22)';
+      g.beginPath();
+      g.ellipse(r() * w, h * (0.6 + r() * 0.4), 20 + r() * 25, 12 + r() * 14, r() * 3, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = 'rgba(60,50,30,0.25)';
+      g.fillRect(0, (h * 0.5) | 0, w, 1);
+      if (i % 2) g.fillRect((w * 0.5) | 0, 0, 1, h);
     });
   },
 };
+
+// --- Gesichter für die Plakate (alle erfunden) ---
+// skin/hair: Farben (werden später schwarz-weiß), style: Frisur
+const FACES = [
+  { skin: '#e2b896', hair: '#4a2e1c', style: 'long', smile: 0.4, bg: '#8a96a4', shirt: '#d8d4c8', collar: true, faceW: 12.5 },
+  { skin: '#6a4330', hair: '#121010', style: 'short', smile: 0.1, bg: '#9a9a96', shirt: '#2c3440', collar: false, faceW: 13 },
+  { skin: '#8a5a3c', hair: '#16120f', style: 'afro', smile: 0.7, bg: '#b8b4a8', shirt: '#8a4030', collar: false, faceW: 12.5 },
+  { skin: '#d6a888', hair: '#7a5a32', style: 'pigtails', smile: 0.9, bg: '#5e6c5a', shirt: '#a04848', collar: true, faceW: 12, freckles: true },
+  { skin: '#c89870', hair: '#2e2218', style: 'mop', smile: 0, bg: '#a0a6aa', shirt: '#5a5040', collar: true, faceW: 13.5, glasses: true },
+];
+
+function shade(hex, k) {
+  const n = parseInt(hex.slice(1), 16);
+  const c = (v) => Math.max(0, Math.min(255, Math.round(v * k)));
+  return `rgb(${c(n >> 16)},${c((n >> 8) & 255)},${c(n & 255)})`;
+}
+
+// malt ein Portrait-Foto in das Rechteck (x, y, w, h)
+function paintFace(g, x, y, w, h, f, r) {
+  g.save();
+  g.beginPath();
+  g.rect(x, y, w, h);
+  g.clip();
+  g.translate(x, y);
+  const cx = w / 2, cy = h * 0.47;
+  const fw = f.faceW, fh = fw * 1.27;
+  const ell = (ex, ey, rx, ry, color, rot = 0) => {
+    g.fillStyle = color;
+    g.beginPath();
+    g.ellipse(ex, ey, rx, ry, rot, 0, Math.PI * 2);
+    g.fill();
+  };
+  // Hintergrund (Schulfoto)
+  const bg = g.createLinearGradient(0, 0, w, h);
+  bg.addColorStop(0, shade(f.bg, 1.15));
+  bg.addColorStop(1, shade(f.bg, 0.75));
+  g.fillStyle = bg;
+  g.fillRect(0, 0, w, h);
+  // näher ran (Passfoto): alles Weitere 1,5-mal so groß
+  g.translate(cx, cy + 5);
+  g.scale(1.5, 1.5);
+  g.translate(-cx, -(cy + 5));
+  // Haare hinten
+  if (f.style === 'long') {
+    g.fillStyle = f.hair;
+    g.beginPath();
+    g.moveTo(cx - fw - 3, cy - 8);
+    g.quadraticCurveTo(cx - fw - 6, cy + 22, cx - fw - 2, cy + 30);
+    g.lineTo(cx + fw + 2, cy + 30);
+    g.quadraticCurveTo(cx + fw + 6, cy + 22, cx + fw + 3, cy - 8);
+    g.fill();
+  } else if (f.style === 'afro') {
+    ell(cx, cy - 6, fw + 10, fh + 6, f.hair);
+  } else if (f.style === 'pigtails') {
+    ell(cx - fw - 5, cy + 6, 4.5, 10, f.hair, 0.25);
+    ell(cx + fw + 5, cy + 6, 4.5, 10, f.hair, -0.25);
+  }
+  // Schultern und Kleidung
+  ell(cx, h + 4, w * 0.48, 17, f.shirt);
+  ell(cx, h + 4, w * 0.48, 17, 'rgba(0,0,0,0)');
+  // Hals
+  const neck = g.createLinearGradient(cx - 6, 0, cx + 6, 0);
+  neck.addColorStop(0, shade(f.skin, 0.62));
+  neck.addColorStop(0.5, shade(f.skin, 0.85));
+  neck.addColorStop(1, shade(f.skin, 0.6));
+  g.fillStyle = neck;
+  g.fillRect(cx - 5.5, cy + fh * 0.6, 11, 14);
+  g.fillStyle = shade(f.skin, 0.5);                       // Schatten unterm Kinn
+  g.fillRect(cx - 5.5, cy + fh * 0.6, 11, 3);
+  if (f.collar) {
+    g.fillStyle = shade(f.shirt, 1.12);
+    g.beginPath();
+    g.moveTo(cx - 9, h - 8); g.lineTo(cx, h - 2); g.lineTo(cx - 2, h - 12); g.fill();
+    g.beginPath();
+    g.moveTo(cx + 9, h - 8); g.lineTo(cx, h - 2); g.lineTo(cx + 2, h - 12); g.fill();
+  }
+  // Ohren
+  ell(cx - fw, cy + 1, 2.2, 3.8, shade(f.skin, 0.8));
+  ell(cx + fw, cy + 1, 2.2, 3.8, shade(f.skin, 0.8));
+  // Gesicht mit Licht von links oben
+  const face = g.createRadialGradient(cx - 3, cy - 4, 2, cx, cy, fh * 1.05);
+  face.addColorStop(0, shade(f.skin, 1.12));
+  face.addColorStop(0.55, f.skin);
+  face.addColorStop(1, shade(f.skin, 0.62));
+  g.fillStyle = face;
+  g.beginPath();
+  g.ellipse(cx, cy, fw, fh, 0, 0, Math.PI * 2);
+  g.fill();
+  // Wangen- und Kieferschatten
+  g.fillStyle = 'rgba(60,30,20,0.16)';
+  g.beginPath();
+  g.ellipse(cx + fw * 0.55, cy + 4, fw * 0.4, fh * 0.55, 0, 0, Math.PI * 2);
+  g.fill();
+  // Augen
+  const ey = cy - 1.5, ex = fw * 0.42;
+  for (const s of [-1, 1]) {
+    const px = cx + s * ex;
+    ell(px, ey - 1.2, 3.6, 2.2, 'rgba(40,20,10,0.22)');        // Augenhöhle
+    ell(px, ey, 2.7, 1.35, '#e8e4dc');                          // Weiß
+    ell(px + 0.2, ey + 0.1, 1.3, 1.3, '#2a1d14');               // Iris
+    ell(px - 0.3, ey - 0.4, 0.4, 0.4, 'rgba(255,255,255,0.8)'); // Lichtpunkt
+    g.fillStyle = 'rgba(20,10,5,0.8)';                          // Oberlid
+    g.fillRect(px - 2.8, ey - 1.5, 5.6, 0.8);
+    // Augenbraue
+    g.fillStyle = shade(f.hair, f.hair === '#b08a50' ? 0.7 : 1);
+    g.save();
+    g.translate(px, ey - 4.2);
+    g.rotate(s * -0.12);
+    g.fillRect(-3, -0.6, 6, 1.2);
+    g.restore();
+  }
+  // Nase: Schatten rechts, Nasenlöcher
+  g.fillStyle = 'rgba(60,30,20,0.3)';
+  g.beginPath();
+  g.moveTo(cx + 0.5, ey + 1); g.lineTo(cx + 2.4, ey + 8.5); g.lineTo(cx + 0.4, ey + 8.6); g.fill();
+  ell(cx - 1.4, ey + 8.8, 0.8, 0.5, 'rgba(40,15,10,0.6)');
+  ell(cx + 1.6, ey + 8.8, 0.8, 0.5, 'rgba(40,15,10,0.6)');
+  ell(cx - 0.6, ey + 3, 0.6, 2.4, 'rgba(255,240,230,0.25)');    // Licht auf dem Nasenrücken
+  // Mund
+  const my = cy + fh * 0.5, mw = 4.6 + f.smile * 1.2;
+  g.strokeStyle = shade(f.skin, 0.45);
+  g.lineWidth = 0.9;
+  g.beginPath();
+  g.moveTo(cx - mw, my - f.smile * 0.8);
+  g.quadraticCurveTo(cx, my + f.smile * 2.2, cx + mw, my - f.smile * 0.8);
+  g.stroke();
+  if (f.smile > 0.6) {                                          // Zähne beim Lächeln
+    g.fillStyle = 'rgba(240,235,220,0.85)';
+    g.beginPath();
+    g.moveTo(cx - mw + 1, my - 0.3);
+    g.quadraticCurveTo(cx, my + 2.2, cx + mw - 1, my - 0.3);
+    g.fill();
+  }
+  ell(cx, my + 2.4, mw * 0.55, 1.1, shade(f.skin, 0.8));       // Unterlippe
+  if (f.freckles) {
+    for (let k = 0; k < 22; k++) {
+      const a = r() * Math.PI * 2, d = r() * 6;
+      ell(cx + Math.cos(a) * d * 1.4 + (k % 2 ? 4 : -4), ey + 4 + Math.sin(a) * d * 0.5, 0.35, 0.35, 'rgba(110,60,30,0.6)');
+    }
+  }
+  // Haare vorne
+  g.fillStyle = f.hair;
+  const top = cy - fh;
+  if (f.style === 'short') {
+    g.beginPath();
+    g.ellipse(cx, cy - fh * 0.45, fw + 0.8, fh * 0.62, 0, Math.PI, Math.PI * 2);
+    g.fill();
+    g.fillRect(cx - fw - 0.8, cy - fh * 0.45, 2.4, 5);
+    g.fillRect(cx + fw - 1.6, cy - fh * 0.45, 2.4, 5);
+  } else if (f.style === 'afro') {
+    g.beginPath();
+    g.ellipse(cx, cy - fh * 0.55, fw + 5, fh * 0.72, 0, Math.PI * 1.02, Math.PI * 1.98);
+    g.fill();
+    g.fillRect(cx - fw - 4, cy - fh * 0.6, 5, 10);
+    g.fillRect(cx + fw - 1, cy - fh * 0.6, 5, 10);
+  } else if (f.style === 'long') {
+    // Mittelscheitel, Haare fallen links und rechts ums Gesicht
+    g.beginPath();
+    g.moveTo(cx, top - 1);
+    g.quadraticCurveTo(cx - fw - 4, top, cx - fw - 1, cy + 8);
+    g.lineTo(cx - fw + 3, cy + 6);
+    g.quadraticCurveTo(cx - fw + 2, top + 7, cx, top + 3);
+    g.quadraticCurveTo(cx + fw - 2, top + 7, cx + fw - 3, cy + 6);
+    g.lineTo(cx + fw + 1, cy + 8);
+    g.quadraticCurveTo(cx + fw + 4, top, cx, top - 1);
+    g.fill();
+  } else if (f.style === 'pigtails' || f.style === 'mop') {
+    // Pony (bei mop: lang und dicht bis über die Ohren)
+    const low = f.style === 'mop' ? 9 : 7;
+    g.beginPath();
+    g.ellipse(cx, cy - fh * 0.4, fw + (f.style === 'mop' ? 3 : 1), fh * 0.7, 0, Math.PI, Math.PI * 2);
+    g.fill();
+    g.fillRect(cx - fw + 1, cy - fh * 0.42, fw * 2 - 2, low - 3);
+    if (f.style === 'mop') {
+      g.fillRect(cx - fw - 3, cy - fh * 0.4, 4, 14);
+      g.fillRect(cx + fw - 1, cy - fh * 0.4, 4, 14);
+    }
+  }
+  // Haarsträhnen (dunkler)
+  g.fillStyle = 'rgba(0,0,0,0.25)';
+  for (let k = 0; k < 18; k++) g.fillRect(cx - fw + r() * fw * 2, top + r() * 8, 0.6, 2 + r() * 4);
+  // Brille
+  if (f.glasses) {
+    g.strokeStyle = '#1a1612';
+    g.lineWidth = 0.8;
+    for (const s of [-1, 1]) {
+      g.beginPath();
+      g.ellipse(cx + s * ex, ey + 0.3, 3.9, 3.2, 0, 0, Math.PI * 2);
+      g.stroke();
+    }
+    g.beginPath();
+    g.moveTo(cx - ex + 3.9, ey); g.lineTo(cx + ex - 3.9, ey); g.stroke();
+  }
+  g.restore();
+}
+
+// Kopierer-Look: schwarz-weiß, harter Kontrast, Körnung
+function photocopy(g, x, y, w, h, r) {
+  const img = g.getImageData(x, y, w, h);
+  const d = img.data;
+  // erst grau, dann etwas weichzeichnen (sieht mehr nach echtem Foto aus als nach Zeichnung)
+  const lum = new Float32Array(w * h);
+  for (let k = 0; k < w * h; k++) lum[k] = d[k * 4] * 0.3 + d[k * 4 + 1] * 0.59 + d[k * 4 + 2] * 0.11;
+  const soft = new Float32Array(w * h);
+  for (let yy = 0; yy < h; yy++) {
+    for (let xx = 0; xx < w; xx++) {
+      let sum = 0, n = 0;
+      for (let oy = -1; oy <= 1; oy++) {
+        for (let ox = -1; ox <= 1; ox++) {
+          const px = xx + ox, py = yy + oy;
+          if (px < 0 || py < 0 || px >= w || py >= h) continue;
+          const wt = ox === 0 && oy === 0 ? 4 : (ox === 0 || oy === 0 ? 2 : 1);
+          sum += lum[py * w + px] * wt;
+          n += wt;
+        }
+      }
+      soft[yy * w + xx] = sum / n;
+    }
+  }
+  for (let k = 0; k < d.length; k += 4) {
+    let v = soft[k / 4];
+    v = (v - 128) * 1.15 + 128 + (r() - 0.5) * 26;
+    v = Math.max(8, Math.min(240, v));
+    d[k] = v * 1.02;
+    d[k + 1] = v * 0.98;
+    d[k + 2] = v * 0.88;
+  }
+  g.putImageData(img, x, y);
+}
+
