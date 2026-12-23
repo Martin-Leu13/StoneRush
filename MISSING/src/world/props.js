@@ -35,7 +35,8 @@ function block(ctx, w, h, d, mat, x, y, z, collide = false) {
 export function addProps(ctx) {
   mats = materials(ctx);
   addLamps(ctx);
-  addGuardrail(ctx);
+  addGuardrail(ctx, 1);     // rechts
+  addGuardrail(ctx, -1);    // links (mit Lücke an der Bushaltestelle)
   addBusStop(ctx, -10.8, 8);
   addPhoneBooth(ctx, -11.2, 14.5);
   addOverpass(ctx, -120);
@@ -68,7 +69,7 @@ function addLamps(ctx) {
   });
 }
 
-// Leitplanke rechts, direkt am Rand der Straße (zwischen Asphalt und Kies), mit Lücken. Wie eine echte: gewelltes W-Profil aus verzinktem Stahl
+// Leitplanken rechts und links, direkt am Rand der Straße (zwischen Asphalt und Kies), mit Lücken. Wie eine echte: gewelltes W-Profil aus verzinktem Stahl
 // auf Stahlpfosten mit Abstandshaltern, Schrauben, Rost und Dreck.
 // Die Enden sind in den Boden gebogen, eine Stelle ist verbeult (da ist mal jemand reingefahren).
 const RAIL_Y = 0.45;            // Unterkante der Planke (Oberkante ca. 0,76 m)
@@ -135,7 +136,11 @@ function bentEnd(dir) {
   return geo;
 }
 
-function addGuardrail(ctx) {
+// side = 1: rechte Straßenseite, -1: linke (alles gespiegelt)
+function addGuardrail(ctx, side = 1) {
+  const root = new THREE.Group();
+  root.scale.x = side;             // links: gespiegelt
+  ctx.scene.add(root);
   const x = ROAD_HALF + 0.25;        // Planke steht am Asphaltrand, Pfosten im Kies
   const railMat = ctx.M({ map: tex.guardrail(), color: 0x8c8c8a });
   const postMat = ctx.M({ map: tex.metal(), color: 0x7a7c7e });
@@ -146,11 +151,23 @@ function addGuardrail(ctx) {
   const posts = [];
   const dentAt = { section: 5, z: 0 };       // wo die Beule ist (kurz hinter der Haltestelle)
 
-  let section = 0;
-  for (let start = -290; start < 290; start += 52, section++) {
-    const len = 40;
+  // Stücke von 40 m mit 12 m Lücken. Links versetzt, und an der Bushaltestelle frei
+  // (dort steigt man aus und geht zur Straße).
+  const sections = [];
+  for (let start = -290 + (side > 0 ? 0 : 26); start < 290; start += 52) {
+    const a = start, b = start + 40;
+    const G0 = -12, G1 = 30;
+    if (side < 0 && b > G0 && a < G1) {
+      if (a < G0 && G0 - a >= 8) sections.push([a, G0]);
+      if (b > G1 && b - G1 >= 8) sections.push([G1, b]);
+      continue;
+    }
+    sections.push([a, b]);
+  }
+  for (const [start, stop] of sections) {
+    const len = stop - start;
     const zc = start + len / 2;
-    const dented = section === dentAt.section;
+    const dented = side > 0 && start === -290 + dentAt.section * 52;
     const geo = railGeo(len, dented ? 0.25 : 2);
     if (dented) {
       // Beule: Planke nach hinten gedrückt und etwas verdreht
@@ -166,15 +183,15 @@ function addGuardrail(ctx) {
     }
     const rail = new THREE.Mesh(geo, railMat);
     rail.position.set(x, RAIL_Y, start);
-    ctx.scene.add(rail);
-    ctx.box(x, zc, 0.2, len);
+    root.add(rail);
+    ctx.box(side * x, zc, 0.2, len);
 
     // Enden: in den Boden gebogen, leicht von der Straße weg gedreht
     for (const [z0, dir] of [[start, -1], [start + len, 1]]) {
       const end = new THREE.Mesh(dir > 0 ? endGeo : endGeoBack, railMat);
       end.position.set(x, RAIL_Y, z0);
-      ctx.scene.add(end);
-      ctx.box(x + 0.1, z0 + dir * 1.6, 0.3, 3.2);
+      root.add(end);
+      ctx.box(side * (x + 0.1), z0 + dir * 1.6, 0.3, 3.2);
     }
 
     for (let z = start + 0.6; z <= start + len - 0.5; z += POST_GAP) {
@@ -203,7 +220,7 @@ function addGuardrail(ctx) {
     put(iBlock, i, x + 0.16 + p.push, RAIL_Y + 0.155, p.z, -p.tilt * 0.5);
     put(iBolt, i, x - 0.04 + p.push, RAIL_Y + 0.155, p.z);
   });
-  ctx.scene.add(iPost, iBlock, iBolt);
+  root.add(iPost, iBlock, iBolt);
 }
 
 // Wartehäuschen, offen zur Straße hin (+x)
