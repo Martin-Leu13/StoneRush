@@ -2,6 +2,7 @@
 //  - Das Bild wird in kleiner Auflösung (240 Zeilen) gerendert und grob hochskaliert.
 //  - Ecken von Objekten rasten auf ein grobes Pixelraster ein -> alles wackelt leicht.
 //  - Wenige Farben mit Dithering, dazu Rauschen und dunkle Ränder.
+//  - Rausch-Streifen wie bei einer alten Videokassette, die von rechts nach links laufen.
 import * as THREE from 'three';
 
 const LINES = 240;          // Höhe des kleinen Bildes in Pixeln
@@ -21,6 +22,7 @@ const postFragment = /* glsl */`
   uniform vec2 uRes;
   uniform float uTime;
   uniform float uGrain;
+  uniform float uStreak;
   varying vec2 vUv;
 
   const float BAYER[16] = float[16](
@@ -45,6 +47,19 @@ const postFragment = /* glsl */`
     // Filmkorn, jedes Bild anders
     float n = hash(px + floor(uTime * 24.0) * vec2(17.0, 31.0));
     c += (n - 0.5) * uGrain;
+
+    // Rausch-Streifen, die von rechts nach links laufen (wie bei einer alten Kassette)
+    float row = px.y + floor(uTime * 0.7) * 57.0;
+    float sx = (px.x + uTime * 140.0) / 9.0;
+    float a = hash(vec2(floor(sx), row));
+    float b = hash(vec2(floor(sx) + 1.0, row));
+    float streak = mix(a, b, smoothstep(0.0, 1.0, fract(sx)));
+    // ein breiter, heller Störstreifen wandert langsam durchs Bild
+    float band = smoothstep(0.0, 0.08, 0.08 - abs(fract(vUv.y * 0.6 - uTime * 0.05) - 0.5));
+    c += (streak - 0.5) * (uStreak + band * 0.05);
+    // ab und zu ein heller Strich
+    float dash = step(0.993, hash(vec2(floor((px.x + uTime * 220.0) / 14.0), row + 3.0)));
+    c += dash * 0.07;
 
     // dunkle Ränder
     vec2 q = vUv - 0.5;
@@ -74,6 +89,7 @@ export function createLook(renderer) {
       uRes: { value: new THREE.Vector2(1, 1) },
       uTime: { value: 0 },
       uGrain: { value: 0.045 },
+      uStreak: { value: 0.05 },
     },
     defines: { COLOR_LEVELS: COLOR_LEVELS.toFixed(1) },
     vertexShader: postVertex,
