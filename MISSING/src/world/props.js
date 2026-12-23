@@ -66,25 +66,120 @@ function addLamps(ctx) {
   });
 }
 
-// Leitplanke rechts, mit Lücken
+// Leitplanke rechts, mit Lücken. Wie eine echte: gewelltes W-Profil aus verzinktem Stahl
+// auf Stahlpfosten mit Abstandshaltern, Schrauben, orange Reflektoren, Rost und Dreck.
+// Die Enden sind in den Boden gebogen, eine Stelle ist verbeult (da ist mal jemand reingefahren).
+const RAIL_Y = 0.45;            // Unterkante der Planke (Oberkante ca. 0,76 m)
+const POST_GAP = 1.905;         // echter Pfostenabstand
+
+// Querschnitt der Planke: zwei Wellen zur Straße (-x), dazwischen eine Rinne
+function railShape() {
+  const prof = [
+    [0, -0.012], [0.02, -0.05], [0.05, -0.079], [0.08, -0.083], [0.11, -0.062], [0.135, -0.032],
+    [0.155, -0.024], [0.175, -0.032], [0.2, -0.062], [0.23, -0.083], [0.26, -0.079], [0.29, -0.05], [0.31, -0.012],
+  ];
+  const shape = new THREE.Shape();
+  shape.moveTo(prof[0][1], prof[0][0]);
+  for (const [y, x] of prof.slice(1)) shape.lineTo(x, y);
+  for (const [y, x] of prof.slice().reverse()) shape.lineTo(x + 0.011, y);   // 1 cm Blech
+  return shape;
+}
+
+// Textur läuft an der Planke entlang (u = Höhe, v = Länge)
+const railUV = {
+  generateTopUV(geo, v, a, b, c) {
+    return [new THREE.Vector2(v[a * 3 + 1] * 3, 0), new THREE.Vector2(v[b * 3 + 1] * 3, 0), new THREE.Vector2(v[c * 3 + 1] * 3, 0)];
+  },
+  generateSideWallUV(geo, v, a, b, c, d) {
+    const uv = (i) => new THREE.Vector2(v[i * 3 + 1] * 3.2, v[i * 3 + 2] * 0.25);
+    return [uv(a), uv(b), uv(c), uv(d)];
+  },
+};
+
+function railGeo(len, stepLen) {
+  return new THREE.ExtrudeGeometry(railShape(), {
+    depth: len, steps: Math.max(1, Math.round(len / stepLen)), bevelEnabled: false, UVGenerator: railUV,
+  });
+}
+
 function addGuardrail(ctx) {
   const x = 8.9;
-  const postGeo = new THREE.BoxGeometry(0.12, 0.75, 0.12);
+  const railMat = ctx.M({ map: tex.guardrail(), color: 0x8c8c8a });
+  const postMat = ctx.M({ map: tex.metal(), color: 0x7a7c7e });
+  const blockMat = ctx.M({ map: tex.metal(), color: 0x55524c });
+  const boltMat = ctx.M({ color: 0x3a3a38 });
+  const reflMat = ctx.M({ color: 0xffa020, emissive: 0x2a1200 });
+  const endGeo = railGeo(4, 1);                          // Ende nach +z
+  const endGeoBack = railGeo(4, 1).translate(0, 0, -4);  // Ende nach -z
   const posts = [];
-  for (let start = -290; start < 290; start += 52) {
+  const dentAt = { section: 5, z: 0 };       // wo die Beule ist (kurz hinter der Haltestelle)
+
+  let section = 0;
+  for (let start = -290; start < 290; start += 52, section++) {
     const len = 40;
     const zc = start + len / 2;
-    block(ctx, 0.06, 0.3, len, mats.metal, x, 0.6, zc);
-    ctx.box(x, zc, 0.12, len);
-    for (let z = start; z <= start + len; z += 2.5) posts.push(z);
+    const dented = section === dentAt.section;
+    const geo = railGeo(len, dented ? 0.25 : 2);
+    if (dented) {
+      // Beule: Planke nach hinten gedrückt und etwas verdreht
+      dentAt.z = start + 23.5;
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const dz = (start + pos.getZ(i) - dentAt.z) / 0.9;
+        const k = Math.exp(-dz * dz);
+        pos.setX(i, pos.getX(i) + 0.17 * k + pos.getY(i) * 0.25 * k);
+        pos.setY(i, pos.getY(i) - 0.05 * k);
+      }
+      geo.computeVertexNormals();
+    }
+    const rail = new THREE.Mesh(geo, railMat);
+    rail.position.set(x, RAIL_Y, start);
+    ctx.scene.add(rail);
+    ctx.box(x, zc, 0.2, len);
+
+    // Enden: in den Boden gebogen, leicht von der Straße weg gedreht
+    for (const [z0, dir] of [[start, -1], [start + len, 1]]) {
+      const end = new THREE.Mesh(dir > 0 ? endGeo : endGeoBack, railMat);
+      end.position.set(x, RAIL_Y, z0);
+      end.rotation.order = 'YXZ';
+      end.rotation.y = dir * 0.09;
+      end.rotation.x = dir * 0.19;
+      ctx.scene.add(end);
+      ctx.box(x + 0.1, z0 + dir * 1.6, 0.3, 3.2);
+    }
+
+    for (let z = start + 0.6; z <= start + len - 0.5; z += POST_GAP) {
+      const nearDent = dented ? Math.exp(-(((z - dentAt.z) / 1.4) ** 2)) : 0;
+      posts.push({ z, tilt: (((posts.length * 7919) % 100) / 100 - 0.5) * 0.06 + nearDent * 0.35, push: nearDent * 0.12, refl: posts.length % 4 === 0 });
+    }
   }
-  const inst = new THREE.InstancedMesh(postGeo, mats.darkMetal, posts.length);
-  const m = new THREE.Matrix4();
-  posts.forEach((z, i) => {
-    m.makeTranslation(x + 0.08, 0.37, z);
-    inst.setMatrixAt(i, m);
+
+  // Pfosten (Stahl), Abstandshalter, Schrauben, Reflektoren - alles als Instanzen
+  const postGeo = new THREE.BoxGeometry(0.1, 1.0, 0.15);
+  postGeo.translate(0, 0.5 - 0.22, 0);              // steckt 22 cm im Boden
+  const blockGeo = new THREE.BoxGeometry(0.15, 0.3, 0.1);
+  const boltGeo = new THREE.BoxGeometry(0.03, 0.035, 0.035);
+  const reflGeo = new THREE.BoxGeometry(0.012, 0.07, 0.09);
+  const refls = posts.filter((p) => p.refl);
+  const iPost = new THREE.InstancedMesh(postGeo, postMat, posts.length);
+  const iBlock = new THREE.InstancedMesh(blockGeo, blockMat, posts.length);
+  const iBolt = new THREE.InstancedMesh(boltGeo, boltMat, posts.length);
+  const iRefl = new THREE.InstancedMesh(reflGeo, reflMat, refls.length);
+  const o = new THREE.Object3D();
+  const put = (inst, i, px, py, pz, rz = 0) => {
+    o.position.set(px, py, pz);
+    o.rotation.set(0, 0, rz);
+    o.updateMatrix();
+    inst.setMatrixAt(i, o.matrix);
+  };
+  let r = 0;
+  posts.forEach((p, i) => {
+    put(iPost, i, x + 0.31 + p.push, 0, p.z, -p.tilt);
+    put(iBlock, i, x + 0.16 + p.push, RAIL_Y + 0.155, p.z, -p.tilt * 0.5);
+    put(iBolt, i, x - 0.04 + p.push, RAIL_Y + 0.155, p.z);
+    if (p.refl) put(iRefl, r++, x - 0.045 + p.push, RAIL_Y + 0.155, p.z + 0.07);
   });
-  ctx.scene.add(inst);
+  ctx.scene.add(iPost, iBlock, iBolt, iRefl);
 }
 
 // Wartehäuschen, offen zur Straße hin (+x)

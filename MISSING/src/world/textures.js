@@ -113,6 +113,44 @@ export const tex = {
     }, rx, ry);
   },
 
+  // Leitplanke: verzinkter Stahl mit Flecken, Rostspuren und Straßendreck unten.
+  // x = Höhe der Planke (links unten, rechts oben), y = Länge (4 m pro Bild).
+  guardrail() {
+    return canvasTex(32, 128, 41, (g, w, h, r) => {
+      fill(g, w, h, '#82868a');
+      // Zink-Flecken (typisch für verzinkten Stahl)
+      for (let i = 0; i < 260; i++) {
+        g.fillStyle = ['#8c9094', '#777b7e', '#90918e', '#7a7d7c'][(r() * 4) | 0];
+        g.fillRect((r() * w) | 0, (r() * h) | 0, 1 + ((r() * 3) | 0), 1 + ((r() * 4) | 0));
+      }
+      // Dreck von der Straße: unten dunkler, Spritzer
+      const grime = g.createLinearGradient(0, 0, w, 0);
+      grime.addColorStop(0, 'rgba(38,34,28,0.55)');
+      grime.addColorStop(0.35, 'rgba(38,34,28,0.18)');
+      grime.addColorStop(1, 'rgba(38,34,28,0)');
+      g.fillStyle = grime;
+      g.fillRect(0, 0, w, h);
+      speckle(g, 12, h, r, ['#4a4236', '#3c362c', '#5a5040'], 160);
+      // Rost: Flecken, von denen braune Streifen nach unten laufen
+      for (let i = 0; i < 7; i++) {
+        const x = 8 + ((r() * 22) | 0), y = (r() * h) | 0;
+        const len = 4 + ((r() * 12) | 0);
+        for (let k = 0; k < len; k++) {
+          g.fillStyle = `rgba(${110 + ((r() * 30) | 0)},${58 + ((r() * 15) | 0)},${30},${0.55 * (1 - k / len)})`;
+          g.fillRect(x - k, y + (((r() - 0.5) * 1.5) | 0), 1, 1 + ((r() * 2) | 0));
+        }
+        g.fillStyle = '#6a3c1e';
+        g.fillRect(x, y, 2, 2);
+      }
+      // ein paar Kratzer (hell, schräg)
+      g.fillStyle = 'rgba(200,200,195,0.35)';
+      for (let i = 0; i < 4; i++) {
+        const x = (r() * w) | 0, y = (r() * h) | 0;
+        for (let k = 0; k < 6; k++) g.fillRect(x + ((k / 3) | 0), y + k, 1, 1);
+      }
+    });
+  },
+
   // Wand aus Betonsteinen (Garage)
   blocks(rx = 1, ry = 1) {
     return canvasTex(32, 32, 21, (g, w, h, r) => {

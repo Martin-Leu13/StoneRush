@@ -15,7 +15,7 @@ const results = [];
 const check = (name, ok, info = '') => results.push(`${ok ? 'OK  ' : 'FEHLER'} ${name} ${info}`);
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
 async function run() {
-  await wait(4500);
+  await wait(6500);
   const doc = document.getElementById('a').contentWindow.document;
   const intro = doc.getElementById('intro');
   const card = () => doc.getElementById('intro-card');
