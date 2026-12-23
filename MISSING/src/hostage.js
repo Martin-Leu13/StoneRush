@@ -12,7 +12,7 @@ export class Hostage {
     this.sound = sound;
     this.person = makePerson(look, HOSTAGE, { gag: true });
     this.gagMap = this.person.faceMat.map;
-    this.freeMap = tex.personFace(HOSTAGE);
+    this.freeMap = tex.headSkin(HOSTAGE);
     this.state = 'tied';
     this.trail = [];
     this.walkT = 0;

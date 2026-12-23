@@ -19,6 +19,8 @@ const title = (doc) => doc.getElementById('end-title').textContent;
 
 async function run() {
   await wait(3500);
+  // warten, bis alle Spiele geladen sind
+  for (let i = 0; i < 60 && [...document.querySelectorAll('iframe')].some((f) => !f.contentWindow.__missing); i++) await wait(250);
 
   // --- 1. Der ganze Weg: Tür aufbrechen -> Keller -> befreien -> Fenster -> Straße ---
   {

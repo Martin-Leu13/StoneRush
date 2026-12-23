@@ -17,6 +17,8 @@ const frame = (id) => { const w = document.getElementById(id).contentWindow; ret
 
 async function run() {
   await wait(3500);
+  // warten, bis alle Spiele geladen sind
+  for (let i = 0; i < 60 && [...document.querySelectorAll('iframe')].some((f) => !f.contentWindow.__missing); i++) await wait(250);
   const dt = 1 / 60;
 
   // --- 1. still stehen (auch wenn man ihn anschaut) -> er kommt und holt dich ---

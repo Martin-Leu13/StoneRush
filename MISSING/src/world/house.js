@@ -198,6 +198,40 @@ export function buildHouse(look) {
   box(0.4, 0.9, 0.12, M({ color: 0x1a1816 }), -7.9, 1.2, -15.52);       // alter Mantel
   box(0.5, 0.4, 0.03, M({ color: 0x3a3426 }), -11.5, 1.6, -17.51);
 
+  // Schlüsselbrett im Flur (seine Autoschlüssel hängen da)
+  const KEYS = { x: -8.6, z: -17.05 };
+  box(0.34, 0.16, 0.02, darkWood, KEYS.x, 1.45, -17.51);
+  const brass = M({ color: 0xb89a4a, emissive: 0x1a1406 });
+  for (const dx of [-0.11, 0, 0.11]) box(0.012, 0.012, 0.04, brass, KEYS.x + dx, 1.47, -17.48);
+  const keyBunch = new THREE.Group();
+  keyBunch.position.set(KEYS.x - 0.11, 1.44, -17.47);
+  scene.add(keyBunch);
+  box(0.035, 0.035, 0.006, brass, 0, 0, 0, keyBunch);                          // Ring
+  box(0.016, 0.07, 0.004, M({ color: 0x9a9a98 }), 0.005, -0.045, 0, keyBunch);
+  box(0.016, 0.06, 0.004, brass, -0.012, -0.04, 0.004, keyBunch);
+  box(0.04, 0.05, 0.016, M({ color: 0x141414 }), 0.02, -0.05, 0.006, keyBunch);   // Autoschlüssel (schwarz)
+
+  // altes Wandtelefon im Flur
+  const PHONE = { x: -12.5, z: -15.9 };
+  const phoneMat = M({ color: 0xc8bc9a });
+  box(0.17, 0.24, 0.07, phoneMat, PHONE.x, 1.4, -15.51);
+  box(0.05, 0.22, 0.05, phoneMat, PHONE.x - 0.12, 1.42, -15.53);                // Hörer
+  box(0.08, 0.08, 0.01, M({ color: 0x2a2620 }), PHONE.x, 1.36, -15.55);          // Wählscheibe
+  box(0.01, 0.35, 0.01, M({ color: 0x8a8070 }), PHONE.x - 0.12, 1.15, -15.53);   // Kabel
+  box(0.25, 0.18, 0.01, M({ color: 0xd8d0b8 }), PHONE.x + 0.28, 1.5, -15.48);    // Zettel mit Nummern
+
+  // Kellertür oben an der Treppe (steht offen, man kann sie zuschlagen und verriegeln)
+  const CDOOR = { x: -15.6, z: -10.8 };
+  const cellarHinge = new THREE.Group();
+  cellarHinge.position.set(-16.17, 0, -10.25);
+  scene.add(cellarHinge);
+  box(1.14, 2.25, 0.05, M({ color: 0x4a3222 }), 0.57, 1.13, 0, cellarHinge);
+  box(0.05, 0.05, 0.07, brass, 1.02, 1.0, -0.03, cellarHinge);                   // Knauf
+  box(0.16, 0.04, 0.03, M({ color: 0x5a5a58 }), 0.95, 1.3, -0.04, cellarHinge);  // Riegel
+  const cellarDoorBox = { minX: -16.2, maxX: -14.95, minZ: -10.32, maxZ: -10.18, off: true };
+  colliders.push(cellarDoorBox);
+  blockers.push(cellarDoorBox);
+
   // --- Treppe in den Keller ---
   const steps = 14, run = (STAIR.z1 - STAIR.z0) / steps;
   const stairMat = M({ map: tex.floorboards(1, 0.3), color: 0x8a7a68 });
@@ -268,7 +302,7 @@ export function buildHouse(look) {
       map: tex.blood('pool', 80 + i), transparent: true, alphaTest: 0.4,
       polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
     }));
-    chest.position.set(0, 0.24, 0.1);
+    chest.position.set(0, 0.24, 0.11);
     p.torso.add(chest);
     dead.push(p);
     colliders.push({ x, z, r: 0.35 });
@@ -355,7 +389,7 @@ export function buildHouse(look) {
     return true;
   }
   function clearLine(ax, az, bx, bz) {
-    for (const b of blockers) if (segBox(ax, az, bx, bz, b)) return false;
+    for (const b of blockers) if (!b.off && segBox(ax, az, bx, bz, b)) return false;
     return true;
   }
 
@@ -408,6 +442,19 @@ export function buildHouse(look) {
     byName,
     rooms: ['living', 'kitchen', 'store', 'bedroom', 'hall', 'hallW', 'cellar', 'cellarE', 'cellarW', 'livWin', 'bedWin'],
     hostage: hostageFace,
+    keyRack: KEYS,
+    phone: PHONE,
+    cellarDoor: CDOOR,
+    cellarDoorOpen: true,
+    setKeys(on) {
+      keyBunch.visible = on;
+    },
+    // Kellertür: 1 = offen, 0 = zu (und verriegelt)
+    setCellarDoor(open) {
+      cellarHinge.rotation.y = open * Math.PI / 2;
+      cellarDoorBox.off = open > 0.5;
+      this.cellarDoorOpen = open > 0.5;
+    },
     ropes,
     dead,
     cellarY: CELLAR_Y,
@@ -423,7 +470,7 @@ export function buildHouse(look) {
     },
     collide(p, r, man = false) {
       for (const c of colliders) {
-        if (man && c.playerOnly) continue;
+        if (c.off || (man && c.playerOnly)) continue;
         if (c.r !== undefined) {
           const dx = p.x - c.x, dz = p.z - c.z, rr = c.r + r;
           const d2 = dx * dx + dz * dz;

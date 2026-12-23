@@ -107,12 +107,46 @@ const yardEvents = new YardEvents({
   onKill: (fig) => killed(fig),
   onEnd: (which) => ended(which || 'escape'),
   onEnterHouse: (which, info) => enterHouse(which, info),
+  hasKeys: () => houseEvents.hasKeys,
 });
 const houseEvents = new HouseEvents({
   house, player, sound, look, setFade, say, hostage,
   onKill: (fig) => killed(fig),
   onExit: (exit) => leaveHouse(exit),
+  onSecret: (which) => ended(which),
+  onCall: () => { policeT = POLICE_TIME; },
 });
+
+// Polizei gerufen: so lange muss man noch durchhalten (Sirenen werden lauter, dann Blaulicht)
+const POLICE_TIME = 45;
+let policeT = -1;
+const policeEl = document.getElementById('police');
+function stopPolice() {
+  policeT = -1;
+  sound.setSiren(0);
+  if (policeEl) policeEl.style.display = 'none';
+}
+function updatePolice(dt) {
+  if (policeT < 0) return;
+  policeT -= dt;
+  const k = Math.min(1, Math.max(0, 1 - policeT / POLICE_TIME));
+  sound.setSiren(0.12 + 0.88 * k * k);
+  if (policeEl) {
+    const on = policeT < 12 && (activeWorld === yard || activeWorld === house);
+    policeEl.style.display = on ? 'block' : 'none';
+    if (on) {
+      const red = Math.floor(performance.now() / 260) % 2 === 0;
+      policeEl.style.background = red ? 'rgba(255,20,20,0.10)' : 'rgba(30,70,255,0.12)';
+      policeEl.style.opacity = String(Math.min(1, (12 - policeT) / 6));
+    }
+  }
+  if (policeT <= 0) {
+    yardEvents.stop();
+    houseEvents.stop();
+    policeT = -1;
+    ended('police');
+  }
+}
 
 function enterHouse(which, info) {
   yardEvents.stop();
@@ -167,6 +201,7 @@ function killed(fig) {
   garageEvents.stop();
   yardEvents.stop();
   houseEvents.stop();
+  stopPolice();
   setFade(0);
   unsay();
   touch.hide();
@@ -196,6 +231,7 @@ function restart() {
   yardEvents.stop();
   yardEvents.reset();
   houseEvents.reset();
+  stopPolice();
   setFade(0);
   showCrowbar(false);
   player.frozen = false;
@@ -220,6 +256,9 @@ const ENDINGS = {
   hide: { kind: 'SECRET ENDING', title: 'HIDE AND SEEK', sub: 'Three days later, a dog found you in the cabinet. Alive.' },
   ghost: { kind: 'SECRET ENDING', title: 'GHOST', sub: 'He never saw you leave. He is still searching the yard.' },
   hero: { kind: 'SECRET ENDING', title: 'THE HERO', sub: 'You went back for him. Because of you, one of them came home.' },
+  ride: { kind: 'SECRET ENDING', title: 'STOLEN RIDE', sub: 'His own car took you home. The police found it parked outside your house.' },
+  locked: { kind: 'SECRET ENDING', title: 'LOCKED IN', sub: 'You locked him in with what he had done. The police found him there at dawn.' },
+  police: { kind: 'SECRET ENDING', title: 'SIRENS', sub: 'You called for help and stayed alive until they came. Five families finally got answers.' },
 };
 
 const SECRET_COUNT = Object.values(ENDINGS).filter((e) => e.kind).length;
@@ -236,6 +275,10 @@ showSecrets();
 
 function ended(which = 'escape') {
   const e = ENDINGS[which];
+  if (which === 'police') {
+    if (policeEl) policeEl.style.display = 'none';
+    policeT = -1;
+  } else stopPolice();
   document.getElementById('end-kind').textContent = e.kind;
   document.getElementById('end-title').textContent = e.title;
   document.getElementById('end-sub').textContent = e.sub;
@@ -452,7 +495,7 @@ if (TEST) {
       const o = garage.cabinet.outside;
       player.pos.set(o.x, 0, o.z);
       garageEvents.toggleHide();
-      if (params.has('noslats')) garageEvents.slats.style.display = 'none';
+      if (params.has('noslats')) { garageEvents.slats.style.display = 'none'; garage.noSlats = true; garage.setHidden(true); }
     }
     if (params.has('crowbar')) {
       garageEvents.haveCrowbar = true;
@@ -619,6 +662,7 @@ function frame(now) {
     } else if (activeWorld === garage) garageEvents.update(dt);
     else if (activeWorld === yard) yardEvents.update(dt);
     else if (activeWorld === house) houseEvents.update(dt);
+    if (state === 'playing') updatePolice(dt);
     updateMood();
   } else if (state === 'scare') {
     jumpscare.update(dt);
@@ -635,4 +679,4 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
-window.__missing = { house, houseEvents, hostage, enterHouse, leaveHouse, roadEvents, jumpscare, scene, world, yard, yardEvents, setFade, held, camera, player, renderer, watcher, kidnapping, garage, sound, garageEvents, getState: () => state };
+window.__missing = { getPolice: () => policeT, setPolice: (t) => { policeT = t; }, updatePolice, house, houseEvents, hostage, enterHouse, leaveHouse, roadEvents, jumpscare, scene, world, yard, yardEvents, setFade, held, camera, player, renderer, watcher, kidnapping, garage, sound, garageEvents, getState: () => state };

@@ -8,6 +8,9 @@
 //  - Raus geht es durch die Haustür, die Hintertür oder durch Fenster.
 //  - Im Keller: vier Tote und einer, der noch lebt. Den kann man losbinden,
 //    dann läuft er hinter dir her.
+//  - Geheime Enden: Autoschlüssel vom Schlüsselbrett nehmen (draußen wegfahren),
+//    ihn im Keller einsperren (Kellertür zuschlagen, wenn er unten ist),
+//    mit dem Wandtelefon die Polizei rufen und durchhalten, bis sie kommt.
 import * as THREE from 'three';
 import { makeFigure } from './figure.js';
 
@@ -22,7 +25,7 @@ const angDiff = (a, b) => {
 };
 
 export class HouseEvents {
-  constructor({ house, player, sound, look, setFade, say, hostage, onKill, onExit }) {
+  constructor({ house, player, sound, look, setFade, say, hostage, onKill, onExit, onSecret, onCall }) {
     this.house = house;
     this.player = player;
     this.sound = sound;
@@ -31,6 +34,8 @@ export class HouseEvents {
     this.hostage = hostage;
     this.onKill = onKill;
     this.onExit = onExit;
+    this.onSecret = onSecret || (() => {});
+    this.onCall = onCall || (() => {});
     this.running = false;
 
     this.fig = makeFigure(look);
@@ -69,6 +74,12 @@ export class HouseEvents {
     this.fig.group.visible = false;
     this.torch.intensity = 0;
     this.house.setBackDoor(0);
+    this.house.setCellarDoor(1);
+    this.house.setKeys(true);
+    this.hasKeys = false;        // Autoschlüssel genommen?
+    this.phoneUsed = false;
+    this.callT = -1;
+    this.lockT = -1;
     this.hostage.reset(this.house);
     this.setPrompt('');
   }
@@ -167,9 +178,24 @@ export class HouseEvents {
     return this.house.exits.find((e) => Math.hypot(p.x - e.x, p.z - e.z) < 0.85) || null;
   }
 
+  near(pt, r) {
+    const p = this.player.pos;
+    return Math.hypot(p.x - pt.x, p.z - pt.z) < r;
+  }
+
+  // er ist unten (Treppe oder Keller), du oben an der Kellertür
+  canLock() {
+    const p = this.player.pos, g = this.fig.group.position;
+    return this.house.cellarDoorOpen && this.inside() && this.state !== 'enter'
+      && g.z > -9.6 && p.z < -10.35 && this.near(this.house.cellarDoor, 1.1);
+  }
+
   actionLabel() {
-    if (!this.running || this.exitT >= 0 || this.untieT >= 0 || this.state === 'caught') return '';
+    if (!this.running || this.exitT >= 0 || this.untieT >= 0 || this.lockT >= 0 || this.state === 'caught') return '';
     if (this.hostage.state === 'tied' && this.nearHostage()) return 'untie him';
+    if (this.canLock()) return 'slam the cellar door';
+    if (!this.hasKeys && this.near(this.house.keyRack, 0.75)) return 'take the car keys';
+    if (!this.phoneUsed && this.callT < 0 && this.near(this.house.phone, 0.8)) return 'call for help';
     const e = this.nearExit();
     return e ? e.label : '';
   }
@@ -177,6 +203,36 @@ export class HouseEvents {
   action() {
     const label = this.actionLabel();
     if (!label) return;
+    if (label === 'slam the cellar door') {
+      this.lockT = 0;
+      this.bangI = 0;
+      this.saidLock = false;
+      this.state = 'locked';
+      this.route = [];
+      this.fig.pose(0);
+      this.torch.intensity = 0;
+      this.house.setCellarDoor(0);
+      this.player.frozen = true;
+      this.sound.slam();
+      this.say('You slam the door and shove the bolt shut.', 3);
+      return;
+    }
+    if (label === 'take the car keys') {
+      this.hasKeys = true;
+      this.house.setKeys(false);
+      this.sound.keys();
+      this.makeNoise(0.08);
+      this.say('His car keys. The car is parked right outside...', 4);
+      return;
+    }
+    if (label === 'call for help') {
+      this.phoneUsed = true;
+      this.callT = 0;
+      this.callStep = 0;
+      this.player.frozen = true;
+      this.sound.dial();
+      return;
+    }
     if (label === 'untie him') {
       this.untieT = 0;
       this.player.frozen = true;
@@ -333,6 +389,52 @@ export class HouseEvents {
         this.onExit(this.exit);
       }
       return;
+    }
+
+    // er ist im Keller eingesperrt: er hämmert gegen die Tür
+    if (this.lockT >= 0) {
+      this.lockT += dt;
+      const bangs = [1.2, 1.7, 2.2, 3.3, 3.6, 3.9, 4.2];
+      while (this.bangI < bangs.length && this.lockT >= bangs[this.bangI]) {
+        this.sound.bang(1);
+        p.cam.dy = -0.02;
+        this.bangI++;
+      }
+      p.cam.dy *= 0.8;
+      p.placeCamera();
+      if (this.lockT >= 2.4 && !this.saidLock) {
+        this.saidLock = true;
+        this.say('He\'s trapped down there. He can\'t get out.', 3.5);
+      }
+      if (this.lockT >= 5.5) {
+        this.lockT = -1;
+        this.running = false;
+        this.setPrompt('');
+        this.onSecret('locked');
+      }
+      return;
+    }
+
+    // am Telefon: Notruf
+    if (this.callT >= 0) {
+      this.callT += dt;
+      const lines = [
+        [0.2, '(You dial 9-1-1...)', 2.5],
+        [5.6, '"911, what is your emergency?"', 2.4],
+        [7.8, '"Please help! The man from the missing posters... they\'re in his cellar! Hurry!"', 3.5],
+        [11.0, '"Officers are on the way. Stay hidden. Do not hang up."', 4],
+      ];
+      while (this.callStep < lines.length && this.callT >= lines[this.callStep][0]) {
+        const [, text, sec] = lines[this.callStep];
+        this.say(text, sec);
+        if (this.callStep === 2) this.makeNoise(0.55);       // du redest laut - er hört dich vielleicht
+        this.callStep++;
+      }
+      if (this.callT >= 11.0 && p.frozen && this.callStep >= 4) {
+        p.frozen = false;
+        this.callT = -1;
+        this.onCall();
+      }
     }
 
     // losbinden

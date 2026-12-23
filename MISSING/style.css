@@ -99,17 +99,15 @@ html, body {
 
 /* ---------- Schrank, Hinweis, gefunden ---------- */
 
-/* Blick durch die Lüftungsschlitze des Schranks */
+/* im Schrank: dunkle Ränder */
 #slats {
   display: none;
   position: fixed;
   inset: 0;
   z-index: 1;
   pointer-events: none;
-  background:
-    radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0) 40%, rgba(0,0,0,0.75) 92%),
-    linear-gradient(to right, rgba(0,0,0,0) 49.6%, #000 49.6%, #000 50.4%, rgba(0,0,0,0) 50.4%),
-    repeating-linear-gradient(to bottom, rgba(6,6,6,0.96) 0 13px, rgba(0,0,0,0) 13px 30px);
+  /* nur noch dunkle Ränder (die Lamellen selbst sind echt im Schrank) */
+  background: radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0) 40%, rgba(0,0,0,0.75) 92%);
 }
 
 #prompt {
@@ -186,6 +184,15 @@ body.touch #prompt { display: none !important; }
 }
 
 /* Schwarzblende */
+#police {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+
 #fade {
   display: none;
   position: fixed;

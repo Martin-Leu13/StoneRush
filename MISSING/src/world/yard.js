@@ -301,6 +301,7 @@ export function buildYard(look) {
   }
 
   return {
+    carDoor: { x: CAR.minX - 0.55, z: -12.0 },   // Fahrertür (links)
     scene,
     spawn: { x: 0, z: GARAGE.minZ - 0.75, yaw: 0 },
     roadZ: ROAD_Z,

@@ -12,6 +12,8 @@ export function rng(seed) {
   };
 }
 
+const posterCache = [];
+
 function canvasTex(w, h, seed, paint, repeatX = 1, repeatY = 1) {
   const canvas = document.createElement('canvas');
   canvas.width = w;
@@ -392,76 +394,15 @@ export const tex = {
     });
   },
 
-  // Gesicht vorne auf dem Kopf (klein und pixelig). i = Person von den Plakaten.
-  // gag: Tuch über dem Mund. dead: Augen zu, ganz blass.
-  personFace(i, { gag = false, dead = false } = {}) {
-    const f = FACES[i % FACES.length];
-    return canvasTex(24, 28, 60 + i + (gag ? 10 : 0) + (dead ? 20 : 0), (g, w, h, r) => {
-      fill(g, w, h, dead ? shade(f.skin, 0.62) : f.skin);
-      speckle(g, w, h, r, ['rgba(0,0,0,0.12)', 'rgba(255,255,255,0.08)'], 40);
-      g.fillStyle = 'rgba(40,20,10,0.25)';
-      g.fillRect(0, h - 5, w, 5);                          // Kinnschatten
-      // Haare oben (Pony je nach Frisur)
-      g.fillStyle = f.hair;
-      const fringe = f.style === 'mop' ? 9 : f.style === 'short' ? 4 : f.style === 'afro' ? 5 : 6;
-      g.fillRect(0, 0, w, fringe);
-      if (f.style === 'long' || f.style === 'mop') { g.fillRect(0, 0, 3, h - 6); g.fillRect(w - 3, 0, 3, h - 6); }
-      // Augen
-      const ey = 11;
-      if (dead) {
-        g.fillStyle = 'rgba(30,15,10,0.8)';
-        g.fillRect(5, ey + 1, 4, 1);
-        g.fillRect(15, ey + 1, 4, 1);
-      } else {
-        g.fillStyle = '#e6e0d4';
-        g.fillRect(5, ey, 4, 2);
-        g.fillRect(15, ey, 4, 2);
-        g.fillStyle = '#1e140c';
-        g.fillRect(7, ey, 2, 2);
-        g.fillRect(15, ey, 2, 2);
-        g.fillStyle = shade(f.hair, 1);
-        g.fillRect(4, ey - 2, 5, 1);
-        g.fillRect(15, ey - 2, 5, 1);
-      }
-      if (f.glasses) {
-        g.strokeStyle = '#141210';
-        g.lineWidth = 1;
-        g.strokeRect(4.5, ey - 1.5, 6, 4);
-        g.strokeRect(13.5, ey - 1.5, 6, 4);
-        g.fillStyle = '#141210';
-        g.fillRect(10, ey, 4, 1);
-      }
-      // Nase
-      g.fillStyle = 'rgba(60,30,20,0.35)';
-      g.fillRect(12, ey + 3, 1, 5);
-      g.fillRect(11, ey + 8, 3, 1);
-      if (f.freckles) speckle(g, w, h, r, ['rgba(110,60,30,0.6)'], 10);
-      if (gag) {
-        // graues Tuch über dem Mund, hinten verknotet
-        g.fillStyle = '#8a8478';
-        g.fillRect(0, ey + 9, w, 5);
-        g.fillStyle = '#6a655b';
-        g.fillRect(0, ey + 13, w, 1);
-        speckle(g, w, h, r, ['rgba(60,50,40,0.5)'], 14);
-      } else {
-        g.fillStyle = shade(f.skin, 0.45);
-        g.fillRect(8, ey + 11, 8, 1);
-      }
-      if (dead) {
-        // Blut aus Nase und Mund, über das Gesicht gelaufen
-        g.fillStyle = '#4a0606';
-        g.fillRect(11, ey + 8, 2, 9);
-        g.fillRect(9, ey + 12, 2, 6);
-        g.fillStyle = 'rgba(80,8,6,0.6)';
-        g.fillRect(14, 2, 6, 5);
-      }
-    });
-  },
-
   // Vermisst-Plakat an der Bushaltestelle: Kopie eines Fotos (schwarz-weiß, körnig).
   // i = 0..4: fünf verschiedene, erfundene Kinder/Jugendliche.
   missingPoster(i = 0) {
-    return canvasTex(96, 144, 40 + i, (g, w, h, r) => {
+    // jedes Plakat nur einmal malen (hängt an der Haltestelle und im Keller)
+    if (posterCache[i]) return posterCache[i];
+    // doppelte Auflösung (192 x 288), gezeichnet wird in 96 x 144
+    return (posterCache[i] = canvasTex(192, 288, 40 + i, (g, W, H, r) => {
+      g.scale(2, 2);
+      const w = 96, h = 144;
       // Papier, unterschiedlich vergilbt
       fill(g, w, h, ['#cfc7ab', '#c4bb9c', '#d2cbb4', '#bfb491', '#cac2a4'][i % 5]);
       speckle(g, w, h, r, ['rgba(120,100,60,0.18)', 'rgba(255,255,240,0.25)'], 500);
@@ -473,13 +414,16 @@ export const tex = {
       g.fillStyle = '#2a2824';
       g.fillRect(15, 26, 66, 72);
       paintFace(g, 17, 28, 62, 68, FACES[i % FACES.length], r);
-      photocopy(g, 17, 28, 62, 68, r);
+      g.save();
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      photocopy(g, 34, 56, 124, 136, r);
+      g.restore();
       g.fillStyle = '#161514';
       g.font = 'bold 9px Arial, sans-serif';
       g.fillText('HAVE YOU SEEN ME?', w / 2, 110);
       // unleserlicher Text (Name, Alter, zuletzt gesehen ...)
       g.fillStyle = '#3a372f';
-      for (let y = 116; y < 138; y += 4) g.fillRect(12, y, (30 + r() * 42) | 0, 2);
+      for (let y = 116; y < 138; y += 4) g.fillRect(12, y, (30 + r() * 42) | 0, 1.5);
       // Klebeband oben
       g.fillStyle = 'rgba(235,230,200,0.55)';
       g.fillRect(4, 0, 18, 7);
@@ -490,8 +434,111 @@ export const tex = {
       g.ellipse(r() * w, h * (0.6 + r() * 0.4), 20 + r() * 25, 12 + r() * 14, r() * 3, 0, Math.PI * 2);
       g.fill();
       g.fillStyle = 'rgba(60,50,30,0.25)';
-      g.fillRect(0, (h * 0.5) | 0, w, 1);
-      if (i % 2) g.fillRect((w * 0.5) | 0, 0, 1, h);
+      g.fillRect(0, h * 0.5, w, 0.6);
+      if (i % 2) g.fillRect(w * 0.5, 0, 0.6, h);
+    }));
+  },
+
+  // Stoff (hell, wird mit der Kleidungsfarbe eingefärbt)
+  fabric() {
+    return canvasTex(32, 32, 55, (g, w, h, r) => {
+      fill(g, w, h, '#d8d8d8');
+      for (let y = 0; y < h; y += 2) { g.fillStyle = 'rgba(0,0,0,0.06)'; g.fillRect(0, y, w, 1); }
+      for (let x = 0; x < w; x += 2) { g.fillStyle = 'rgba(255,255,255,0.05)'; g.fillRect(x, 0, 1, h); }
+      speckle(g, w, h, r, ['rgba(0,0,0,0.1)', 'rgba(255,255,255,0.12)'], 120);
+      // Falten
+      g.fillStyle = 'rgba(0,0,0,0.12)';
+      for (let i = 0; i < 4; i++) g.fillRect((r() * w) | 0, 0, 1, h);
+    }, 2, 2);
+  },
+
+  // Kopf rundum (für eine Kugel): vorne (u = 0,25) das Gesicht, oben und hinten Haare.
+  // gag: Tuch über dem Mund, hinten verknotet. dead: Augen zu, blass, Blut.
+  headSkin(i, { gag = false, dead = false } = {}) {
+    const f = FACES[i % FACES.length];
+    return canvasTex(256, 128, 90 + i + (gag ? 10 : 0) + (dead ? 20 : 0), (g, w, h, r) => {
+      const skin = dead ? shade(f.skin, 0.8) : f.skin;
+      const sg = g.createLinearGradient(0, 0, w, 0);
+      sg.addColorStop(0, shade(skin, 0.78));
+      sg.addColorStop(0.25, skin);
+      sg.addColorStop(0.5, shade(skin, 0.78));
+      sg.addColorStop(0.75, shade(skin, 0.66));
+      sg.addColorStop(1, shade(skin, 0.78));
+      g.fillStyle = sg;
+      g.fillRect(0, 0, w, h);
+      // Ohren (links und rechts vom Gesicht)
+      for (const ex of [0, 128, 256]) {
+        g.fillStyle = shade(skin, 0.7);
+        g.beginPath(); g.ellipse(ex, 62, 5, 9, 0, 0, Math.PI * 2); g.fill();
+        g.fillStyle = shade(skin, 0.5);
+        g.beginPath(); g.ellipse(ex, 62, 2.2, 5.5, 0, 0, Math.PI * 2); g.fill();
+      }
+      g.save();
+      g.translate(64, 62);
+      g.scale(2.3, 2.3);
+      faceFeatures(g, 0, 0, f, r, { oval: false, gag, dead });
+      g.restore();
+      // Haare: oben rundum, hinten je nach Frisur tiefer, vorne der Pony
+      const backLow = { long: 0.98, mop: 0.78, short: 0.5, afro: 0.62, pigtails: 0.7 }[f.style] || 0.6;
+      const frontLow = { long: 0.27, mop: 0.37, short: 0.24, afro: 0.27, pigtails: 0.3 }[f.style] || 0.27;
+      const hairG = g.createLinearGradient(0, 0, 0, h);
+      hairG.addColorStop(0, shade(f.hair, 1.25));
+      hairG.addColorStop(1, shade(f.hair, 0.8));
+      g.fillStyle = hairG;
+      g.beginPath();
+      g.moveTo(0, 0);
+      for (let x = 0; x <= w; x += 4) {
+        // Abstand zum Gesicht (vorne bei x = 64): vorne hoch, hinten tief
+        const a = Math.cos(((x - 64) / w) * Math.PI * 2);           // 1 vorne, -1 hinten
+        const k = (1 - a) / 2;                                       // 0 vorne, 1 hinten
+        let y = h * (frontLow + (backLow - frontLow) * Math.pow(k, 0.7));
+        if (f.style === 'long' && k < 0.35 && k > 0.12) y = h * 0.9;  // lange Haare seitlich am Gesicht
+        y += Math.sin(x * 0.7) * 1.5 + (r() - 0.5) * 2;
+        g.lineTo(x, y);
+      }
+      g.lineTo(w, 0);
+      g.closePath();
+      g.fill();
+      // Strähnen
+      g.save();
+      g.clip();
+      for (let k = 0; k < 700; k++) {
+        const x = r() * w, y = r() * h;
+        g.strokeStyle = r() < 0.5 ? 'rgba(0,0,0,0.22)' : `rgba(255,240,220,${0.05 + r() * 0.07})`;
+        g.lineWidth = 0.6;
+        g.beginPath();
+        g.moveTo(x, y);
+        g.lineTo(x + (r() - 0.5) * 2, y + 4 + r() * 8);
+        g.stroke();
+      }
+      g.restore();
+      if (f.style === 'afro') {
+        speckle(g, w, h * 0.3, r, ['rgba(0,0,0,0.25)', 'rgba(255,255,255,0.06)'], 500, 2);
+      }
+      if (gag) {
+        // Tuch rundum auf Mundhöhe, hinten ein Knoten
+        const y0 = 77, y1 = 91;
+        const cg = g.createLinearGradient(0, y0, 0, y1);
+        cg.addColorStop(0, '#9a9488');
+        cg.addColorStop(0.5, '#87816f');
+        cg.addColorStop(1, '#5e594c');
+        g.fillStyle = cg;
+        g.fillRect(0, y0, w, y1 - y0);
+        g.strokeStyle = 'rgba(40,35,25,0.35)';
+        g.lineWidth = 0.8;
+        for (let x = 0; x < w; x += 7) { g.beginPath(); g.moveTo(x, y0 + 1); g.lineTo(x + 3, y1 - 1); g.stroke(); }
+        speckle(g, w, h, r, ['rgba(60,50,40,0)'], 1);
+        g.fillStyle = '#6e6858';
+        g.beginPath(); g.ellipse(192, 84, 7, 6, 0, 0, Math.PI * 2); g.fill();
+        g.fillRect(186, 88, 4, 14); g.fillRect(194, 88, 4, 12);
+        // Speichel-/Schmutzfleck vorne
+        g.fillStyle = 'rgba(50,40,30,0.3)';
+        g.beginPath(); g.ellipse(64, 85, 7, 3.5, 0, 0, Math.PI * 2); g.fill();
+      }
+      if (dead) {
+        g.fillStyle = 'rgba(110,120,135,0.16)';     // fahl, leicht bläulich
+        g.fillRect(0, 0, w, h);
+      }
     });
   },
 };
@@ -499,17 +546,335 @@ export const tex = {
 // --- Gesichter für die Plakate (alle erfunden) ---
 // skin/hair: Farben (werden später schwarz-weiß), style: Frisur
 export const FACES = [
-  { skin: '#e2b896', hair: '#4a2e1c', style: 'long', smile: 0.4, bg: '#8a96a4', shirt: '#d8d4c8', collar: true, faceW: 12.5 },
-  { skin: '#6a4330', hair: '#121010', style: 'short', smile: 0.1, bg: '#9a9a96', shirt: '#2c3440', collar: false, faceW: 13 },
-  { skin: '#8a5a3c', hair: '#16120f', style: 'afro', smile: 0.7, bg: '#b8b4a8', shirt: '#8a4030', collar: false, faceW: 12.5 },
-  { skin: '#d6a888', hair: '#7a5a32', style: 'pigtails', smile: 0.9, bg: '#5e6c5a', shirt: '#a04848', collar: true, faceW: 12, freckles: true },
-  { skin: '#c89870', hair: '#2e2218', style: 'mop', smile: 0, bg: '#a0a6aa', shirt: '#5a5040', collar: true, faceW: 13.5, glasses: true },
+  { skin: '#e2b896', hair: '#4a2e1c', style: 'long', smile: 0.4, bg: '#8a96a4', shirt: '#d8d4c8', collar: true, faceW: 12.5, eye: '#5a3a20', lip: '#b8706a' },
+  { skin: '#6a4330', hair: '#121010', style: 'short', smile: 0.1, bg: '#9a9a96', shirt: '#2c3440', collar: false, faceW: 13, eye: '#24170e', lip: '#6e4036' },
+  { skin: '#8a5a3c', hair: '#16120f', style: 'afro', smile: 0.7, bg: '#b8b4a8', shirt: '#8a4030', collar: false, faceW: 12.5, eye: '#2a1a10', lip: '#8a4e44' },
+  { skin: '#d6a888', hair: '#7a5a32', style: 'pigtails', smile: 0.9, bg: '#5e6c5a', shirt: '#a04848', collar: true, faceW: 12, freckles: true, eye: '#4a6a7a', lip: '#c07068' },
+  { skin: '#c89870', hair: '#2e2218', style: 'mop', smile: 0, bg: '#a0a6aa', shirt: '#5a5040', collar: true, faceW: 13.5, glasses: true, eye: '#3a2a18', lip: '#a06458' },
 ];
 
-function shade(hex, k) {
-  const n = parseInt(hex.slice(1), 16);
+function shade(color, k) {
+  let rr, gg, bb;
+  if (color[0] === '#') {
+    const n = parseInt(color.slice(1), 16);
+    rr = n >> 16; gg = (n >> 8) & 255; bb = n & 255;
+  } else {
+    [rr, gg, bb] = color.match(/[\d.]+/g).map(Number);
+  }
   const c = (v) => Math.max(0, Math.min(255, Math.round(v * k)));
-  return `rgb(${c(n >> 16)},${c((n >> 8) & 255)},${c(n & 255)})`;
+  return `rgb(${c(rr)},${c(gg)},${c(bb)})`;
+}
+
+// weicher Fleck (Licht oder Schatten), läuft nach außen aus
+function soft(g, x, y, rad, color) {
+  const gr = g.createRadialGradient(x, y, 0, x, y, rad);
+  gr.addColorStop(0, color);
+  gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr;
+  g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+}
+
+function ellipse(g, x, y, rx, ry, color, rot = 0) {
+  g.fillStyle = color;
+  g.beginPath();
+  g.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2);
+  g.fill();
+}
+
+// Gesicht (Haut, Augen, Brauen, Nase, Mund) um (cx, cy). Maße in "Gesichts-Einheiten":
+// halbe Gesichtsbreite = f.faceW. Licht kommt von links oben.
+// oval: Gesichtsform mit Rand-Schatten malen (für Fotos). Auf der Kopf-Kugel nicht nötig.
+function faceFeatures(g, cx, cy, f, r, { oval = true, gag = false, dead = false } = {}) {
+  const fw = f.faceW, fh = fw * 1.27;
+  const skin = dead ? shade(f.skin, 0.8) : f.skin;
+  if (oval) {
+    // Kopfform: breite Stirn, Wangenknochen, schmaleres Kinn
+    g.beginPath();
+    g.moveTo(cx, cy - fh);
+    g.bezierCurveTo(cx + fw * 0.95, cy - fh, cx + fw * 1.05, cy - fh * 0.2, cx + fw * 0.98, cy + fh * 0.15);
+    g.bezierCurveTo(cx + fw * 0.9, cy + fh * 0.6, cx + fw * 0.45, cy + fh * 0.98, cx, cy + fh);
+    g.bezierCurveTo(cx - fw * 0.45, cy + fh * 0.98, cx - fw * 0.9, cy + fh * 0.6, cx - fw * 0.98, cy + fh * 0.15);
+    g.bezierCurveTo(cx - fw * 1.05, cy - fh * 0.2, cx - fw * 0.95, cy - fh, cx, cy - fh);
+    const grad = g.createRadialGradient(cx - fw * 0.25, cy - fh * 0.25, 1, cx, cy, fh * 1.1);
+    grad.addColorStop(0, shade(skin, 1.12));
+    grad.addColorStop(0.55, skin);
+    grad.addColorStop(1, shade(skin, 0.6));
+    g.fillStyle = grad;
+    g.fill();
+    g.save();
+    g.clip();
+    const side = g.createLinearGradient(cx, 0, cx + fw, 0);
+    side.addColorStop(0, 'rgba(50,25,15,0)');
+    side.addColorStop(1, 'rgba(50,25,15,0.32)');
+    g.fillStyle = side;
+    g.fillRect(cx, cy - fh, fw * 1.1, fh * 2);
+    g.restore();
+  }
+  // Licht und Schatten im Gesicht
+  soft(g, cx - fw * 0.15, cy - fh * 0.6, fw * 0.6, 'rgba(255,245,235,0.16)');     // Stirn
+  soft(g, cx + fw * 0.56, cy + fh * 0.2, fw * 0.42, 'rgba(60,25,15,0.2)');        // unter dem Wangenknochen
+  soft(g, cx - fw * 0.56, cy + fh * 0.2, fw * 0.34, 'rgba(60,25,15,0.1)');
+  if (!dead) {
+    soft(g, cx - fw * 0.5, cy + fh * 0.12, fw * 0.3, 'rgba(210,90,80,0.14)');     // Wangen
+    soft(g, cx + fw * 0.5, cy + fh * 0.12, fw * 0.3, 'rgba(210,90,80,0.1)');
+  }
+  soft(g, cx, cy + fh * 0.85, fw * 0.3, 'rgba(255,240,230,0.1)');                 // Kinn
+  // Hautporen
+  for (let k = 0; k < 260; k++) {
+    g.fillStyle = r() < 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(60,30,20,0.06)';
+    g.fillRect(cx + (r() - 0.5) * fw * 1.8, cy + (r() - 0.5) * fh * 1.8, 0.45, 0.45);
+  }
+
+  // --- Augen ---
+  const ey = cy - fh * 0.1, ex = fw * 0.42;
+  const eyeW = 3.0, eyeH = 1.45;
+  for (const s of [-1, 1]) {
+    const px = cx + s * ex;
+    const L = px - eyeW, R = px + eyeW;
+    soft(g, px, ey - 0.6, 4.4, 'rgba(50,25,15,0.24)');          // Augenhöhle
+    soft(g, px, ey + 2.4, 3, 'rgba(80,40,35,0.14)');            // Schatten unterm Auge
+    const upper = () => {
+      g.moveTo(L, ey + 0.2);
+      g.bezierCurveTo(L + 1.2, ey - eyeH * 1.25, R - 1.6, ey - eyeH * 1.3, R, ey - 0.1);
+    };
+    g.beginPath();
+    upper();
+    g.bezierCurveTo(R - 1.3, ey + eyeH * 0.95, L + 1.3, ey + eyeH * 0.95, L, ey + 0.2);
+    if (dead) {
+      g.fillStyle = shade(skin, 0.82);                         // Augen zu
+      g.fill();
+      g.strokeStyle = 'rgba(30,15,10,0.8)';
+      g.lineWidth = 0.5;
+      g.beginPath();
+      g.moveTo(L, ey + 0.3);
+      g.quadraticCurveTo(px, ey + eyeH * 0.9, R, ey + 0.1);
+      g.stroke();
+    } else {
+      g.fillStyle = '#e6e0d6';
+      g.fill();
+      g.save();
+      g.clip();
+      g.fillStyle = 'rgba(80,60,50,0.35)';                     // Lid wirft Schatten aufs Auge
+      g.fillRect(L, ey - eyeH * 1.4, eyeW * 2, 1.1);
+      const ix = px + 0.1, iy = ey + 0.05, ir = 1.45;
+      const ig = g.createRadialGradient(ix - 0.3, iy - 0.3, 0.1, ix, iy, ir);
+      ig.addColorStop(0, shade(f.eye, 1.7));
+      ig.addColorStop(0.7, f.eye);
+      ig.addColorStop(1, shade(f.eye, 0.4));
+      g.fillStyle = ig;
+      g.beginPath();
+      g.arc(ix, iy, ir, 0, Math.PI * 2);
+      g.fill();
+      ellipse(g, ix, iy, 0.6, 0.6, '#0a0705');                // Pupille
+      g.fillStyle = 'rgba(255,255,255,0.85)';                  // Lichtpunkt
+      g.fillRect(ix - 0.8, iy - 0.8, 0.5, 0.5);
+      g.restore();
+    }
+    // Oberlid mit Wimpern
+    g.strokeStyle = 'rgba(25,12,8,0.9)';
+    g.lineWidth = 0.55;
+    g.beginPath();
+    upper();
+    g.stroke();
+    g.lineWidth = 0.3;
+    for (let k = 0; k < 5; k++) {
+      const t = s > 0 ? 0.55 + k * 0.1 : 0.45 - k * 0.1;
+      const lx = L + (R - L) * t, ly = ey - eyeH * 0.95 * (1 - Math.pow((t - 0.5) * 2, 2)) + 0.1;
+      g.beginPath();
+      g.moveTo(lx, ly);
+      g.lineTo(lx + s * 0.4, ly - 0.75);
+      g.stroke();
+    }
+    // Lidfalte, Unterlid
+    g.strokeStyle = 'rgba(60,30,20,0.32)';
+    g.lineWidth = 0.4;
+    g.beginPath();
+    g.moveTo(L + 0.4, ey - 1.0);
+    g.quadraticCurveTo(px, ey - eyeH * 2.3, R - 0.2, ey - 1.1);
+    g.stroke();
+    g.strokeStyle = 'rgba(90,50,40,0.28)';
+    g.beginPath();
+    g.moveTo(L + 0.6, ey + 0.8);
+    g.quadraticCurveTo(px, ey + eyeH * 1.2, R - 0.4, ey + 0.6);
+    g.stroke();
+    // Augenbraue aus vielen kurzen Härchen
+    const light = parseInt(f.hair.slice(1, 3), 16) > 0x60;
+    g.strokeStyle = shade(f.hair, light ? 0.75 : 1.1);
+    for (let k = 0; k < 18; k++) {
+      const t = k / 17;
+      const bx = px - s * 3.2 + s * t * 6.6;
+      const by = ey - 4.1 - Math.sin(t * Math.PI) * 0.9 + t * 0.4;
+      g.globalAlpha = 0.85 - t * 0.3;
+      g.lineWidth = 0.6 - t * 0.25;
+      g.beginPath();
+      g.moveTo(bx, by + 0.5);
+      g.lineTo(bx + s * 0.9, by - 0.25);
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+  }
+
+  // --- Nase ---
+  const ny = ey + fh * 0.48;
+  soft(g, cx + 1.2, ey + 4, 2.3, 'rgba(60,30,20,0.16)');
+  g.fillStyle = 'rgba(60,30,20,0.2)';
+  g.beginPath();
+  g.moveTo(cx + 0.6, ey + 1);
+  g.quadraticCurveTo(cx + 1.6, ny - 2, cx + 2.2, ny);
+  g.lineTo(cx + 0.9, ny);
+  g.closePath();
+  g.fill();
+  soft(g, cx - 0.4, ey + 3.2, 1.2, 'rgba(255,245,235,0.2)');      // Licht auf dem Nasenrücken
+  soft(g, cx - 0.2, ny - 0.6, 1.5, 'rgba(255,240,230,0.24)');     // Nasenspitze
+  g.strokeStyle = 'rgba(70,35,25,0.42)';
+  g.lineWidth = 0.45;
+  for (const s of [-1, 1]) {
+    g.beginPath();
+    g.moveTo(cx + s * 2.6, ny - 0.7);
+    g.quadraticCurveTo(cx + s * 3.0, ny + 0.8, cx + s * 1.4, ny + 0.9);
+    g.stroke();
+    ellipse(g, cx + s * 1.2, ny + 0.75, 0.75, 0.38, 'rgba(35,15,10,0.7)');   // Nasenlöcher
+  }
+  soft(g, cx, ny + 2.0, 2.2, 'rgba(60,25,15,0.16)');
+  g.strokeStyle = 'rgba(80,40,30,0.18)';                          // Rinne zur Oberlippe
+  for (const s of [-1, 1]) {
+    g.beginPath();
+    g.moveTo(cx + s * 0.5, ny + 1.5);
+    g.lineTo(cx + s * 0.7, ny + 3.0);
+    g.stroke();
+  }
+
+  // --- Mund ---
+  const my = cy + fh * 0.56, mw = 4.4 + f.smile * 0.9, up = f.smile * 0.9;
+  const lip = dead ? '#7a6066' : f.lip;
+  if (!gag) {
+    g.fillStyle = shade(lip, 0.82);                              // Oberlippe mit Amorbogen
+    g.beginPath();
+    g.moveTo(cx - mw, my - up);
+    g.quadraticCurveTo(cx - mw * 0.5, my - 1.4 - up * 0.3, cx - 0.5, my - 1.2);
+    g.lineTo(cx, my - 0.9);
+    g.lineTo(cx + 0.5, my - 1.2);
+    g.quadraticCurveTo(cx + mw * 0.5, my - 1.4 - up * 0.3, cx + mw, my - up);
+    g.quadraticCurveTo(cx, my + up * 0.8 + 0.1, cx - mw, my - up);
+    g.fill();
+    const lg = g.createLinearGradient(0, my, 0, my + 2.6);       // Unterlippe
+    lg.addColorStop(0, lip);
+    lg.addColorStop(1, shade(lip, 0.72));
+    g.fillStyle = lg;
+    g.beginPath();
+    g.moveTo(cx - mw * 0.92, my - up * 0.9);
+    g.quadraticCurveTo(cx, my + up * 0.8 + 0.2, cx + mw * 0.92, my - up * 0.9);
+    g.quadraticCurveTo(cx + mw * 0.5, my + 2.6, cx, my + 2.6);
+    g.quadraticCurveTo(cx - mw * 0.5, my + 2.6, cx - mw * 0.92, my - up * 0.9);
+    g.fill();
+    soft(g, cx - 0.6, my + 1.2, 1.3, 'rgba(255,240,235,0.22)');
+    if (f.smile > 0.6) {                                         // Zähne beim Lächeln
+      g.fillStyle = 'rgba(238,232,218,0.9)';
+      g.beginPath();
+      g.moveTo(cx - mw * 0.75, my - up * 0.7);
+      g.quadraticCurveTo(cx, my + up * 0.9 - 0.2, cx + mw * 0.75, my - up * 0.7);
+      g.quadraticCurveTo(cx, my + up * 0.2 - 0.3, cx - mw * 0.75, my - up * 0.7);
+      g.fill();
+    }
+    g.strokeStyle = 'rgba(40,15,12,0.75)';
+    g.lineWidth = 0.45;
+    g.beginPath();
+    g.moveTo(cx - mw, my - up);
+    g.quadraticCurveTo(cx, my + up * 0.8 + 0.1, cx + mw, my - up);
+    g.stroke();
+    soft(g, cx, my + 4.2, 2.6, 'rgba(60,25,15,0.14)');
+  }
+  if (f.freckles) {
+    for (let k = 0; k < 30; k++) {
+      const a = r() * Math.PI * 2, d = r() * 6;
+      ellipse(g, cx + Math.cos(a) * d * 1.4 + (k % 2 ? 4 : -4), ey + 4 + Math.sin(a) * d * 0.5, 0.32, 0.32, 'rgba(110,60,30,0.5)');
+    }
+  }
+  if (dead) {
+    // Blut aus Nase und Mund, eine Wunde an der Stirn
+    g.fillStyle = 'rgba(90,6,6,0.9)';
+    g.fillRect(cx - 1.5, ny + 0.8, 0.8, 5.5);
+    g.fillRect(cx + 1.6, my - 0.4, 0.8, 7);
+    ellipse(g, cx + 2.0, my + 6.8, 0.8, 1.0, 'rgba(90,6,6,0.9)');
+    soft(g, cx + fw * 0.45, cy - fh * 0.6, 3.2, 'rgba(100,10,8,0.6)');
+    soft(g, cx, cy, fw * 1.1, 'rgba(110,120,135,0.12)');
+  }
+  if (f.glasses) {
+    g.strokeStyle = '#15120f';
+    g.lineWidth = 0.75;
+    for (const s of [-1, 1]) {
+      g.beginPath();
+      g.ellipse(cx + s * ex, ey + 0.3, 4.0, 3.3, 0, 0, Math.PI * 2);
+      g.stroke();
+      g.strokeStyle = 'rgba(255,255,255,0.25)';                // Spiegelung im Glas
+      g.lineWidth = 0.5;
+      g.beginPath();
+      g.moveTo(cx + s * ex - 1.8, ey - 1.6);
+      g.lineTo(cx + s * ex - 0.4, ey - 2.4);
+      g.stroke();
+      g.strokeStyle = '#15120f';
+      g.lineWidth = 0.75;
+    }
+    g.beginPath();
+    g.moveTo(cx - ex + 4.0, ey);
+    g.quadraticCurveTo(cx, ey - 1.1, cx + ex - 4.0, ey);
+    g.stroke();
+  }
+}
+
+// Haare vorne (über der Stirn), je nach Frisur, mit Strähnen
+function hairFront(g, cx, cy, f, r) {
+  const fw = f.faceW, fh = fw * 1.27;
+  const top = cy - fh;
+  const hg = g.createLinearGradient(0, top - 4, 0, cy);
+  hg.addColorStop(0, shade(f.hair, 1.3));
+  hg.addColorStop(1, shade(f.hair, 0.85));
+  g.fillStyle = hg;
+  g.beginPath();
+  if (f.style === 'short') {
+    g.ellipse(cx, cy - fh * 0.45, fw + 0.8, fh * 0.62, 0, Math.PI, Math.PI * 2);
+    g.fill();
+    g.fillRect(cx - fw - 0.8, cy - fh * 0.45, 2.4, 5);
+    g.fillRect(cx + fw - 1.6, cy - fh * 0.45, 2.4, 5);
+  } else if (f.style === 'afro') {
+    g.ellipse(cx, cy - fh * 0.55, fw + 5, fh * 0.72, 0, Math.PI * 1.02, Math.PI * 1.98);
+    g.fill();
+    g.fillRect(cx - fw - 4, cy - fh * 0.6, 5, 10);
+    g.fillRect(cx + fw - 1, cy - fh * 0.6, 5, 10);
+  } else if (f.style === 'long') {
+    g.moveTo(cx, top - 1);
+    g.quadraticCurveTo(cx - fw - 4, top, cx - fw - 1, cy + 8);
+    g.lineTo(cx - fw + 3, cy + 6);
+    g.quadraticCurveTo(cx - fw + 2, top + 7, cx, top + 3);
+    g.quadraticCurveTo(cx + fw - 2, top + 7, cx + fw - 3, cy + 6);
+    g.lineTo(cx + fw + 1, cy + 8);
+    g.quadraticCurveTo(cx + fw + 4, top, cx, top - 1);
+    g.fill();
+  } else {
+    // Pony (bei mop: lang und dicht bis über die Ohren)
+    const low = f.style === 'mop' ? 9 : 7;
+    g.ellipse(cx, cy - fh * 0.4, fw + (f.style === 'mop' ? 3 : 1), fh * 0.7, 0, Math.PI, Math.PI * 2);
+    g.fill();
+    g.beginPath();
+    g.moveTo(cx - fw + 1, cy - fh * 0.42);
+    for (let x = cx - fw + 1; x <= cx + fw - 1; x += 1.6) g.lineTo(x, cy - fh * 0.42 + low - 3 + (r() - 0.3) * 1.8);
+    g.lineTo(cx + fw - 1, cy - fh * 0.42);
+    g.fill();
+    if (f.style === 'mop') {
+      g.fillRect(cx - fw - 3, cy - fh * 0.4, 4, 14);
+      g.fillRect(cx + fw - 1, cy - fh * 0.4, 4, 14);
+    }
+  }
+  // Strähnen: dunkle und helle feine Linien
+  for (let k = 0; k < 60; k++) {
+    const x = cx - fw - 2 + r() * (fw * 2 + 4), y = top - 2 + r() * 9;
+    g.strokeStyle = r() < 0.6 ? 'rgba(0,0,0,0.25)' : 'rgba(255,240,220,0.12)';
+    g.lineWidth = 0.35;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.quadraticCurveTo(x + (r() - 0.5) * 2, y + 2, x + (r() - 0.5) * 3, y + 3 + r() * 4);
+    g.stroke();
+  }
 }
 
 // malt ein Portrait-Foto in das Rechteck (x, y, w, h)
@@ -521,25 +886,20 @@ function paintFace(g, x, y, w, h, f, r) {
   g.translate(x, y);
   const cx = w / 2, cy = h * 0.47;
   const fw = f.faceW, fh = fw * 1.27;
-  const ell = (ex, ey, rx, ry, color, rot = 0) => {
-    g.fillStyle = color;
-    g.beginPath();
-    g.ellipse(ex, ey, rx, ry, rot, 0, Math.PI * 2);
-    g.fill();
-  };
-  // Hintergrund (Schulfoto)
+  // Hintergrund (Schulfoto, wolkig)
   const bg = g.createLinearGradient(0, 0, w, h);
   bg.addColorStop(0, shade(f.bg, 1.15));
   bg.addColorStop(1, shade(f.bg, 0.75));
   g.fillStyle = bg;
   g.fillRect(0, 0, w, h);
+  for (let k = 0; k < 6; k++) soft(g, r() * w, r() * h, 10 + r() * 14, r() < 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)');
   // näher ran (Passfoto): alles Weitere 1,5-mal so groß
   g.translate(cx, cy + 5);
   g.scale(1.5, 1.5);
   g.translate(-cx, -(cy + 5));
   // Haare hinten
   if (f.style === 'long') {
-    g.fillStyle = f.hair;
+    g.fillStyle = shade(f.hair, 0.85);
     g.beginPath();
     g.moveTo(cx - fw - 3, cy - 8);
     g.quadraticCurveTo(cx - fw - 6, cy + 22, cx - fw - 2, cy + 30);
@@ -547,147 +907,56 @@ function paintFace(g, x, y, w, h, f, r) {
     g.quadraticCurveTo(cx + fw + 6, cy + 22, cx + fw + 3, cy - 8);
     g.fill();
   } else if (f.style === 'afro') {
-    ell(cx, cy - 6, fw + 10, fh + 6, f.hair);
+    ellipse(g, cx, cy - 6, fw + 10, fh + 6, f.hair);
+    for (let k = 0; k < 200; k++) ellipse(g, cx + (r() - 0.5) * (fw + 9) * 2, cy - 6 + (r() - 0.5) * (fh + 5) * 2, 0.7, 0.7, r() < 0.5 ? 'rgba(0,0,0,0.3)' : 'rgba(255,255,255,0.08)');
   } else if (f.style === 'pigtails') {
-    ell(cx - fw - 5, cy + 6, 4.5, 10, f.hair, 0.25);
-    ell(cx + fw + 5, cy + 6, 4.5, 10, f.hair, -0.25);
+    ellipse(g, cx - fw - 5, cy + 6, 4.5, 10, f.hair, 0.25);
+    ellipse(g, cx + fw + 5, cy + 6, 4.5, 10, f.hair, -0.25);
   }
-  // Schultern und Kleidung
-  ell(cx, h + 4, w * 0.48, 17, f.shirt);
-  ell(cx, h + 4, w * 0.48, 17, 'rgba(0,0,0,0)');
+  // Schultern und Kleidung (mit Falten und Schatten)
+  const sh = g.createLinearGradient(cx - w * 0.5, 0, cx + w * 0.5, 0);
+  sh.addColorStop(0, shade(f.shirt, 1.1));
+  sh.addColorStop(1, shade(f.shirt, 0.7));
+  g.fillStyle = sh;
+  const shY = cy + fh + 9;           // Mitte der Schultern
+  g.beginPath();
+  g.ellipse(cx, shY, fw * 2.3, 12, 0, 0, Math.PI * 2);
+  g.fill();
+  g.fillRect(cx - fw * 2.3, shY, fw * 4.6, 30);
+  g.strokeStyle = 'rgba(0,0,0,0.2)';
+  g.lineWidth = 0.6;
+  for (const s of [-1, 1]) {
+    g.beginPath();
+    g.moveTo(cx + s * fw * 0.9, shY - 6);
+    g.quadraticCurveTo(cx + s * fw * 1.3, shY, cx + s * fw * 1.2, shY + 10);
+    g.stroke();
+  }
   // Hals
-  const neck = g.createLinearGradient(cx - 6, 0, cx + 6, 0);
+  const neck = g.createLinearGradient(cx - fw * 0.55, 0, cx + fw * 0.55, 0);
   neck.addColorStop(0, shade(f.skin, 0.62));
   neck.addColorStop(0.5, shade(f.skin, 0.85));
-  neck.addColorStop(1, shade(f.skin, 0.6));
+  neck.addColorStop(1, shade(f.skin, 0.58));
   g.fillStyle = neck;
-  g.fillRect(cx - 5.5, cy + fh * 0.6, 11, 14);
-  g.fillStyle = shade(f.skin, 0.5);                       // Schatten unterm Kinn
-  g.fillRect(cx - 5.5, cy + fh * 0.6, 11, 3);
+  g.fillRect(cx - fw * 0.55, cy + fh * 0.6, fw * 1.1, fh * 0.4 + 6);
+  const chin = g.createLinearGradient(0, cy + fh * 0.75, 0, cy + fh * 0.75 + 5);
+  chin.addColorStop(0, 'rgba(40,20,10,0.55)');
+  chin.addColorStop(1, 'rgba(40,20,10,0)');
+  g.fillStyle = chin;
+  g.fillRect(cx - fw * 0.55, cy + fh * 0.75, fw * 1.1, 5);
   if (f.collar) {
     g.fillStyle = shade(f.shirt, 1.12);
     g.beginPath();
-    g.moveTo(cx - 9, h - 8); g.lineTo(cx, h - 2); g.lineTo(cx - 2, h - 12); g.fill();
+    g.moveTo(cx - 9, shY - 6); g.lineTo(cx, shY + 2); g.lineTo(cx - 3, shY - 11); g.fill();
     g.beginPath();
-    g.moveTo(cx + 9, h - 8); g.lineTo(cx, h - 2); g.lineTo(cx + 2, h - 12); g.fill();
+    g.moveTo(cx + 9, shY - 6); g.lineTo(cx, shY + 2); g.lineTo(cx + 3, shY - 11); g.fill();
   }
-  // Ohren
-  ell(cx - fw, cy + 1, 2.2, 3.8, shade(f.skin, 0.8));
-  ell(cx + fw, cy + 1, 2.2, 3.8, shade(f.skin, 0.8));
-  // Gesicht mit Licht von links oben
-  const face = g.createRadialGradient(cx - 3, cy - 4, 2, cx, cy, fh * 1.05);
-  face.addColorStop(0, shade(f.skin, 1.12));
-  face.addColorStop(0.55, f.skin);
-  face.addColorStop(1, shade(f.skin, 0.62));
-  g.fillStyle = face;
-  g.beginPath();
-  g.ellipse(cx, cy, fw, fh, 0, 0, Math.PI * 2);
-  g.fill();
-  // Wangen- und Kieferschatten
-  g.fillStyle = 'rgba(60,30,20,0.16)';
-  g.beginPath();
-  g.ellipse(cx + fw * 0.55, cy + 4, fw * 0.4, fh * 0.55, 0, 0, Math.PI * 2);
-  g.fill();
-  // Augen
-  const ey = cy - 1.5, ex = fw * 0.42;
+  // Ohren mit Innenschatten
   for (const s of [-1, 1]) {
-    const px = cx + s * ex;
-    ell(px, ey - 1.2, 3.6, 2.2, 'rgba(40,20,10,0.22)');        // Augenhöhle
-    ell(px, ey, 2.7, 1.35, '#e8e4dc');                          // Weiß
-    ell(px + 0.2, ey + 0.1, 1.3, 1.3, '#2a1d14');               // Iris
-    ell(px - 0.3, ey - 0.4, 0.4, 0.4, 'rgba(255,255,255,0.8)'); // Lichtpunkt
-    g.fillStyle = 'rgba(20,10,5,0.8)';                          // Oberlid
-    g.fillRect(px - 2.8, ey - 1.5, 5.6, 0.8);
-    // Augenbraue
-    g.fillStyle = shade(f.hair, f.hair === '#b08a50' ? 0.7 : 1);
-    g.save();
-    g.translate(px, ey - 4.2);
-    g.rotate(s * -0.12);
-    g.fillRect(-3, -0.6, 6, 1.2);
-    g.restore();
+    ellipse(g, cx + s * fw * 0.97, cy + 1, 2.3, 3.9, shade(f.skin, 0.82));
+    ellipse(g, cx + s * fw * 0.97, cy + 1.3, 1.1, 2.4, shade(f.skin, 0.55));
   }
-  // Nase: Schatten rechts, Nasenlöcher
-  g.fillStyle = 'rgba(60,30,20,0.3)';
-  g.beginPath();
-  g.moveTo(cx + 0.5, ey + 1); g.lineTo(cx + 2.4, ey + 8.5); g.lineTo(cx + 0.4, ey + 8.6); g.fill();
-  ell(cx - 1.4, ey + 8.8, 0.8, 0.5, 'rgba(40,15,10,0.6)');
-  ell(cx + 1.6, ey + 8.8, 0.8, 0.5, 'rgba(40,15,10,0.6)');
-  ell(cx - 0.6, ey + 3, 0.6, 2.4, 'rgba(255,240,230,0.25)');    // Licht auf dem Nasenrücken
-  // Mund
-  const my = cy + fh * 0.5, mw = 4.6 + f.smile * 1.2;
-  g.strokeStyle = shade(f.skin, 0.45);
-  g.lineWidth = 0.9;
-  g.beginPath();
-  g.moveTo(cx - mw, my - f.smile * 0.8);
-  g.quadraticCurveTo(cx, my + f.smile * 2.2, cx + mw, my - f.smile * 0.8);
-  g.stroke();
-  if (f.smile > 0.6) {                                          // Zähne beim Lächeln
-    g.fillStyle = 'rgba(240,235,220,0.85)';
-    g.beginPath();
-    g.moveTo(cx - mw + 1, my - 0.3);
-    g.quadraticCurveTo(cx, my + 2.2, cx + mw - 1, my - 0.3);
-    g.fill();
-  }
-  ell(cx, my + 2.4, mw * 0.55, 1.1, shade(f.skin, 0.8));       // Unterlippe
-  if (f.freckles) {
-    for (let k = 0; k < 22; k++) {
-      const a = r() * Math.PI * 2, d = r() * 6;
-      ell(cx + Math.cos(a) * d * 1.4 + (k % 2 ? 4 : -4), ey + 4 + Math.sin(a) * d * 0.5, 0.35, 0.35, 'rgba(110,60,30,0.6)');
-    }
-  }
-  // Haare vorne
-  g.fillStyle = f.hair;
-  const top = cy - fh;
-  if (f.style === 'short') {
-    g.beginPath();
-    g.ellipse(cx, cy - fh * 0.45, fw + 0.8, fh * 0.62, 0, Math.PI, Math.PI * 2);
-    g.fill();
-    g.fillRect(cx - fw - 0.8, cy - fh * 0.45, 2.4, 5);
-    g.fillRect(cx + fw - 1.6, cy - fh * 0.45, 2.4, 5);
-  } else if (f.style === 'afro') {
-    g.beginPath();
-    g.ellipse(cx, cy - fh * 0.55, fw + 5, fh * 0.72, 0, Math.PI * 1.02, Math.PI * 1.98);
-    g.fill();
-    g.fillRect(cx - fw - 4, cy - fh * 0.6, 5, 10);
-    g.fillRect(cx + fw - 1, cy - fh * 0.6, 5, 10);
-  } else if (f.style === 'long') {
-    // Mittelscheitel, Haare fallen links und rechts ums Gesicht
-    g.beginPath();
-    g.moveTo(cx, top - 1);
-    g.quadraticCurveTo(cx - fw - 4, top, cx - fw - 1, cy + 8);
-    g.lineTo(cx - fw + 3, cy + 6);
-    g.quadraticCurveTo(cx - fw + 2, top + 7, cx, top + 3);
-    g.quadraticCurveTo(cx + fw - 2, top + 7, cx + fw - 3, cy + 6);
-    g.lineTo(cx + fw + 1, cy + 8);
-    g.quadraticCurveTo(cx + fw + 4, top, cx, top - 1);
-    g.fill();
-  } else if (f.style === 'pigtails' || f.style === 'mop') {
-    // Pony (bei mop: lang und dicht bis über die Ohren)
-    const low = f.style === 'mop' ? 9 : 7;
-    g.beginPath();
-    g.ellipse(cx, cy - fh * 0.4, fw + (f.style === 'mop' ? 3 : 1), fh * 0.7, 0, Math.PI, Math.PI * 2);
-    g.fill();
-    g.fillRect(cx - fw + 1, cy - fh * 0.42, fw * 2 - 2, low - 3);
-    if (f.style === 'mop') {
-      g.fillRect(cx - fw - 3, cy - fh * 0.4, 4, 14);
-      g.fillRect(cx + fw - 1, cy - fh * 0.4, 4, 14);
-    }
-  }
-  // Haarsträhnen (dunkler)
-  g.fillStyle = 'rgba(0,0,0,0.25)';
-  for (let k = 0; k < 18; k++) g.fillRect(cx - fw + r() * fw * 2, top + r() * 8, 0.6, 2 + r() * 4);
-  // Brille
-  if (f.glasses) {
-    g.strokeStyle = '#1a1612';
-    g.lineWidth = 0.8;
-    for (const s of [-1, 1]) {
-      g.beginPath();
-      g.ellipse(cx + s * ex, ey + 0.3, 3.9, 3.2, 0, 0, Math.PI * 2);
-      g.stroke();
-    }
-    g.beginPath();
-    g.moveTo(cx - ex + 3.9, ey); g.lineTo(cx + ex - 3.9, ey); g.stroke();
-  }
+  faceFeatures(g, cx, cy, f, r, { oval: true });
+  hairFront(g, cx, cy, f, r);
   g.restore();
 }
 

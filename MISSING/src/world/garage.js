@@ -144,7 +144,7 @@ export function buildGarage(look) {
   box(CAB.d, t, CAB.w, steel, 0, CAB.h + 0.05, 0, cab);                          // Deckel
   box(CAB.d, 0.05, CAB.w, steel, 0, 0.025, 0, cab);                              // Sockel
   // zwei Türen vorne, mit dunklen Schlitzen oben und unten.
-  // Ist man im Schrank, werden sie ausgeblendet (man schaut dann durch die Schlitze im Bild).
+  // Ist man im Schrank, werden sie ausgeblendet und man schaut durch die Lamellen von innen.
   const cabDoors = new THREE.Group();
   cab.add(cabDoors);
   for (const side of [-1, 1]) {
@@ -157,6 +157,29 @@ export function buildGarage(look) {
     box(0.03, 0.14, 0.02, dark, CAB.d / 2 + 0.03, 1.05, side * 0.06, cabDoors);   // Griffe
   }
   colliders.push({ minX: CAB.x - CAB.d / 2, maxX: CAB.x + CAB.d / 2, minZ: CAB.z - CAB.w / 2, maxZ: CAB.z + CAB.w / 2 });
+  // Von innen: echte Lamellen in der Tür (bleiben fest an der Tür, wenn man sich umschaut).
+  // Schmale Spalten dazwischen - durch die sieht man hinaus.
+  const inSlats = new THREE.Group();
+  inSlats.visible = false;
+  cab.add(inSlats);
+  const slatMat = look.applyTo(new THREE.MeshBasicMaterial({ color: 0x0b0c0b }));
+  const slatEdge = look.applyTo(new THREE.MeshBasicMaterial({ color: 0x23251f }));
+  const sx = CAB.d / 2 - 0.005;
+  const slatGeo = new THREE.BoxGeometry(0.012, 0.024, CAB.w, 1, 1, 4);
+  const lipGeo = new THREE.BoxGeometry(0.003, 0.003, CAB.w, 1, 1, 4);
+  for (let y = 0.08; y < CAB.h + 0.04; y += 0.042) {
+    const sl = new THREE.Mesh(slatGeo, slatMat);
+    sl.position.set(sx, y, 0);
+    sl.rotation.z = -0.4;              // schräg gestellt, wie echte Lüftungslamellen
+    inSlats.add(sl);
+    const lip = new THREE.Mesh(lipGeo, slatEdge);   // Licht fängt sich an der Kante
+    lip.position.set(sx - 0.008, y + 0.012, 0);
+    inSlats.add(lip);
+  }
+  // Mittelsteg zwischen den beiden Türen und Rahmen
+  box(0.03, CAB.h, 0.02, slatMat, sx - 0.005, CAB.h / 2 + 0.05, 0, inSlats);
+  box(0.03, CAB.h, 0.05, slatMat, sx - 0.005, CAB.h / 2 + 0.05, -CAB.w / 2 + 0.03, inSlats);
+  box(0.03, CAB.h, 0.05, slatMat, sx - 0.005, CAB.h / 2 + 0.05, CAB.w / 2 - 0.03, inSlats);
 
   // --- Brechstange: liegt hinten links auf dem Boden, neben den Reifen ---
   const CROW = { x: -1.45, z: 2.75 };
@@ -279,7 +302,9 @@ export function buildGarage(look) {
     // Spieler im Schrank: Türen ausblenden, damit man hinaussehen kann
     setHidden(h) {
       cabDoors.visible = !h;
+      inSlats.visible = h && !this.noSlats;
     },
+    noSlats: false,     // nur für Bilder: ohne Lamellen
     // 0 = zu, 1 = ganz offen (das Tor rollt nach oben)
     setDoor(open) {
       doorOpen = Math.min(Math.max(open, 0), 1);

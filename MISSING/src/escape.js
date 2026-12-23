@@ -12,6 +12,8 @@
 // Wenn er herauskommt, macht er die Haustür hinter sich zu. Dann kann man sie mit
 // der Brechstange aufbrechen (laut!) und ins Haus gehen. Hat man den Gefangenen aus
 // dem Keller befreit und erreicht mit ihm die Straße -> geheimes Ende THE HERO.
+// Hat man im Haus seine Autoschlüssel genommen, kann man mit seinem Auto wegfahren
+// -> geheimes Ende STOLEN RIDE (mit dem Befreiten: THE HERO).
 import * as THREE from 'three';
 import { makeFigure } from './figure.js';
 
@@ -46,10 +48,11 @@ const PATROL = [
 ];
 
 export class YardEvents {
-  constructor({ yard, player, sound, look, setFade, onKill, onEnd, say, hostage, onEnterHouse }) {
+  constructor({ yard, player, sound, look, setFade, onKill, onEnd, say, hostage, onEnterHouse, hasKeys }) {
     this.say = say || (() => {});
     this.hostage = hostage;
     this.onEnterHouse = onEnterHouse;
+    this.hasKeys = hasKeys || (() => false);
     this.prompt = document.getElementById('prompt');
     this.yard = yard;
     this.player = player;
@@ -109,6 +112,7 @@ export class YardEvents {
     this.enterT = -1;
     this.fadeIn = 0;
     this.searchAt = null;
+    this.driveT = -1;
     this.yard.setBackDoor(0);
   }
 
@@ -150,8 +154,15 @@ export class YardEvents {
     return Math.hypot(p.x - b.x, p.z - b.z) < 1.3;
   }
 
+  // an der Fahrertür seines Autos
+  nearCar() {
+    const p = this.player.pos;
+    return Math.hypot(p.x - this.yard.carDoor.x, p.z - this.yard.carDoor.z) < 1.2;
+  }
+
   actionLabel() {
-    if (!this.running || this.intro > 0 || this.ending >= 0 || this.enterT >= 0 || this.state === 'caught') return '';
+    if (!this.running || this.intro > 0 || this.ending >= 0 || this.enterT >= 0 || this.driveT >= 0 || this.state === 'caught') return '';
+    if (this.hasKeys() && this.nearCar()) return 'drive away';
     if (this.nearFront()) {
       if (this.broken) return 'go inside';
       if (this.state === 'chase' || this.state === 'door' || this.closeT >= 0) return '';
@@ -165,6 +176,14 @@ export class YardEvents {
   action() {
     const label = this.actionLabel();
     if (!label) return;
+    if (label === 'drive away') {
+      this.driveT = 0;
+      this.player.frozen = true;
+      this.setPrompt('');
+      this.sound.carStart();
+      if (this.rescued) this.say('"Get in! Get in!"', 2);
+      return;
+    }
     if (label === 'go inside') {
       this.startEnter(this.nearFront() ? 'front' : 'back');
     } else if (label === 'pry door open') {
@@ -391,6 +410,22 @@ export class YardEvents {
     if (this.fadeIn > 0) {
       this.fadeIn -= dt;
       this.setFade(Math.max(0, this.fadeIn / 0.6));
+    }
+
+    // mit seinem Auto wegfahren
+    if (this.driveT >= 0) {
+      this.driveT += dt;
+      // einsteigen: tiefer, dann Motor, dann schwarz
+      p.cam.dy = -0.45 * Math.min(1, this.driveT / 0.8);
+      p.placeCamera();
+      if (this.driveT > 3.4) this.setFade(Math.min((this.driveT - 3.4) / 1.2, 1));
+      if (this.driveT >= 5.2) {
+        this.driveT = -1;
+        this.running = false;
+        this.setPrompt('');
+        this.onEnd(this.rescued ? 'hero' : 'ride');
+      }
+      return;
     }
 
     // ins Haus gehen

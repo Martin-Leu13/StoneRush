@@ -857,4 +857,102 @@ export class Sound {
     this.burst({ type: 'highpass', freq: 2500, q: 0.8, dur: 0.018, gain: 0.35 });
     this.burst({ type: 'bandpass', freq: 1200, q: 3, dur: 0.025, gain: 0.2, delay: 0.035 });
   }
+
+  // ---------- neue geheime Enden ----------
+
+  // Schlüsselbund klimpert
+  keys() {
+    if (!this.ctx) return;
+    for (let i = 0; i < 7; i++) {
+      this.burst({ type: 'bandpass', freq: 3800 + Math.random() * 2600, q: 9, dur: 0.06 + Math.random() * 0.05, gain: 0.09, delay: i * 0.045 + Math.random() * 0.03 });
+    }
+  }
+
+  // Auto: Tür, Anlasser orgelt, Motor springt an, fährt weg
+  carStart() {
+    if (!this.ctx) return;
+    this.carDoor(0);
+    for (let i = 0; i < 6; i++) this.burst({ type: 'lowpass', freq: 160, q: 2, dur: 0.12, gain: 0.35, delay: 0.9 + i * 0.14 });
+    const c = this.ctx, t = c.currentTime + 1.8;
+    const osc = c.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(30, t);
+    osc.frequency.linearRampToValueAtTime(58, t + 0.5);
+    osc.frequency.linearRampToValueAtTime(42, t + 1.4);
+    osc.frequency.linearRampToValueAtTime(70, t + 3.5);
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 260;
+    const env = c.createGain();
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.linearRampToValueAtTime(0.3, t + 0.3);
+    env.gain.setValueAtTime(0.3, t + 3.0);
+    env.gain.linearRampToValueAtTime(0.0001, t + 4.6);
+    osc.connect(lp).connect(env).connect(this.master);
+    osc.start(t);
+    osc.stop(t + 4.7);
+    this.burst({ type: 'bandpass', freq: 900, q: 0.8, dur: 0.6, gain: 0.12, delay: 3.0 });   // Kies spritzt
+  }
+
+  // Tür knallt zu, Riegel
+  slam() {
+    if (!this.ctx) return;
+    this.burst({ type: 'lowpass', freq: 120, q: 1, dur: 0.4, gain: 0.95 });
+    this.burst({ type: 'bandpass', freq: 600, q: 1.5, dur: 0.15, gain: 0.3 });
+    this.burst({ type: 'bandpass', freq: 2400, q: 6, dur: 0.05, gain: 0.25, delay: 0.35 });
+    this.burst({ type: 'bandpass', freq: 1500, q: 5, dur: 0.06, gain: 0.3, delay: 0.45 });
+  }
+
+  // er hämmert gegen die Tür
+  bang(vol = 1) {
+    if (!this.ctx) return;
+    this.burst({ type: 'lowpass', freq: 90, q: 1, dur: 0.3, gain: 0.9 * vol });
+    this.burst({ type: 'bandpass', freq: 380, q: 1.5, dur: 0.12, gain: 0.3 * vol });
+  }
+
+  // Telefon: Hörer ab, wählen, Stimme am anderen Ende
+  dial() {
+    if (!this.ctx) return;
+    this.burst({ type: 'bandpass', freq: 1500, q: 2, dur: 0.05, gain: 0.25 });
+    this.tone({ f0: 425, dur: 0.6, gain: 0.03, delay: 0.15 });
+    [0.9, 1.25, 1.6].forEach((d, i) => {
+      this.tone({ f0: [941, 697, 697][i], dur: 0.12, gain: 0.04, delay: d });
+      this.tone({ f0: [1336, 1209, 1209][i], dur: 0.12, gain: 0.04, delay: d });
+    });
+    for (const d of [2.3, 4.3]) this.tone({ f0: 440, dur: 1.0, gain: 0.03, delay: d });
+    for (let i = 0; i < 14; i++) {
+      this.swell({ type: 'bandpass', freq: 900 + Math.random() * 900, q: 2, attack: 0.05, hold: 0.08, release: 0.1, gain: 0.08, delay: 5.6 + i * 0.16 });
+    }
+  }
+
+  // Sirenen in der Ferne (level 0..1), läuft weiter, bis level 0
+  setSiren(level) {
+    if (!this.ctx) return;
+    const c = this.ctx;
+    if (!this.sirenGain) {
+      this.sirenGain = c.createGain();
+      this.sirenGain.gain.value = 0;
+      const bp = c.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 900;
+      bp.Q.value = 0.6;
+      bp.connect(this.sirenGain).connect(this.master);
+      // zwei Sirenen, leicht verschoben, Ton wandert auf und ab
+      for (const [base, rate] of [[760, 0.18], [700, 0.23]]) {
+        const o = c.createOscillator();
+        o.type = 'triangle';
+        o.frequency.value = base;
+        const lfo = c.createOscillator();
+        lfo.frequency.value = rate;
+        const lg = c.createGain();
+        lg.gain.value = 260;
+        lfo.connect(lg).connect(o.frequency);
+        const g = c.createGain();
+        g.gain.value = 0.5;
+        o.connect(g).connect(bp);
+        o.start(); lfo.start();
+      }
+    }
+    this.sirenGain.gain.setTargetAtTime(level * 0.12, c.currentTime, 0.4);
+  }
 }

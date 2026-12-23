@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="de">
+<head><meta charset="utf-8"><title>MISSING Neue-Enden-Test</title>
+<style>body{margin:0;background:#222;color:#eee;font:14px monospace}iframe{width:640px;height:360px;border:0;display:inline-block}#out{padding:8px;white-space:pre}</style>
+</head>
+<body>
+<!-- Die drei neuen geheimen Enden: STOLEN RIDE (Autoschlüssel), LOCKED IN (Kellertür), SIRENS (Notruf). -->
+<iframe id="keys" src="../index.html?test&house&light=0"></iframe>
+<iframe id="lock" src="../index.html?test&house&manin=0&light=0"></iframe>
+<iframe id="call" src="../index.html?test&house&light=0"></iframe>
+<pre id="out">läuft …</pre>
+<script>
+const out = document.getElementById('out');
+const results = [];
+const check = (name, ok, info = '') => results.push(`${ok ? 'OK  ' : 'FEHLER'} ${name} ${info}`);
+const wait = (ms) => new Promise(r => setTimeout(r, ms));
+const frame = (id) => { const w = document.getElementById(id).contentWindow; return { win: w, doc: w.document, g: w.__missing }; };
+const title = (doc) => doc.getElementById('end-title').textContent;
+const stepper = (g) => (sec, fn) => {
+  const { player, yard, yardEvents: ye, house, houseEvents: he } = g;
+  for (let i = 0; i < sec * 60 && g.getState() === 'playing'; i++) {
+    if (fn && fn()) return true;
+    player.update(1 / 60);
+    if (player.world === yard) ye.update(1 / 60); else he.update(1 / 60);
+    house.update(1 / 60);
+  }
+  return false;
+};
+
+async function run() {
+  await wait(3500);
+  // warten, bis alle Spiele geladen sind
+  for (let i = 0; i < 60 && [...document.querySelectorAll('iframe')].some((f) => !f.contentWindow.__missing); i++) await wait(250);
+
+  // --- 1. STOLEN RIDE: Autoschlüssel nehmen, raus, mit seinem Auto weg ---
+  {
+    const { doc, g } = frame('keys');
+    const { player, yard, yardEvents: ye, house, houseEvents: he } = g;
+    const step = stepper(g);
+    check('Schlüssel hängen am Brett', !he.hasKeys);
+    player.pos.set(house.keyRack.x, 0, house.keyRack.z);
+    check('Label "take the car keys"', he.actionLabel() === 'take the car keys', `"${he.actionLabel()}"`);
+    he.action();
+    step(0.5);
+    check('Schlüssel genommen', he.hasKeys && /car keys/.test(doc.getElementById('subtitle').textContent), `"${doc.getElementById('subtitle').textContent}"`);
+    check('kein zweites Mal', he.actionLabel() !== 'take the car keys', `"${he.actionLabel()}"`);
+    // zur Haustür hinaus
+    const front = house.exits.find((e) => e.name === 'front');
+    player.pos.set(front.x, 0, front.z);
+    he.action();
+    step(1.2);
+    check('draußen im Hof', player.world === yard, '');
+    ye.comeOut = 999;
+    player.pos.set(yard.carDoor.x, 0, yard.carDoor.z);
+    check('Label "drive away" am Auto', ye.actionLabel() === 'drive away', `"${ye.actionLabel()}"`);
+    ye.action();
+    step(7);
+    check('weggefahren -> STOLEN RIDE', g.getState() === 'ended' && title(doc) === 'STOLEN RIDE', `(${g.getState()}, "${title(doc)}")`);
+    check('auf dem Titelbild gezählt (x/8)', /STOLEN RIDE/.test(doc.getElementById('secrets').textContent) && /\/8\)/.test(doc.getElementById('secrets').textContent),
+      doc.getElementById('secrets').textContent);
+  }
+
+  // --- 2. LOCKED IN: er ist im Keller, du schlägst oben die Tür zu ---
+  {
+    const { doc, g } = frame('lock');
+    const { player, house, houseEvents: he } = g;
+    const step = stepper(g);
+    const fg = he.fig.group.position;
+    fg.set(-14.6, house.floorAt(-14.6, -1.6), -1.6);
+    he.state = 'wait'; he.t = 0; he.waitFor = 9999; he.goal = {};
+    player.pos.set(-15.6, 0, -11.0);
+    check('ohne ihn unten keine Kellertür', (() => { const z = fg.z; fg.z = -13; const l = he.actionLabel(); fg.z = z; return l !== 'slam the cellar door'; })());
+    check('Label "slam the cellar door"', he.actionLabel() === 'slam the cellar door', `"${he.actionLabel()}"`);
+    he.action();
+    check('Tür zu', !house.cellarDoorOpen && he.state === 'locked');
+    const p = { x: -15.6, z: -10.6 };
+    house.collide(p, 0.3);
+    check('Tür lässt niemanden durch', p.z <= -10.6, `(z ${p.z.toFixed(2)})`);
+    check('er sieht nicht mehr hoch', !house.clearLine(-15.6, -9.0, -15.6, -11.5));
+    step(7);
+    check('eingesperrt -> LOCKED IN', g.getState() === 'ended' && title(doc) === 'LOCKED IN', `(${g.getState()}, "${title(doc)}")`);
+  }
+
+  // --- 3. SIRENS: Notruf, dann durchhalten ---
+  {
+    const { doc, g } = frame('call');
+    const { player, house, houseEvents: he } = g;
+    const step = stepper(g);
+    player.pos.set(house.phone.x, 0, house.phone.z);
+    check('Label "call for help"', he.actionLabel() === 'call for help', `"${he.actionLabel()}"`);
+    he.action();
+    let heard911 = false;
+    step(12, () => { if (/911, what/.test(doc.getElementById('subtitle').textContent)) heard911 = true; return false; });
+    check('Notruf: "911, what is your emergency?"', heard911);
+    check('Polizei ist unterwegs', g.getPolice() > 40, `(noch ${g.getPolice().toFixed(1)} s)`);
+    check('Telefon nur einmal', he.actionLabel() !== 'call for help', `"${he.actionLabel()}"`);
+    g.setPolice(9);
+    g.updatePolice(0.1);
+    check('Blaulicht kurz vorher', doc.getElementById('police').style.display === 'block');
+    g.setPolice(0.05);
+    g.updatePolice(0.1);
+    check('durchgehalten -> SIRENS', g.getState() === 'ended' && title(doc) === 'SIRENS', `(${g.getState()}, "${title(doc)}")`);
+    check('Blaulicht wieder aus', doc.getElementById('police').style.display === 'none');
+  }
+
+  out.textContent = results.join('\n');
+}
+run().catch((e) => { out.textContent = 'Absturz: ' + e.stack; });
+</script>
+</body>
+</html>
