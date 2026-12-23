@@ -433,3 +433,4 @@ body.touch #hint {
   #intro-card { font-size: 1.1em; letter-spacing: 0.3em; }
   #intro-card.presents { font-size: 1em; letter-spacing: 0.4em; }
 }
+#intro-card .vextail { color: #f2c318; text-shadow: 0 0 12px rgba(242, 195, 24, 0.35); }

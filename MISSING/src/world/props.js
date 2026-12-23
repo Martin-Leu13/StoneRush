@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { tex } from './textures.js';
 
+const ROAD_HALF = 7;             // wie in world.js: Asphalt geht bis x = 7
+
 let mats;
 
 function materials(ctx) {
@@ -66,7 +68,7 @@ function addLamps(ctx) {
   });
 }
 
-// Leitplanke rechts, mit Lücken. Wie eine echte: gewelltes W-Profil aus verzinktem Stahl
+// Leitplanke rechts, direkt am Rand der Straße (zwischen Asphalt und Kies), mit Lücken. Wie eine echte: gewelltes W-Profil aus verzinktem Stahl
 // auf Stahlpfosten mit Abstandshaltern, Schrauben, orange Reflektoren, Rost und Dreck.
 // Die Enden sind in den Boden gebogen, eine Stelle ist verbeult (da ist mal jemand reingefahren).
 const RAIL_Y = 0.45;            // Unterkante der Planke (Oberkante ca. 0,76 m)
@@ -103,7 +105,7 @@ function railGeo(len, stepLen) {
 }
 
 function addGuardrail(ctx) {
-  const x = 8.9;
+  const x = ROAD_HALF + 0.25;        // Planke steht am Asphaltrand, Pfosten im Kies
   const railMat = ctx.M({ map: tex.guardrail(), color: 0x8c8c8a });
   const postMat = ctx.M({ map: tex.metal(), color: 0x7a7c7e });
   const blockMat = ctx.M({ map: tex.metal(), color: 0x55524c });

@@ -29,7 +29,8 @@ export function runIntro({ sound, touch }) {
     await wait(1800);
 
     for (const [text, cls] of [['INSPIRED BY REAL STORIES', 'story'], ['VEXTAIL PRESENTS', 'presents']]) {
-      card.textContent = text;
+      // VEXTAIL in Gelb
+      card.innerHTML = text.replace('VEXTAIL', '<span class="vextail">VEXTAIL</span>');
       card.className = cls;
       sound.introHit(cls === 'presents');
       card.classList.add('show');
