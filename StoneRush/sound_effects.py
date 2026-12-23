@@ -39,7 +39,7 @@ GAME_SOUNDS = ["jump", "swim", "dash", "hurt", "block_break", "slime_splat", "sl
                "bubble_pop", "shield_up", "boom_small", "blast", "powerup", "splash", "level_complete", "dizzy",
                "swoosh", "minion_shot", "minion_boom", "land", "wall_bonk", "slime_hop", "shot_pop",
                "stone_scrape", "portal_open", "shockwave", "twinkle", "rumble", "nova", "boss_alert",
-               "slimer_laugh"]
+               "slimer_laugh", "lotus_pop"]
 # Die Töne der Menüs (main.py lädt sie gleich am Anfang)
 UI_SOUNDS = ["click", "tick", "locked", "game_over", "place_pop"]
 

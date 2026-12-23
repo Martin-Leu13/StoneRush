@@ -109,7 +109,12 @@ class Lotus(GameObject):
             self.position.y = min(body[1] for _, _, body in hits) - self.height + inset
             self.velocity.y = 0.0
 
+    def _here(self):
+        """Seine Mitte, da wo er gerade ist (beim Springen hoch über dem Wasser)"""
+        return self.position.x + self.width / 2, self.position.y + self.height / 2
+
     def _center(self):
+        """Seine Mitte zu Hause (unter Wasser) - fürs Auslösen des Sprungs"""
         return self.position.x + self.width / 2, self.rest_y + self.height / 2
 
     def _player_near(self):
@@ -145,10 +150,11 @@ class Lotus(GameObject):
         return self.bounds.inflate(-2 * self.HITBOX_INSET, -2 * self.HITBOX_INSET)
 
     def die(self):
-        """Gerammt: Plopp, Blütenblätter fliegen (kein Wasserspritzer: er ist ja gerade draußen)"""
+        """Gerammt: sein eigenes Plopp (lotus_pop), Blütenblätter fliegen - genau da, wo er gerade ist
+        (kein Wasserspritzer: er ist ja gerade draußen)"""
         if not self.is_dead:
-            x, y = self._center()
-            sound_effects.play_at("guard_poof", x, y, volume=0.5, limit=3)
+            x, y = self._here()
+            sound_effects.play_at("lotus_pop", x, y, volume=0.6, limit=3)
             self._burst()
         self.is_dead = True  # kein Wasserspritzer: er ist ja gerade draußen, nicht im Wasser
 
@@ -176,7 +182,7 @@ class Lotus(GameObject):
         gerade draußen, nicht im Wasser"""
         if self.particle_system is None:
             return
-        x, y = self._center()
+        x, y = self._here()
         colors = self.petal_colors()
         for _ in range(24):
             angle = random.uniform(0, 2 * math.pi)

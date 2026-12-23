@@ -56,7 +56,9 @@ Und alles andere im Spiel:
   shot_fire      rote Kugeln (Shooter, Lord Slimer, Wall Demon)
   spark_shot     elektrische Kugeln (THE CORRUPTOR, Mumien-Sphere)
   leaf_shot      Rasiermesser-Blatt der Wild Empress        crystal_shot  Splitter des Super Crystal
-  guard_poof     Waldwächter / Lotus erledigt (Plopp, Blätter, Zauber-Töne)
+  guard_poof     Waldwächter erledigt (Plopp, Blätter, Zauber-Töne)
+  lotus_pop      ein Lotus (die Seerose) wird gerammt: nasses Plopp, der Stängel knackt, Blütenblätter
+                 flattern, Wasser tropft, ein letztes Blubb
   crystal_shatter  ein Kristall zerspringt (Glas klirrt)
   boss_hit       ein Boss wird gerammt                     bubble_pop  seine Schutzblase platzt
   shield_up      die Schutzblase baut sich wieder auf      boom_small  kleine Explosion (Boss bricht zusammen)
@@ -1305,7 +1307,7 @@ def crystal_shot():
 
 
 def guard_poof():
-    """Ein Waldwächter (oder Lotus) ist erledigt: ein weicher, tiefer Puff, die Luft saust weg, Blätter
+    """Ein Waldwächter ist erledigt: ein weicher, tiefer Puff, die Luft saust weg, Blätter
     rascheln davon, Zauber-Töne fallen nach unten und funkeln im Hall nach"""
     total = 0.9
     out = 0.8 * sub(total, 180, 60, 0.06, 0.07) + 0.35 * crack(total, 0.006, 1200)
@@ -1315,6 +1317,23 @@ def guard_poof():
         place(out, _off(_on(bell(f, 0.45, taus=(0.22, 0.12, 0.06, 0.03))), 0.15), 0.05 + 0.065 * i, 0.25)
     sparkle = svf(noise(total), 7000.0, mode="high") * decay(total, 0.3) * np.clip(times(total) / 0.05, 0, 1)
     return reverb(out + 0.08 * sparkle, wet=0.3, size=1.1, feedback=0.82, tail=0.6)
+
+
+def lotus_pop():
+    """Ein Lotus (die Seerose) wird gerammt: ein saftiges, nasses Plopp, der Stängel knackt, die Blütenblätter
+    flattern raschelnd davon, Wasser tropft von ihm herunter - und ein letztes, trauriges Blubb"""
+    total = 0.85
+    out = np.zeros(samples(total))
+    pop = sine(glide(260, 820, 0.035, total=0.25)) * decay(0.25, 0.04)  # das Plopp (wie ein nasser Korken)
+    place(out, _on(pop, 0.001), 0.0, 0.9)
+    place(out, svf(crack(0.2, 0.008, 2600), 1800.0, q=1.2, mode="band"), 0.008, 0.55)  # der Stängel knackt
+    place(out, goo(0.22, 1800, 500, rate=30, depth=0.45, q=4.0) * decay(0.22, 0.06), 0.01, 0.5)  # saftig
+    rustle = svf(noise(0.5), glide(4200, 2200, 0.5), q=1.1, mode="band") * stutter(0.5, 46, 0.45)
+    place(out, rustle * decay(0.5, 0.13) * np.clip(times(0.5) / 0.02, 0, 1), 0.02, 0.32)  # Blütenblätter flattern
+    drops = scatter(total, 12, lambda: drop(rng.uniform(700, 1700)), start=0.07, spread=0.17, gain=(0.2, 0.5))
+    place(out, gloop(0.3, 520, 170, 1600, 300, rate=26), 0.2, 0.42)  # das letzte Blubb (nach unten)
+    mix = drive(out + 0.6 * drops + 0.45 * sub(total, 150, 60, 0.05, 0.06), 1.3)
+    return reverb(mix, wet=0.24, size=0.9, feedback=0.78, tail=0.45)
 
 
 def crystal_shatter():
@@ -1789,6 +1808,7 @@ SOUNDS = [  # Name, Funktion, wie laut (Spitze 0..1)
     ("rumble", rumble, 0.92),
     ("twinkle", twinkle, 0.6),
     ("boss_alert", boss_alert, 1.0),
+    ("lotus_pop", lotus_pop, 0.7),  # (ganz am Ende: alle Töne davor bleiben genau gleich)
 ]
 
 
