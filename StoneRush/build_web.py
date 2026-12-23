@@ -8,6 +8,7 @@ Bauen + am PC testen:    .venv\\Scripts\\python build_web.py --test   (dann http
 Ergebnis:
   build/web/              -> diesen ganzen Ordner auf den Webspace hochladen (z.B. als Ordner "stonerush")
   build/stonerush_web.zip -> dasselbe als ZIP, z.B. zum Hochladen auf itch.io
+  build/web/rockrush_loading.gif -> Lade-GIF für die Website (aus web_extras/, macht make_loading_gif.py)
   build/web/einbinden.html -> Beispielseite: so baut man das Spiel in eine eigene Webseite ein
                               (mit dem Code zum Kopieren)
 
@@ -17,6 +18,7 @@ import argparse
 import functools
 import http.server
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -33,7 +35,8 @@ EXCLUDE_SCRIPTS = {"level_editor.py", "build_web.py", "extract_blocks.py", "proc
                    "make_space.py",  # braucht numpy (nur am PC: rechnet assets/space_sky.png aus)
                    "make_sounds.py",  # braucht numpy (nur am PC: rechnet assets/sounds/*.wav aus)
                    "music_fix.py",  # braucht 'wave' (gibt es im Browser nicht) - die .ogg sind schon korrigiert
-                   "make_font_ja.py"}  # braucht die Schrift-Datei in fonts/ (nur am PC: schreibt screens/pixel_font_ja.py)
+                   "make_font_ja.py",  # braucht die Schrift-Datei in fonts/ (nur am PC: schreibt screens/pixel_font_ja.py)
+                   "make_loading_gif.py"}  # (nur am PC: macht web_extras/rockrush_loading.gif)
 # Ordner mit Spiel-Code
 CODE_PACKAGES = ["entities", "screens", "systems", "world"]
 # Musik: wird für den Browser in das viel kleinere OGG-Format umgewandelt
@@ -211,7 +214,9 @@ MOBILE_CSS = """
     }}
 </style>
 """
-ROTATE_HINT = '<div id="rotate-hint"><span>&#x21bb; Turn your phone sideways for a bigger view</span></div>'
+VIEWPORT = ('<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, '
+            'user-scalable=no">\n')
+ROTATE_HINT = '<div id="rotate-hint"><span>&#x21bb; Turn your device sideways for a bigger view</span></div>'
 
 # Ist das Spiel in eine andere Webseite eingebettet (iframe), sollen Pfeiltasten und Leertaste
 # nur das Spiel steuern und nicht die Webseite drumherum scrollen
@@ -491,7 +496,10 @@ def patch_page():
     import main
     css = MOBILE_CSS.format(aspect=f"{config.WINDOW_WIDTH / config.WINDOW_HEIGHT:.5f}",
                             side_color="#%02x%02x%02x" % main.SIDE_BAR_COLOR)
-    html = html.replace("</head>", css + NO_SCROLL_KEYS + WEB_MUSIC + WEB_FULLSCREEN + "</head>", 1)
+    # pygbag schreibt zwei viewport-Angaben, die zweite ohne Breite - Safari (iPhone, iPad) nimmt die
+    # letzte. Eine einzige, klare Angabe: so breit wie das Gerät, kein Zoomen beim Spielen
+    html = re.sub(r'<meta name="viewport"[^>]*>\s*', "", html)
+    html = html.replace("</head>", VIEWPORT + css + NO_SCROLL_KEYS + WEB_MUSIC + WEB_FULLSCREEN + "</head>", 1)
     html = html.replace("<body>", "<body>\n" + ROTATE_HINT, 1)
     with open(path, "w", encoding="utf-8") as f:
         f.write(html)
@@ -541,6 +549,9 @@ def main():
     run_pygbag(icon_path)
     patch_page()
     make_embed_page()
+    loading_gif = os.path.join(ROOT, "web_extras", "rockrush_loading.gif")  # Lade-GIF für die Website
+    if os.path.exists(loading_gif):  # (machen: make_loading_gif.py)
+        shutil.copy2(loading_gif, OUT_DIR)
     make_zip()
 
     size = sum(os.path.getsize(os.path.join(d, f)) for d, _, files in os.walk(OUT_DIR) for f in files)

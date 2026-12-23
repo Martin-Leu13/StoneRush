@@ -165,12 +165,18 @@ def _finger(event):
 
 
 def _is_touch_device():
-    """Im Browser auf Handy/Tablet (Finger als Haupt-Zeigegerät)?"""
+    """Im Browser auf Handy/Tablet (Finger als Haupt-Zeigegerät)? Auch ein iPad mit Tastatur-Trackpad:
+    dann meldet der Browser die Maus als Haupt-Zeigegerät und gibt sich als Mac aus ("MacIntel") - ein
+    echter Mac hat aber keinen Touchscreen (maxTouchPoints 0)"""
     if not config.IS_WEB:
         return False
     try:
         import platform  # in der Web-Version (pygbag) kommt man hierüber an den Browser
-        return bool(platform.window.matchMedia("(pointer: coarse)").matches)
+        window = platform.window
+        if window.matchMedia("(pointer: coarse)").matches:
+            return True
+        navigator = window.navigator
+        return str(navigator.platform) == "MacIntel" and int(navigator.maxTouchPoints or 0) > 1
     except Exception:
         return False
 

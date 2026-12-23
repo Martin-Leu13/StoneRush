@@ -5,7 +5,8 @@ Bauen:                 python build_web.py
 Bauen + am PC testen:  python build_web.py --test   (öffnet den Browser)
 
 Ergebnis:
-  build/web/              -> das fertige Spiel (index.html, missing-....js, cover.png)
+  build/web/              -> das fertige Spiel (index.html, missing-....js, cover.png,
+                             missing_loading.gif = Lade-GIF, macht tools/make_loading_gif.py)
   build/missing_web.zip   -> dasselbe als ZIP, z.B. für itch.io
   ../StoneRush/build/website/missing/
                           -> wird automatisch mit build/web aktualisiert. Auf der Startseite
@@ -155,6 +156,9 @@ def main():
     with open(os.path.join(OUT_DIR, "index.html"), "w", encoding="utf-8", newline="\n") as f:
         f.write(make_page(js_name))
     shutil.copy2(COVER, os.path.join(OUT_DIR, "cover.png"))
+    loading_gif = os.path.join(ROOT, "web_extras", "missing_loading.gif")  # Lade-GIF für die Website
+    if os.path.exists(loading_gif):  # (machen: python tools/make_loading_gif.py)
+        shutil.copy2(loading_gif, OUT_DIR)
     shutil.rmtree(STAGE_DIR, ignore_errors=True)
     make_zip()
 
