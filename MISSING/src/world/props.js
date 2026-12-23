@@ -68,9 +68,9 @@ function addLamps(ctx) {
   });
 }
 
-// Leitplanke rechts, direkt am Rand der Straße (zwischen Asphalt und Kies), durchgehend ohne Lücken. Wie eine echte: gewelltes W-Profil aus verzinktem Stahl
+// Leitplanke rechts, direkt am Rand der Straße (zwischen Asphalt und Kies), mit Lücken. Wie eine echte: gewelltes W-Profil aus verzinktem Stahl
 // auf Stahlpfosten mit Abstandshaltern, Schrauben, Rost und Dreck.
-// Die beiden Enden (weit weg) sind in den Boden gebogen, eine Stelle ist verbeult (da ist mal jemand reingefahren).
+// Die Enden sind in den Boden gebogen, eine Stelle ist verbeult (da ist mal jemand reingefahren).
 const RAIL_Y = 0.45;            // Unterkante der Planke (Oberkante ca. 0,76 m)
 const POST_GAP = 1.905;         // echter Pfostenabstand
 
@@ -104,25 +104,57 @@ function railGeo(len, stepLen) {
   });
 }
 
+// Ende der Planke: wächst nahtlos aus dem Stück heraus (gleicher Querschnitt an der Naht)
+// und biegt sich dann weich nach unten in den Boden und etwas von der Straße weg.
+const END_LEN = 4;
+function bentEnd(dir) {
+  const geo = railGeo(END_LEN, 0.4);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const t = pos.getZ(i) / END_LEN;        // 0 an der Naht, 1 ganz am Ende
+    const k = t * t;
+    pos.setX(i, pos.getX(i) + k * 0.32);
+    pos.setY(i, pos.getY(i) - k * (RAIL_Y + 0.36));
+    pos.setZ(i, dir > 0 ? pos.getZ(i) : -pos.getZ(i));
+  }
+  if (dir < 0) {
+    // gespiegelt -> Dreiecke umdrehen, sonst sieht man die Innenseite
+    const idx = geo.index;
+    if (idx) {
+      for (let i = 0; i < idx.count; i += 3) { const a = idx.getX(i + 1); idx.setX(i + 1, idx.getX(i + 2)); idx.setX(i + 2, a); }
+    } else {
+      for (const name of Object.keys(geo.attributes)) {
+        const at = geo.attributes[name], n = at.itemSize;
+        for (let i = 0; i < at.count; i += 3) {
+          for (let c = 0; c < n; c++) { const a = at.array[(i + 1) * n + c]; at.array[(i + 1) * n + c] = at.array[(i + 2) * n + c]; at.array[(i + 2) * n + c] = a; }
+        }
+      }
+    }
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function addGuardrail(ctx) {
   const x = ROAD_HALF + 0.25;        // Planke steht am Asphaltrand, Pfosten im Kies
   const railMat = ctx.M({ map: tex.guardrail(), color: 0x8c8c8a });
   const postMat = ctx.M({ map: tex.metal(), color: 0x7a7c7e });
   const blockMat = ctx.M({ map: tex.metal(), color: 0x55524c });
   const boltMat = ctx.M({ color: 0x3a3a38 });
-  const endGeo = railGeo(4, 1);                          // Ende nach +z
-  const endGeoBack = railGeo(4, 1).translate(0, 0, -4);  // Ende nach -z
+  const endGeo = bentEnd(1);       // Ende nach +z
+  const endGeoBack = bentEnd(-1);  // Ende nach -z
   const posts = [];
-  const dentAt = { z: -6.5 };               // wo die Beule ist (kurz hinter der Haltestelle)
-  const FROM = -290, TO = 290, PIECE = 40;   // durchgehend: die Stücke stoßen nahtlos aneinander
+  const dentAt = { section: 5, z: 0 };       // wo die Beule ist (kurz hinter der Haltestelle)
 
-  for (let start = FROM; start < TO; start += PIECE) {
-    const len = Math.min(PIECE, TO - start);
+  let section = 0;
+  for (let start = -290; start < 290; start += 52, section++) {
+    const len = 40;
     const zc = start + len / 2;
-    const dented = dentAt.z >= start && dentAt.z < start + len;
+    const dented = section === dentAt.section;
     const geo = railGeo(len, dented ? 0.25 : 2);
     if (dented) {
       // Beule: Planke nach hinten gedrückt und etwas verdreht
+      dentAt.z = start + 23.5;
       const pos = geo.attributes.position;
       for (let i = 0; i < pos.count; i++) {
         const dz = (start + pos.getZ(i) - dentAt.z) / 0.9;
@@ -136,21 +168,19 @@ function addGuardrail(ctx) {
     rail.position.set(x, RAIL_Y, start);
     ctx.scene.add(rail);
     ctx.box(x, zc, 0.2, len);
-  }
 
-  // nur ganz am Anfang und ganz am Ende: in den Boden gebogen, leicht von der Straße weg gedreht
-  for (const [z0, dir] of [[FROM, -1], [TO, 1]]) {
-    const end = new THREE.Mesh(dir > 0 ? endGeo : endGeoBack, railMat);
-    end.position.set(x, RAIL_Y, z0);
-    end.rotation.order = 'YXZ';
-    end.rotation.y = dir * 0.09;
-    end.rotation.x = dir * 0.19;
-    ctx.scene.add(end);
-  }
+    // Enden: in den Boden gebogen, leicht von der Straße weg gedreht
+    for (const [z0, dir] of [[start, -1], [start + len, 1]]) {
+      const end = new THREE.Mesh(dir > 0 ? endGeo : endGeoBack, railMat);
+      end.position.set(x, RAIL_Y, z0);
+      ctx.scene.add(end);
+      ctx.box(x + 0.1, z0 + dir * 1.6, 0.3, 3.2);
+    }
 
-  for (let z = FROM + 0.6; z <= TO - 0.5; z += POST_GAP) {
-    const nearDent = Math.exp(-(((z - dentAt.z) / 1.4) ** 2));
-    posts.push({ z, tilt: (((posts.length * 7919) % 100) / 100 - 0.5) * 0.06 + nearDent * 0.35, push: nearDent * 0.12 });
+    for (let z = start + 0.6; z <= start + len - 0.5; z += POST_GAP) {
+      const nearDent = dented ? Math.exp(-(((z - dentAt.z) / 1.4) ** 2)) : 0;
+      posts.push({ z, tilt: (((posts.length * 7919) % 100) / 100 - 0.5) * 0.06 + nearDent * 0.35, push: nearDent * 0.12 });
+    }
   }
 
   // Pfosten (Stahl), Abstandshalter, Schrauben - alles als Instanzen
