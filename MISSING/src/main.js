@@ -58,7 +58,7 @@ const roadEvents = new RoadEvents({
   world, scene, player, sound, look, watcher, say,
   // vom Bus angefahren: die Silhouette verschwindet, gleich kommt das geheime Ende
   onRunOver: () => { unsay(); touch.hide(); watcher.reset(); watcher.timer = 9999; },
-  onSecret: () => ended('bus'),
+  onSecret: (which) => ended(which || 'bus'),
 });
 roadEvents.setFade = setFade;
 let introStarted = false;
@@ -92,6 +92,7 @@ const garageEvents = new GarageEvents({
   onKill: (fig) => killed(fig),
   onEscape: () => enterYard(),
   onCrowbar: showCrowbar,
+  onSecret: (which) => ended(which),
 });
 
 // Draußen im Hof
@@ -99,7 +100,7 @@ const yard = buildYard(look);
 const yardEvents = new YardEvents({
   yard, player, sound, look, setFade,
   onKill: (fig) => killed(fig),
-  onEnd: () => ended(),
+  onEnd: (which) => ended(which || 'escape'),
 });
 
 function enterYard() {
@@ -183,14 +184,19 @@ const endText = document.getElementById('end-text');
 const ENDINGS = {
   escape: { kind: '', title: 'YOU GOT OUT', sub: 'To be continued...' },
   bus: { kind: 'SECRET ENDING', title: 'LAST STOP', sub: 'Bus 14 never stops twice.' },
+  home: { kind: 'SECRET ENDING', title: 'THE LONG WAY HOME', sub: 'You never looked back. Maybe that is why you made it.' },
+  hide: { kind: 'SECRET ENDING', title: 'HIDE AND SEEK', sub: 'Three days later, a dog found you in the cabinet. Alive.' },
+  ghost: { kind: 'SECRET ENDING', title: 'GHOST', sub: 'He never saw you leave. He is still searching the yard.' },
 };
+
+const SECRET_COUNT = Object.values(ENDINGS).filter((e) => e.kind).length;
 
 // gefundene geheime Enden (bleiben gespeichert) auf dem Titelbild zeigen
 function showSecrets() {
   let found = [];
   try { found = JSON.parse(localStorage.getItem('missing_secrets') || '[]'); } catch { /* egal */ }
   document.getElementById('secrets').textContent = found.length
-    ? 'Secret endings found: ' + found.map(k => ENDINGS[k] ? ENDINGS[k].title : k).join(', ')
+    ? `Secret endings found (${found.length}/${SECRET_COUNT}): ` + found.map(k => ENDINGS[k] ? ENDINGS[k].title : k).join(', ')
     : '';
 }
 showSecrets();

@@ -120,6 +120,8 @@ function buildBus(look) {
   return { group: g, doorway, doors, L, W };
 }
 
+const HOME_Z = 150;      // so weit zurück (dem Bus nach) -> geheimes Ende
+
 export class RoadEvents {
   constructor({ world, scene, player, sound, look, watcher, say, onRunOver, onSecret }) {
     this.onRunOver = onRunOver || (() => {});   // gerade erwischt
@@ -159,6 +161,7 @@ export class RoadEvents {
     this.t = 0;
     this.busT = -1;
     this.hit = -1;          // >= 0: vom Bus erwischt (Sekunden seitdem)
+    this.home = -1;         // >= 0: geht nach Hause (geheimes Ende), Sekunden seitdem
     this.honked = false;
     this.player.cam.roll = 0;
     this.player.cam.shake = 0;
@@ -279,7 +282,7 @@ export class RoadEvents {
       this.hit = -2;    // fertig
       if (this.flash) this.flash.style.display = 'none';
       c.shake = 0;
-      this.onSecret();
+      this.onSecret('bus');
     }
   }
 
@@ -374,12 +377,34 @@ export class RoadEvents {
       this.updateHit(dt);
       return;
     }
+    this.updateHome(dt);
     this.updatePhone(dt);
     this.updateLamps();
     // Angst-Grollen, wenn er da ist
     const w = this.watcher;
     const dread = w.group.visible ? (w.state === 'leaving' ? 0.7 : 1) : (this.phone === 'call' ? 0.8 : 0);
     this.sound.setDread(dread);
+  }
+
+  // Geheimes Ende "THE LONG WAY HOME": wer dem Bus hinterher geht (zurück, +z),
+  // weit weg von der Haltestelle, geht einfach nach Hause.
+  updateHome(dt) {
+    const p = this.player;
+    if (this.home === -1) {
+      if (p.pos.z > HOME_Z && !p.frozen) {
+        this.home = 0;
+        this.say('...Forget the bus. I\'m walking home.', 4);
+        this.watcher.grabAfter = 999;       // er holt dich nicht mehr
+      }
+      return;
+    }
+    if (this.home < 0) return;
+    this.home += dt;
+    if (this.home > 3) this.setFade(Math.min((this.home - 3) / 2.5, 1));
+    if (this.home >= 6) {
+      this.home = -2;
+      this.onSecret('home');
+    }
   }
 
   // Straße verlassen (Sack): Anzeigen weg

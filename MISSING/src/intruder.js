@@ -20,7 +20,8 @@ const angleTo = (a, b) => {
 };
 
 export class GarageEvents {
-  constructor({ garage, player, sound, look, onKill, onEscape, onCrowbar, setFade, say }) {
+  constructor({ garage, player, sound, look, onKill, onEscape, onCrowbar, setFade, say, onSecret }) {
+    this.onSecret = onSecret || (() => {});
     this.say = say || (() => {});
     this.garage = garage;
     this.player = player;
@@ -77,6 +78,9 @@ export class GarageEvents {
     this.haveCrowbar = false;
     this.garage.setCrowbar(true);
     this.visits = 0;         // wie oft er schon drin war
+    this.hideStreak = 0;     // so viele Besuche hintereinander nur im Schrank verbracht
+    this.visitHidden = false;
+    this.secretT = -1;       // >= 0: geheimes Ende läuft
     this.unlocked = false;   // erst beim 2. Mal vergisst er das Schloss
     this.knifeScare = 0;     // 0 = noch nicht, >0 = läuft, -1 = vorbei
     this.garage.setBulb(1);
@@ -120,6 +124,8 @@ export class GarageEvents {
     } else {
       this.garage.setHidden(false);
       this.hidden = false;
+      this.hideStreak = 0;        // rausgekommen: zählt nicht mehr
+      this.visitHidden = false;
       p.frozen = false;
       p.lookLimit = null;
       p.pos.set(cab.outside.x, 0, cab.outside.z);
@@ -345,6 +351,7 @@ export class GarageEvents {
           this.state = 'opening';
           this.t = 0;
           this.visits++;
+          this.visitHidden = this.hidden;
           this.garage.setBulb(1);
           if (this.knifeScare > 0) this.knifeScare = 2.6;
           if (!this.unlocked) this.sound.lockClick();   // er schließt auf
@@ -411,8 +418,26 @@ export class GarageEvents {
             this.say('*click* ...He locked it again.', 3.5);
           }
           this.state = 'away';
+          // den ganzen Besuch im Schrank geblieben?
+          if (this.visitHidden && this.hidden) this.hideStreak++;
+          if (this.hideStreak >= 3) {
+            this.secretT = 0;
+            this.state = 'gone';
+            this.say('...He didn\'t come back. Hours. Then days.', 6);
+            break;
+          }
           // nach dem 1. Besuch kommt er bald wieder, später seltener
           this.timer = this.visits < 2 ? rand(20, 28) : rand(35, 55);
+        }
+        break;
+
+      case 'gone':
+        // geheimes Ende "HIDE AND SEEK": er kommt nie wieder
+        this.secretT += dt;
+        if (this.secretT > 3) this.setFade(Math.min((this.secretT - 3) / 3, 1));
+        if (this.secretT >= 6.5 && this.secretT < 99) {
+          this.secretT = 99;
+          this.onSecret('hide');
         }
         break;
 

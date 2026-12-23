@@ -69,7 +69,7 @@ function addLamps(ctx) {
 }
 
 // Leitplanke rechts, direkt am Rand der Straße (zwischen Asphalt und Kies), mit Lücken. Wie eine echte: gewelltes W-Profil aus verzinktem Stahl
-// auf Stahlpfosten mit Abstandshaltern, Schrauben, orange Reflektoren, Rost und Dreck.
+// auf Stahlpfosten mit Abstandshaltern, Schrauben, Rost und Dreck.
 // Die Enden sind in den Boden gebogen, eine Stelle ist verbeult (da ist mal jemand reingefahren).
 const RAIL_Y = 0.45;            // Unterkante der Planke (Oberkante ca. 0,76 m)
 const POST_GAP = 1.905;         // echter Pfostenabstand
@@ -110,7 +110,6 @@ function addGuardrail(ctx) {
   const postMat = ctx.M({ map: tex.metal(), color: 0x7a7c7e });
   const blockMat = ctx.M({ map: tex.metal(), color: 0x55524c });
   const boltMat = ctx.M({ color: 0x3a3a38 });
-  const reflMat = ctx.M({ color: 0xffa020, emissive: 0x2a1200 });
   const endGeo = railGeo(4, 1);                          // Ende nach +z
   const endGeoBack = railGeo(4, 1).translate(0, 0, -4);  // Ende nach -z
   const posts = [];
@@ -152,21 +151,18 @@ function addGuardrail(ctx) {
 
     for (let z = start + 0.6; z <= start + len - 0.5; z += POST_GAP) {
       const nearDent = dented ? Math.exp(-(((z - dentAt.z) / 1.4) ** 2)) : 0;
-      posts.push({ z, tilt: (((posts.length * 7919) % 100) / 100 - 0.5) * 0.06 + nearDent * 0.35, push: nearDent * 0.12, refl: posts.length % 4 === 0 });
+      posts.push({ z, tilt: (((posts.length * 7919) % 100) / 100 - 0.5) * 0.06 + nearDent * 0.35, push: nearDent * 0.12 });
     }
   }
 
-  // Pfosten (Stahl), Abstandshalter, Schrauben, Reflektoren - alles als Instanzen
+  // Pfosten (Stahl), Abstandshalter, Schrauben - alles als Instanzen
   const postGeo = new THREE.BoxGeometry(0.1, 1.0, 0.15);
   postGeo.translate(0, 0.5 - 0.22, 0);              // steckt 22 cm im Boden
   const blockGeo = new THREE.BoxGeometry(0.15, 0.3, 0.1);
   const boltGeo = new THREE.BoxGeometry(0.03, 0.035, 0.035);
-  const reflGeo = new THREE.BoxGeometry(0.012, 0.07, 0.09);
-  const refls = posts.filter((p) => p.refl);
   const iPost = new THREE.InstancedMesh(postGeo, postMat, posts.length);
   const iBlock = new THREE.InstancedMesh(blockGeo, blockMat, posts.length);
   const iBolt = new THREE.InstancedMesh(boltGeo, boltMat, posts.length);
-  const iRefl = new THREE.InstancedMesh(reflGeo, reflMat, refls.length);
   const o = new THREE.Object3D();
   const put = (inst, i, px, py, pz, rz = 0) => {
     o.position.set(px, py, pz);
@@ -174,14 +170,12 @@ function addGuardrail(ctx) {
     o.updateMatrix();
     inst.setMatrixAt(i, o.matrix);
   };
-  let r = 0;
   posts.forEach((p, i) => {
     put(iPost, i, x + 0.31 + p.push, 0, p.z, -p.tilt);
     put(iBlock, i, x + 0.16 + p.push, RAIL_Y + 0.155, p.z, -p.tilt * 0.5);
     put(iBolt, i, x - 0.04 + p.push, RAIL_Y + 0.155, p.z);
-    if (p.refl) put(iRefl, r++, x - 0.045 + p.push, RAIL_Y + 0.155, p.z + 0.07);
   });
-  ctx.scene.add(iPost, iBlock, iBolt, iRefl);
+  ctx.scene.add(iPost, iBlock, iBolt);
 }
 
 // Wartehäuschen, offen zur Straße hin (+x)

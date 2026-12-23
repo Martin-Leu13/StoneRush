@@ -80,6 +80,8 @@ export class YardEvents {
     this.target = null;
     this.intro = 0;
     this.ending = -1;
+    this.wasOut = false;       // war er draußen und hat gesucht?
+    this.noticed = false;      // hat er dich gesehen oder gehört?
     this.lastStep = Math.floor(this.player.stepPhase);
     this.fig.group.visible = false;
     this.torch.intensity = 0;
@@ -191,6 +193,7 @@ export class YardEvents {
     if (this.state === 'inside') {
       if (this.noise >= 1 && this.comeOut > 1.2) {
         this.comeOut = 1.2;                   // er hat dich gehört!
+        this.noticed = true;
         this.sound.thump();
       }
       return;
@@ -204,11 +207,13 @@ export class YardEvents {
     }
     if (this.state === 'walk' || this.state === 'wait') {
       if (hunt) {
+        this.noticed = true;
         this.state = 'chase';
         this.lost = 0.01;
         this.lastSeen = { x: p.pos.x, z: p.pos.z };
         this.sound.spotted();
       } else if ((loud >= 0.12 && d < 10) || (loud > 0 && d < 5)) {
+        this.noticed = true;
         this.investigate(p.pos.x, p.pos.z);
       }
     }
@@ -267,6 +272,7 @@ export class YardEvents {
     if (this.isOut() && this.state !== 'chase') {
       if (this.sees()) {
         this.spot += dt;
+        if (this.spot > 0.3) this.noticed = true;
         if (this.spot > (this.dist() < 4 ? 0.15 : 0.6)) {
           this.state = 'chase';
           this.lost = 0;
@@ -316,6 +322,7 @@ export class YardEvents {
         break;
 
       case 'walk': {
+        this.wasOut = true;
         const pt = this.route[this.leg];
         this.sweep = Math.sin(this.t * 1.1) * 0.45;
         if (this.moveTo(pt, WALK, dt)) {
@@ -428,7 +435,8 @@ export class YardEvents {
     if (t >= 6.2) {
       this.running = false;
       this.braked = false;
-      this.onEnd();
+      // GHOST: er war draußen und hat gesucht, aber dich nie bemerkt
+      this.onEnd(this.wasOut && !this.noticed ? 'ghost' : 'escape');
     }
   }
 }
