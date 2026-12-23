@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="de">
+<head><meta charset="utf-8"><title>MISSING Haus-Test</title>
+<style>body{margin:0;background:#222;color:#eee;font:14px monospace}iframe{width:640px;height:360px;border:0;display:inline-block}#out{padding:8px;white-space:pre}</style>
+</head>
+<body>
+<!-- Haustür aufbrechen, Haus, Keller, Gefangenen befreien, mit ihm fliehen (THE HERO).
+     Und: der Mann im Haus findet einen, wenn man rennt. -->
+<iframe id="yard" src="../index.html?test&yard&light=0"></iframe>
+<iframe id="house" src="../index.html?test&house&manin=0&light=0"></iframe>
+<pre id="out">läuft …</pre>
+<script>
+const out = document.getElementById('out');
+const results = [];
+const check = (name, ok, info = '') => results.push(`${ok ? 'OK  ' : 'FEHLER'} ${name} ${info}`);
+const wait = (ms) => new Promise(r => setTimeout(r, ms));
+const frame = (id) => { const w = document.getElementById(id).contentWindow; return { win: w, doc: w.document, g: w.__missing }; };
+const title = (doc) => doc.getElementById('end-title').textContent;
+
+async function run() {
+  await wait(3500);
+
+  // --- 1. Der ganze Weg: Tür aufbrechen -> Keller -> befreien -> Fenster -> Straße ---
+  {
+    const { doc, g } = frame('yard');
+    const { player, yard, yardEvents: ye, house, houseEvents: he, hostage } = g;
+    const dt = 1 / 60;
+    const step = (sec, fn) => {
+      for (let i = 0; i < sec * 60 && g.getState() === 'playing'; i++) {
+        if (fn && fn()) return true;
+        player.update(dt);
+        if (g.player.world === yard) ye.update(dt); else he.update(dt);
+        house.update(dt);
+      }
+      return false;
+    };
+    // weit weg im Gras warten, bis er herauskommt und die Tür hinter sich zuzieht
+    player.pos.set(14, 0, -30);
+    ye.comeOut = 0.5;
+    step(6, () => ye.frontShut);
+    check('er kommt heraus und zieht die Haustür zu', ye.frontShut && ye.isOut(), `(state ${ye.state})`);
+    // er soll ein Stück weg sein (Mitte der Einfahrt, ca. 35 m)
+    const fg = ye.fig.group.position;
+    fg.set(0, 0, -50);
+    ye.resumePatrol();
+    // vor die Haustür, aufbrechen
+    player.pos.set(yard.door.x + 0.4, 0, yard.door.z);
+    check('Label "pry door open"', ye.actionLabel() === 'pry door open', `"${ye.actionLabel()}"`);
+    for (let i = 0; i < 4; i++) { ye.action(); step(0.6); }
+    check('Tür aufgebrochen', ye.broken, `(pry ${ye.pry})`);
+    check('er hat es gehört und kommt nachsehen', ye.noticed && (ye.state === 'walk' || ye.state === 'chase'), `(state ${ye.state})`);
+    check('Label "go inside"', ye.actionLabel() === 'go inside', `"${ye.actionLabel()}"`);
+    ye.action();
+    step(1.2);
+    check('drinnen im Haus', player.world === house && he.running, `(state ${he.state})`);
+    check('er kommt gleich hinterher', he.state === 'coming', `(in ${he.arriveT.toFixed(1)} s)`);
+    he.arriveT = 999;   // für den Test: er bleibt draußen
+    // runter in den Keller (Treppe): Boden wird tiefer
+    player.pos.set(-15.6, 0, -11.2);
+    player.yaw = Math.PI;   // Blick nach +z (die Treppe hinunter)
+    player.keys.add('KeyW');
+    step(5, () => player.pos.z > -3.8);
+    player.keys.clear();
+    check('Treppe hinunter in den Keller', house.floorAt(player.pos.x, player.pos.z) < -2.7 && player.camera.position.y < -0.9,
+      `(z ${player.pos.z.toFixed(1)}, Kamera y ${player.camera.position.y.toFixed(2)})`);
+    check('Untertitel: die Plakate', /posters/.test(doc.getElementById('subtitle').textContent), `"${doc.getElementById('subtitle').textContent}"`);
+    check('vier Tote im Keller', house.dead.length === 4);
+    // zum Stuhl, losbinden
+    player.pos.set(house.hostage.x - 0.9, 0, house.hostage.z - 0.6);
+    check('Label "untie him"', he.actionLabel() === 'untie him', `"${he.actionLabel()}"`);
+    he.action();
+    step(3);
+    check('befreit, er folgt dir', hostage.following && !house.ropes.visible);
+    check('er bedankt sich', /Thank you/.test(doc.getElementById('subtitle').textContent));
+    // die Treppe hoch, er läuft hinterher
+    player.pos.set(-15.6, 0, -4.2);
+    player.yaw = 0;           // Blick nach -z (die Treppe hinauf)
+    player.keys.add('KeyW');
+    step(8, () => player.pos.z < -12.5);
+    player.keys.clear();
+    step(3);
+    const hp = hostage.group.position;
+    check('er ist mit hochgekommen', Math.hypot(hp.x - player.pos.x, hp.z - player.pos.z) < 3.5 && hp.y > -0.5,
+      `(Abstand ${Math.hypot(hp.x - player.pos.x, hp.z - player.pos.z).toFixed(1)} m, y ${hp.y.toFixed(2)})`);
+    // durchs Schlafzimmerfenster raus
+    const win = house.exits.find((e) => e.name === 'winBedroom');
+    player.pos.set(win.x, 0, win.z + 0.1);
+    check('Label "climb out the window"', he.actionLabel() === 'climb out the window', `"${he.actionLabel()}"`);
+    he.action();
+    step(1.2);
+    check('draußen im Hof vor dem Fenster', player.world === yard && Math.abs(player.pos.z - win.out.z) < 0.6, `(z ${player.pos.z.toFixed(1)})`);
+    check('er ist auch draußen', hostage.group.parent === yard.scene);
+    // zur Straße (für den Test nah heran), er folgt
+    ye.fig.group.position.set(14, 0, -10);
+    ye.state = 'wait'; ye.t = 0; ye.route = [{ x: 14, z: -10, wait: 999 }]; ye.leg = 0;
+    player.pos.set(0, 0, yard.roadZ + 5);
+    hostage.attach(yard, player);
+    player.yaw = 0;
+    player.keys.add('KeyW');
+    step(4);
+    player.keys.clear();
+    step(8);
+    check('mit ihm entkommen -> THE HERO', g.getState() === 'ended' && title(doc) === 'THE HERO', `(${g.getState()}, "${title(doc)}")`);
+    check('auf dem Titelbild gezählt', /THE HERO/.test(doc.getElementById('secrets').textContent), doc.getElementById('secrets').textContent);
+  }
+
+  // --- 2. Im Haus rennen: er hört dich und findet dich ---
+  {
+    const { doc, g } = frame('house');
+    const { player, house, houseEvents: he } = g;
+    const dt = 1 / 60;
+    check('er ist schon im Haus', he.inside(), `(state ${he.state})`);
+    // er steht im Wohnzimmer, du rennst im Flur
+    const fg = he.fig.group.position;
+    fg.set(-9.0, 0, -12.0);
+    he.patrol();
+    player.pos.set(-12.5, 0, -16.5);
+    player.yaw = Math.PI / 2;    // Blick nach -x
+    player.keys.add('KeyW'); player.keys.add('ShiftLeft');
+    let chased = false;
+    for (let i = 0; i < 2 * 60; i++) { player.update(dt); he.update(dt); if (he.state === 'chase') chased = true; }
+    player.keys.clear();
+    check('Rennen auf dem Holzboden -> er jagt dich', chased, `(state ${he.state})`);
+    let caught = false;
+    for (let i = 0; i < 15 * 60; i++) {
+      player.update(dt); he.update(dt);
+      if (g.getState() !== 'playing') { caught = true; break; }
+    }
+    check('er findet dich -> Jumpscare', caught && he.state === 'caught', `(${g.getState()})`);
+  }
+
+  out.textContent = results.join('\n');
+}
+run().catch((e) => { out.textContent = 'Absturz: ' + e.stack; });
+</script>
+</body>
+</html>

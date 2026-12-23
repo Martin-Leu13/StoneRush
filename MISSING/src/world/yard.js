@@ -137,6 +137,18 @@ export function buildYard(look) {
   box(1.4, 0.1, 1.8, M({ color: 0x2b2a26 }), DOOR.x + 0.7, 2.45, DOOR.z);           // Vordach
   box(1.4, 0.18, 1.8, M({ color: 0x3a3933 }), DOOR.x + 0.7, 0.09, DOOR.z);          // Stufe
   colliders.push({ minX: DOOR.x, maxX: DOOR.x + 1.4, minZ: DOOR.z - 0.9, maxZ: DOOR.z + 0.9, step: true });
+  // Hintertür auf der -x-Seite (von innen zu öffnen)
+  const BACK = { x: HOUSE.minX, z: -16.5 };
+  const backway = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 2.05), B({ color: 0x1a1208 }));
+  backway.position.set(BACK.x - 0.015, 1.03, BACK.z);
+  backway.rotation.y = -Math.PI / 2;
+  scene.add(backway);
+  const backHinge = new THREE.Group();
+  backHinge.position.set(BACK.x - 0.04, 0, BACK.z - 0.475);
+  scene.add(backHinge);
+  box(0.05, 2.05, 0.95, M({ color: 0x3a2418 }), -0.02, 1.03, 0.475, backHinge);
+  box(0.06, 0.06, 0.06, M({ color: 0x8a7a50 }), -0.06, 1.0, 0.85, backHinge);
+  box(1.0, 0.16, 1.2, M({ color: 0x3a3933 }), BACK.x - 0.5, 0.08, BACK.z);
   const bulbOff = M({ color: 0x3a3830 });
   const bulbOn = B({ color: 0xfff0c0, fog: false });
   const porchBulb = box(0.14, 0.14, 0.14, bulbOff, DOOR.x + 0.12, 2.2, DOOR.z - 0.75);
@@ -293,6 +305,7 @@ export function buildYard(look) {
     spawn: { x: 0, z: GARAGE.minZ - 0.75, yaw: 0 },
     roadZ: ROAD_Z,
     door: { x: DOOR.x + 0.6, z: DOOR.z },          // wo er herauskommt
+    backDoor: { x: BACK.x - 0.8, z: BACK.z },      // davor stehen (Hintertür)
     garageFront: { x: 0, z: GARAGE.minZ - 1.4 },   // wo er nach dir schaut
     passing,
 
@@ -360,6 +373,9 @@ export function buildYard(look) {
     // 0 = zu, 1 = offen (geht nach außen auf)
     setHouseDoor(open) {
       hinge.rotation.y = -open * 1.6;
+    },
+    setBackDoor(open) {
+      backHinge.rotation.y = -open * 1.6;
     },
     setBeams(i) {
       beams.intensity = i;

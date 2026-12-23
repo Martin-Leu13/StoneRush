@@ -11,6 +11,9 @@ import { buildGarage, makeCrowbar } from './world/garage.js';
 import { GarageEvents } from './intruder.js';
 import { buildYard } from './world/yard.js';
 import { YardEvents } from './escape.js';
+import { buildHouse } from './world/house.js';
+import { HouseEvents } from './house_events.js';
+import { Hostage } from './hostage.js';
 import { RoadEvents } from './road.js';
 import { Jumpscare } from './jumpscare.js';
 import { runIntro } from './intro.js';
@@ -95,13 +98,40 @@ const garageEvents = new GarageEvents({
   onSecret: (which) => ended(which),
 });
 
-// Draußen im Hof
+// Draußen im Hof, und das Haus des Mannes (mit dem Keller)
 const yard = buildYard(look);
+const house = buildHouse(look);
+const hostage = new Hostage(look, sound);
 const yardEvents = new YardEvents({
-  yard, player, sound, look, setFade,
+  yard, player, sound, look, setFade, say, hostage,
   onKill: (fig) => killed(fig),
   onEnd: (which) => ended(which || 'escape'),
+  onEnterHouse: (which, info) => enterHouse(which, info),
 });
+const houseEvents = new HouseEvents({
+  house, player, sound, look, setFade, say, hostage,
+  onKill: (fig) => killed(fig),
+  onExit: (exit) => leaveHouse(exit),
+});
+
+function enterHouse(which, info) {
+  yardEvents.stop();
+  house.scene.add(camera);
+  player.enterWorld(house, house.scene);
+  activeScene = house.scene;
+  activeWorld = house;
+  houseEvents.enter(which, info);
+  renderer.compile(house.scene, camera);
+}
+
+function leaveHouse(exit) {
+  const info = houseEvents.leave();
+  yard.scene.add(camera);
+  player.enterWorld(yard, yard.scene);
+  activeScene = yard.scene;
+  activeWorld = yard;
+  yardEvents.returnFromHouse(exit, info);
+}
 
 function enterYard() {
   garageEvents.stop();
@@ -136,6 +166,7 @@ function killed(fig) {
   player.keys.clear();
   garageEvents.stop();
   yardEvents.stop();
+  houseEvents.stop();
   setFade(0);
   unsay();
   touch.hide();
@@ -164,6 +195,7 @@ function restart() {
   garageEvents.reset();
   yardEvents.stop();
   yardEvents.reset();
+  houseEvents.reset();
   setFade(0);
   showCrowbar(false);
   player.frozen = false;
@@ -187,6 +219,7 @@ const ENDINGS = {
   home: { kind: 'SECRET ENDING', title: 'THE LONG WAY HOME', sub: 'You never looked back. Maybe that is why you made it.' },
   hide: { kind: 'SECRET ENDING', title: 'HIDE AND SEEK', sub: 'Three days later, a dog found you in the cabinet. Alive.' },
   ghost: { kind: 'SECRET ENDING', title: 'GHOST', sub: 'He never saw you leave. He is still searching the yard.' },
+  hero: { kind: 'SECRET ENDING', title: 'THE HERO', sub: 'You went back for him. Because of you, one of them came home.' },
 };
 
 const SECRET_COUNT = Object.values(ENDINGS).filter((e) => e.kind).length;
@@ -291,6 +324,8 @@ function doAction() {
   if (state !== 'playing' || kidnapping.active) return;
   if (activeWorld === garage) garageEvents.action();
   else if (activeWorld === world) roadEvents.action();
+  else if (activeWorld === yard) yardEvents.action();
+  else if (activeWorld === house) houseEvents.action();
 }
 addEventListener('keydown', (e) => {
   if (e.code === 'KeyE' && !e.repeat) doAction();
@@ -454,14 +489,55 @@ if (TEST) {
       g.z = num('mz', g.z);
       if (params.has('mface')) yardEvents.fig.face(player.pos.x, player.pos.z);
     }
+    if (params.has('closed')) {    // er ist draußen und hat die Haustür zugezogen
+      yardEvents.frontShut = true;
+    }
+    if (params.has('broken')) {    // Haustür schon aufgebrochen
+      yardEvents.frontShut = true;
+      yardEvents.broken = true;
+      yard.setHouseDoor(0.95);
+    }
     if (params.has('end')) {
       yardEvents.startEnding();
       for (let i = 0; i < num('endt', 0) * 60; i++) yardEvents.update(1 / 60);
     }
   }
+  if (params.has('house')) {      // im Haus (Mann kommt nach 'manin' Sekunden, oder ist schon drin: manin=0)
+    enterYard();
+    showCrowbar(true);
+    yardEvents.intro = 0;
+    player.frozen = false;
+    player.cam.dy = 0;
+    yardEvents.broken = true;
+    yardEvents.frontShut = true;
+    yard.setHouseDoor(0.95);
+    enterHouse('front', { manInside: params.get('manin') === '0', chasing: false });
+    houseEvents.fadeIn = 0;
+    setFade(0);
+    if (params.has('manin') && params.get('manin') !== '0') houseEvents.arriveT = num('manin', 9);
+    if (!params.has('manin')) houseEvents.arriveT = 9999;
+    if (params.has('freed')) {
+      hostage.free(house);
+      hostage.attach(house, player);
+    }
+    player.pos.x = num('x', player.pos.x);
+    player.pos.z = num('z', player.pos.z);
+    player.yaw = num('yaw', player.yaw);
+    player.pitch = num('pitch', 0);
+    player.flashlightOn = params.get('light') !== '0';
+    player.placeCamera();
+    if (params.has('freed')) hostage.attach(house, player);
+    if (params.has('mx')) {
+      const g = houseEvents.fig.group.position;
+      g.set(num('mx', g.x), house.floorAt(num('mx', g.x), num('mz', g.z)), num('mz', g.z));
+      houseEvents.fig.group.visible = true;
+      if (params.has('mface')) houseEvents.fig.face(player.pos.x, player.pos.z);
+      if (params.has('mstay')) { houseEvents.state = 'wait'; houseEvents.waitFor = 9999; houseEvents.goal = {}; }
+    }
+  }
   introStarted = true;
   if (params.has('scare')) {     // Jumpscare anhalten bei Zeit t (nur für Bilder)
-    const fig = activeWorld === yard ? yardEvents.fig : garageEvents.fig;
+    const fig = activeWorld === yard ? yardEvents.fig : activeWorld === house ? houseEvents.fig : garageEvents.fig;
     fig.group.position.set(player.pos.x + 2, 0, player.pos.z - 2);
     fig.group.visible = true;
     killed(fig);
@@ -516,6 +592,10 @@ function updateMood() {
     sound.setWind(0.9);
     const ye = yardEvents;
     sound.setDread(ye.isOut() ? Math.max(0.15, 1 - ye.dist() / 25) : 0.1);
+  } else if (activeWorld === house) {
+    sound.setWind(0.15);
+    const he = houseEvents;
+    sound.setDread(he.inside() ? Math.max(0.3, 1 - he.dist() / 14) : 0.25);
   }
 }
 
@@ -532,6 +612,7 @@ function frame(now) {
       roadEvents.update(dt);
     } else if (activeWorld === garage) garageEvents.update(dt);
     else if (activeWorld === yard) yardEvents.update(dt);
+    else if (activeWorld === house) houseEvents.update(dt);
     updateMood();
   } else if (state === 'scare') {
     jumpscare.update(dt);
@@ -539,11 +620,13 @@ function frame(now) {
   activeWorld.update(dt, camera);
   const label = state !== 'playing' || kidnapping.active ? ''
     : activeWorld === garage ? garageEvents.actionLabel()
-    : activeWorld === world ? roadEvents.actionLabel() : '';
+    : activeWorld === world ? roadEvents.actionLabel()
+    : activeWorld === yard ? yardEvents.actionLabel()
+    : activeWorld === house ? houseEvents.actionLabel() : '';
   touch.setAction(label || null);
   look.render(activeScene, camera, now / 1000);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
-window.__missing = { roadEvents, jumpscare, scene, world, yard, yardEvents, setFade, held, camera, player, renderer, watcher, kidnapping, garage, sound, garageEvents, getState: () => state };
+window.__missing = { house, houseEvents, hostage, enterHouse, leaveHouse, roadEvents, jumpscare, scene, world, yard, yardEvents, setFade, held, camera, player, renderer, watcher, kidnapping, garage, sound, garageEvents, getState: () => state };

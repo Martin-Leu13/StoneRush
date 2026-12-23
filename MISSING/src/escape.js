@@ -8,6 +8,10 @@
 // DEINE Taschenlampe an ist), rennt er los. Hinter Büschen, Bäumen, dem Auto
 // und den Häusern sieht er dich nicht.
 // Erreicht man die Straße, kommt ein Auto -> Ende von Kapitel 1.
+//
+// Wenn er herauskommt, macht er die Haustür hinter sich zu. Dann kann man sie mit
+// der Brechstange aufbrechen (laut!) und ins Haus gehen. Hat man den Gefangenen aus
+// dem Keller befreit und erreicht mit ihm die Straße -> geheimes Ende THE HERO.
 import * as THREE from 'three';
 import { makeFigure } from './figure.js';
 
@@ -42,7 +46,11 @@ const PATROL = [
 ];
 
 export class YardEvents {
-  constructor({ yard, player, sound, look, setFade, onKill, onEnd }) {
+  constructor({ yard, player, sound, look, setFade, onKill, onEnd, say, hostage, onEnterHouse }) {
+    this.say = say || (() => {});
+    this.hostage = hostage;
+    this.onEnterHouse = onEnterHouse;
+    this.prompt = document.getElementById('prompt');
     this.yard = yard;
     this.player = player;
     this.sound = sound;
@@ -90,6 +98,22 @@ export class YardEvents {
     this.yard.setHouseDoor(0);
     this.yard.setBeams(0);
     this.yard.passing.visible = false;
+    // Haustür: zu und abgeschlossen, solange er drin ist. Kommt er heraus, zieht er sie
+    // hinter sich zu (nicht abgeschlossen) -> mit der Brechstange aufbrechen.
+    this.frontShut = false;
+    this.broken = false;
+    this.backOpen = false;
+    this.pry = 0;
+    this.pryCool = 0;
+    this.closeT = -1;
+    this.enterT = -1;
+    this.fadeIn = 0;
+    this.searchAt = null;
+    this.yard.setBackDoor(0);
+  }
+
+  get rescued() {
+    return !!(this.hostage && this.hostage.following);
   }
 
   // gerade unter dem Tor durchgekrochen: aufstehen, Bild wird hell
@@ -105,10 +129,130 @@ export class YardEvents {
   stop() {
     this.running = false;
     this.torch.intensity = 0;
+    this.setPrompt('');
+  }
+
+  setPrompt(text) {
+    if (!this.prompt) return;
+    if (this.prompt.textContent === text && (text ? this.prompt.style.display === 'block' : true)) return;
+    this.prompt.textContent = text;
+    this.prompt.style.display = text ? 'block' : 'none';
+  }
+
+  // --- Haustür / Hintertür ---
+  nearFront() {
+    const d = this.yard.door, p = this.player.pos;
+    return Math.hypot(p.x - (d.x + 0.3), p.z - d.z) < 1.4;
+  }
+
+  nearBack() {
+    const b = this.yard.backDoor, p = this.player.pos;
+    return Math.hypot(p.x - b.x, p.z - b.z) < 1.3;
   }
 
   actionLabel() {
+    if (!this.running || this.intro > 0 || this.ending >= 0 || this.enterT >= 0 || this.state === 'caught') return '';
+    if (this.nearFront()) {
+      if (this.broken) return 'go inside';
+      if (this.state === 'chase' || this.state === 'door' || this.closeT >= 0) return '';
+      if (this.frontShut && this.state !== 'inside') return 'pry door open';
+      return 'try the door';
+    }
+    if (this.backOpen && this.nearBack()) return 'go inside';
     return '';
+  }
+
+  action() {
+    const label = this.actionLabel();
+    if (!label) return;
+    if (label === 'go inside') {
+      this.startEnter(this.nearFront() ? 'front' : 'back');
+    } else if (label === 'pry door open') {
+      if (this.pryCool > 0) return;
+      this.pry++;
+      this.pryCool = 0.55;
+      this.sound.pry();
+      // das hört er! Er kommt nachsehen.
+      if (this.isOut() && this.state !== 'chase' && this.dist() < 45) {
+        this.noticed = true;
+        const d = this.yard.door;
+        this.goTo(this.aroundHouse(this.fig.group.position, { x: d.x + 1.3, z: d.z, wait: 3, search: true }));
+      }
+      if (this.pry >= 4) {
+        this.broken = true;
+        this.sound.doorBreak();
+        this.yard.setHouseDoor(0.95);
+      }
+    } else if (label === 'try the door') {
+      if (this.pryCool > 0) return;
+      this.pryCool = 0.8;
+      this.sound.rattle();
+      this.say(this.state === 'inside' ? 'Locked. He\'s in there.' : 'It\'s shut. Wait until he closes it.', 3);
+    }
+  }
+
+  // zur Tür, Bild wird schwarz, dann drinnen
+  startEnter(which) {
+    this.enterT = 0;
+    this.enterWhich = which;
+    this.player.frozen = true;
+    this.setPrompt('');
+    this.sound.creak();
+  }
+
+  // zurück aus dem Haus (durch eine Tür oder ein Fenster)
+  returnFromHouse(exit, info) {
+    this.running = true;
+    this.enterT = -1;
+    const p = this.player;
+    p.pos.set(exit.out.x, 0, exit.out.z);
+    p.yaw = exit.out.yaw;
+    p.pitch = 0;
+    p.frozen = false;
+    p.cam.dy = 0;
+    p.placeCamera();
+    p.lightDir.copy(p.forward());
+    this.lastStep = Math.floor(p.stepPhase);
+    this.fadeIn = 0.6;
+    this.setFade(1);
+    if (exit.name === 'back') {
+      this.backOpen = true;
+      this.yard.setBackDoor(1);
+    }
+    if (this.rescued) this.hostage.attach(this.yard, p);
+    if (info.manInside) {
+      // er ist noch drin - kommt aber bald heraus und sucht dort, wo du raus bist
+      this.state = 'inside';
+      this.fig.group.visible = false;
+      this.torch.intensity = 0;
+      this.comeOut = info.chasing ? 1.5 : info.alerted ? rand(5, 8) : rand(10, 16);
+      this.searchAt = { x: exit.out.x, z: exit.out.z };
+      this.yard.setWindowFigure(false);
+    } else if (info.coming && this.isOut() && this.state !== 'chase') {
+      // er war auf dem Weg ins Haus
+      const d = this.yard.door;
+      this.goTo(this.aroundHouse(this.fig.group.position, { x: d.x + 1.3, z: d.z, wait: 2.5, search: true }));
+    }
+  }
+
+  // Weg zu einem Punkt, der hinter einer Hausecke liegt (sonst läuft er gegen die Wand)
+  aroundHouse(from, target) {
+    const out = [];
+    const H = { minX: -17, maxX: -7, minZ: -22, maxZ: -10 };
+    const side = (pt) => (pt.x > H.maxX ? 'e' : pt.x < H.minX ? 'w' : pt.z < H.minZ ? 's' : pt.z > H.maxZ ? 'n' : 'e');
+    const a = side(from), b = side(target);
+    const corner = { se: { x: -5.8, z: -23.2 }, sw: { x: -18.2, z: -23.2 }, ne: { x: -5.8, z: -8.8 }, nw: { x: -18.2, z: -8.8 } };
+    if (a !== b) {
+      const key = (s1, s2) => [s1, s2].sort().join('');
+      const pairs = { es: ['se'], ew: ['se', 'sw'], sw: ['sw'], en: ['ne'], nw: ['nw'], ns: ['nw', 'sw'] };
+      const via = pairs[key(a, b)] || [];
+      const list = via.map((c) => corner[c]);
+      if (key(a, b) === 'ew' && a === 'w') list.reverse();
+      if (key(a, b) === 'ns' && a === 's') list.reverse();
+      out.push(...list);
+    }
+    out.push(target);
+    return out;
   }
 
   // --- der Mann ---
@@ -243,6 +387,42 @@ export class YardEvents {
       p.placeCamera();
     }
 
+    // zurück aus dem Haus: Bild wird hell
+    if (this.fadeIn > 0) {
+      this.fadeIn -= dt;
+      this.setFade(Math.max(0, this.fadeIn / 0.6));
+    }
+
+    // ins Haus gehen
+    if (this.enterT >= 0) {
+      this.enterT += dt;
+      this.setFade(Math.min(this.enterT / 0.6, 1));
+      if (this.enterT >= 0.7) {
+        this.enterT = -1;
+        this.running = false;
+        this.torch.intensity = 0;
+        this.onEnterHouse(this.enterWhich, { manInside: this.state === 'inside', chasing: this.state === 'chase' });
+      }
+      return;
+    }
+
+    // er zieht die Haustür hinter sich zu
+    if (this.closeT >= 0) {
+      this.closeT += dt;
+      const k = Math.min(Math.max((this.closeT - 0.4) / 0.6, 0), 1);
+      this.yard.setHouseDoor(1 - k);
+      if (k >= 1) {
+        this.closeT = -1;
+        this.frontShut = true;
+        const d = this.yard.door;
+        this.sound.doorShut(Math.max(0.15, 1 - Math.hypot(p.pos.x - d.x, p.pos.z - d.z) / 35));
+      }
+    }
+    this.pryCool = Math.max(0, this.pryCool - dt);
+    const label = this.actionLabel();
+    this.setPrompt(label ? `E: ${label}` : '');
+    if (this.rescued && this.ending < 0) this.hostage.update(dt, p, this.yard);
+
     // Ende: auf der Straße
     if (this.ending >= 0) {
       this.updateEnding(dt);
@@ -308,8 +488,16 @@ export class YardEvents {
         break;
 
       case 'door':
-        this.yard.setHouseDoor(Math.min(this.t / 0.8, 1));
-        if (this.t >= 1.6) {
+        if (!this.broken) this.yard.setHouseDoor(Math.min(this.t / 0.8, 1));
+        if (this.t >= 1.6 && this.searchAt) {
+          // nach dem Haus: dort suchen, wo du hinausgeklettert bist
+          const d = this.yard.door;
+          const at = this.searchAt;
+          this.searchAt = null;
+          this.goTo([{ x: d.x + 1.2, z: d.z }, ...this.aroundHouse({ x: d.x + 1.2, z: d.z }, { x: at.x, z: at.z, wait: 3.5, search: true })]);
+        } else if (this.t >= 1.6) {
+          // Tür hinter sich zuziehen
+          if (!this.broken) this.closeT = 0;
           // zuerst in die Garage schauen
           const d = this.yard.door, f = this.yard.garageFront;
           this.goTo([
@@ -402,6 +590,7 @@ export class YardEvents {
   // --- Ende von Kapitel 1: ein Auto kommt ---
   startEnding() {
     this.ending = 0;
+    this.setPrompt('');
     const p = this.player;
     p.frozen = true;
     this.startYaw = p.yaw;
@@ -436,7 +625,8 @@ export class YardEvents {
       this.running = false;
       this.braked = false;
       // GHOST: er war draußen und hat gesucht, aber dich nie bemerkt
-      this.onEnd(this.wasOut && !this.noticed ? 'ghost' : 'escape');
+      // THE HERO: mit dem Befreiten entkommen
+      this.onEnd(this.rescued ? 'hero' : this.wasOut && !this.noticed ? 'ghost' : 'escape');
     }
   }
 }

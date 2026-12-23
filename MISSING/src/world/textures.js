@@ -334,6 +334,130 @@ export const tex = {
     });
   },
 
+  // --- im Haus ---
+  // alte, fleckige Streifentapete
+  wallpaper(rx = 1, ry = 1) {
+    return canvasTex(32, 32, 51, (g, w, h, r) => {
+      fill(g, w, h, '#5a5440');
+      for (let x = 0; x < w; x += 8) {
+        g.fillStyle = '#4c4734';
+        g.fillRect(x, 0, 3, h);
+        g.fillStyle = 'rgba(140,120,80,0.25)';
+        g.fillRect(x + 5, 0, 1, h);
+      }
+      speckle(g, w, h, r, ['rgba(30,25,15,0.35)', 'rgba(120,110,80,0.25)'], 160);
+      // Wasserflecken von oben
+      g.fillStyle = 'rgba(40,30,15,0.28)';
+      for (let i = 0; i < 3; i++) g.fillRect((r() * w) | 0, 0, 2 + (r() * 3 | 0), (h * (0.2 + r() * 0.5)) | 0);
+    }, rx, ry);
+  },
+
+  // Holzdielen
+  floorboards(rx = 1, ry = 1) {
+    return canvasTex(32, 32, 52, (g, w, h, r) => {
+      fill(g, w, h, '#4a3624');
+      for (let x = 0; x < w; x += 8) {
+        g.fillStyle = ['#523c28', '#45321f', '#4d3925', '#3f2d1c'][(x / 8) % 4];
+        g.fillRect(x, 0, 7, h);
+        g.fillStyle = '#21170e';
+        g.fillRect(x + 7, 0, 1, h);
+        g.fillRect(x, (r() * h) | 0, 7, 1);     // Stoß
+      }
+      speckle(g, w, h, r, ['rgba(20,12,6,0.4)', 'rgba(110,80,50,0.25)'], 120);
+    }, rx, ry);
+  },
+
+  // Decke: Putz mit Rissen
+  plaster(rx = 1, ry = 1) {
+    return canvasTex(32, 32, 53, (g, w, h, r) => {
+      fill(g, w, h, '#5c5a52');
+      speckle(g, w, h, r, ['#65635a', '#525048', 'rgba(40,35,25,0.4)'], 300);
+      g.fillStyle = 'rgba(25,22,18,0.6)';
+      let x = r() * w, y = 0;
+      for (let i = 0; i < 40; i++) { g.fillRect(x | 0, y | 0, 1, 1); x += (r() - 0.5) * 3; y += 0.8; }
+    }, rx, ry);
+  },
+
+  // Seil (Fesseln)
+  rope() {
+    return canvasTex(16, 16, 54, (g, w, h, r) => {
+      fill(g, w, h, '#7a6440');
+      g.fillStyle = '#4e3d22';
+      for (let y = -16; y < h; y += 4) {
+        g.beginPath();
+        g.moveTo(0, y); g.lineTo(w, y + 8); g.lineTo(w, y + 9.5); g.lineTo(0, y + 1.5);
+        g.fill();
+      }
+      speckle(g, w, h, r, ['#8e7650', '#3e301a'], 30);
+    });
+  },
+
+  // Gesicht vorne auf dem Kopf (klein und pixelig). i = Person von den Plakaten.
+  // gag: Tuch über dem Mund. dead: Augen zu, ganz blass.
+  personFace(i, { gag = false, dead = false } = {}) {
+    const f = FACES[i % FACES.length];
+    return canvasTex(24, 28, 60 + i + (gag ? 10 : 0) + (dead ? 20 : 0), (g, w, h, r) => {
+      fill(g, w, h, dead ? shade(f.skin, 0.62) : f.skin);
+      speckle(g, w, h, r, ['rgba(0,0,0,0.12)', 'rgba(255,255,255,0.08)'], 40);
+      g.fillStyle = 'rgba(40,20,10,0.25)';
+      g.fillRect(0, h - 5, w, 5);                          // Kinnschatten
+      // Haare oben (Pony je nach Frisur)
+      g.fillStyle = f.hair;
+      const fringe = f.style === 'mop' ? 9 : f.style === 'short' ? 4 : f.style === 'afro' ? 5 : 6;
+      g.fillRect(0, 0, w, fringe);
+      if (f.style === 'long' || f.style === 'mop') { g.fillRect(0, 0, 3, h - 6); g.fillRect(w - 3, 0, 3, h - 6); }
+      // Augen
+      const ey = 11;
+      if (dead) {
+        g.fillStyle = 'rgba(30,15,10,0.8)';
+        g.fillRect(5, ey + 1, 4, 1);
+        g.fillRect(15, ey + 1, 4, 1);
+      } else {
+        g.fillStyle = '#e6e0d4';
+        g.fillRect(5, ey, 4, 2);
+        g.fillRect(15, ey, 4, 2);
+        g.fillStyle = '#1e140c';
+        g.fillRect(7, ey, 2, 2);
+        g.fillRect(15, ey, 2, 2);
+        g.fillStyle = shade(f.hair, 1);
+        g.fillRect(4, ey - 2, 5, 1);
+        g.fillRect(15, ey - 2, 5, 1);
+      }
+      if (f.glasses) {
+        g.strokeStyle = '#141210';
+        g.lineWidth = 1;
+        g.strokeRect(4.5, ey - 1.5, 6, 4);
+        g.strokeRect(13.5, ey - 1.5, 6, 4);
+        g.fillStyle = '#141210';
+        g.fillRect(10, ey, 4, 1);
+      }
+      // Nase
+      g.fillStyle = 'rgba(60,30,20,0.35)';
+      g.fillRect(12, ey + 3, 1, 5);
+      g.fillRect(11, ey + 8, 3, 1);
+      if (f.freckles) speckle(g, w, h, r, ['rgba(110,60,30,0.6)'], 10);
+      if (gag) {
+        // graues Tuch über dem Mund, hinten verknotet
+        g.fillStyle = '#8a8478';
+        g.fillRect(0, ey + 9, w, 5);
+        g.fillStyle = '#6a655b';
+        g.fillRect(0, ey + 13, w, 1);
+        speckle(g, w, h, r, ['rgba(60,50,40,0.5)'], 14);
+      } else {
+        g.fillStyle = shade(f.skin, 0.45);
+        g.fillRect(8, ey + 11, 8, 1);
+      }
+      if (dead) {
+        // Blut aus Nase und Mund, über das Gesicht gelaufen
+        g.fillStyle = '#4a0606';
+        g.fillRect(11, ey + 8, 2, 9);
+        g.fillRect(9, ey + 12, 2, 6);
+        g.fillStyle = 'rgba(80,8,6,0.6)';
+        g.fillRect(14, 2, 6, 5);
+      }
+    });
+  },
+
   // Vermisst-Plakat an der Bushaltestelle: Kopie eines Fotos (schwarz-weiß, körnig).
   // i = 0..4: fünf verschiedene, erfundene Kinder/Jugendliche.
   missingPoster(i = 0) {
@@ -374,7 +498,7 @@ export const tex = {
 
 // --- Gesichter für die Plakate (alle erfunden) ---
 // skin/hair: Farben (werden später schwarz-weiß), style: Frisur
-const FACES = [
+export const FACES = [
   { skin: '#e2b896', hair: '#4a2e1c', style: 'long', smile: 0.4, bg: '#8a96a4', shirt: '#d8d4c8', collar: true, faceW: 12.5 },
   { skin: '#6a4330', hair: '#121010', style: 'short', smile: 0.1, bg: '#9a9a96', shirt: '#2c3440', collar: false, faceW: 13 },
   { skin: '#8a5a3c', hair: '#16120f', style: 'afro', smile: 0.7, bg: '#b8b4a8', shirt: '#8a4030', collar: false, faceW: 12.5 },

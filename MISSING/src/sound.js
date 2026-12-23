@@ -53,6 +53,13 @@ export class Sound {
     if (surface === 'asphalt') {
       this.burst({ type: 'lowpass', freq: 220 * v, q: 0.7, dur: 0.06, gain: 0.35 * g });
       this.burst({ type: 'bandpass', freq: 1500 * v, q: 1.4, dur: 0.05, gain: 0.12 * g, delay: 0.01 });
+    } else if (surface === 'wood') {
+      // hohler Holzboden, manchmal knarrt eine Diele
+      this.burst({ type: 'lowpass', freq: 170 * v, q: 0.8, dur: 0.08, gain: 0.4 * g });
+      this.burst({ type: 'bandpass', freq: 900 * v, q: 2, dur: 0.05, gain: 0.1 * g, delay: 0.01 });
+      if (Math.random() < 0.22) {
+        this.sweep({ type: 'bandpass', f0: 380 + Math.random() * 200, f1: 260 + Math.random() * 120, q: 9, dur: 0.35, gain: 0.07 * g, delay: 0.03, attack: 0.08 });
+      }
     } else if (surface === 'gravel') {
       this.burst({ type: 'lowpass', freq: 260 * v, q: 0.7, dur: 0.06, gain: 0.25 * g });
       for (let i = 0; i < 4; i++) {
@@ -785,6 +792,64 @@ export class Sound {
     if (!this.ctx) return;
     this.swell({ type: 'lowpass', freq: 650, attack: 0.6, hold: 0.25, release: 0.4, gain: 0.2 });
     this.swell({ type: 'lowpass', freq: 420, attack: 0.15, hold: 0.1, release: 1.0, gain: 0.24, delay: 1.3 });
+  }
+
+  // Haustür aufgebrochen: Holz splittert, Tür knallt auf
+  doorBreak() {
+    if (!this.ctx) return;
+    this.crunch();
+    this.burst({ type: 'bandpass', freq: 2600, q: 2, dur: 0.06, gain: 0.3, delay: 0.02 });
+    this.burst({ type: 'lowpass', freq: 140, q: 1, dur: 0.3, gain: 0.6, delay: 0.35 });
+    this.houseDoor();
+  }
+
+  // Tür fällt ins Schloss
+  doorShut(vol = 1) {
+    if (!this.ctx) return;
+    this.burst({ type: 'lowpass', freq: 130, q: 1, dur: 0.18, gain: 0.5 * vol });
+    this.burst({ type: 'bandpass', freq: 1100, q: 3, dur: 0.03, gain: 0.15 * vol, delay: 0.02 });
+  }
+
+  // durchs Fenster klettern: Rahmen knarrt, Kleidung schleift
+  windowClimb() {
+    if (!this.ctx) return;
+    this.creak();
+    this.drag(0.1, 0.7);
+    this.burst({ type: 'lowpass', freq: 160, q: 1, dur: 0.2, gain: 0.4, delay: 0.75 });
+  }
+
+  // gedämpftes Wimmern hinter dem Knebel ("mmh... mmmh!")
+  muffled(vol = 1) {
+    if (!this.ctx) return;
+    const c = this.ctx;
+    const t0 = c.currentTime;
+    const syll = 2 + Math.floor(Math.random() * 2);
+    for (let i = 0; i < syll; i++) {
+      const t = t0 + i * (0.32 + Math.random() * 0.12);
+      const o = c.createOscillator();
+      o.type = 'sawtooth';
+      const f0 = 190 + Math.random() * 60;
+      o.frequency.setValueAtTime(f0, t);
+      o.frequency.linearRampToValueAtTime(f0 * (i === syll - 1 ? 1.35 : 0.9), t + 0.25);
+      const lp = c.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 520;
+      lp.Q.value = 3;
+      const gn = c.createGain();
+      gn.gain.setValueAtTime(0.0001, t);
+      gn.gain.linearRampToValueAtTime(0.07 * vol, t + 0.06);
+      gn.gain.linearRampToValueAtTime(0.0001, t + 0.28);
+      o.connect(lp).connect(gn).connect(this.master);
+      o.start(t);
+      o.stop(t + 0.3);
+    }
+  }
+
+  // Seile aufknoten
+  untie() {
+    if (!this.ctx) return;
+    this.drag(0, 1.8);
+    for (let i = 0; i < 4; i++) this.burst({ type: 'bandpass', freq: 700 + Math.random() * 500, q: 2, dur: 0.12, gain: 0.12, delay: 0.3 + i * 0.4 });
   }
 
   click() {

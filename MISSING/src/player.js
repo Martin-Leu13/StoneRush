@@ -140,9 +140,11 @@ export class Player {
     const sway = Math.cos(ph) * 0.018 * b;
     const c = this.cam;
     const sh = () => (Math.random() - 0.5) * c.shake;
+    // Bodenhöhe (z.B. Treppe in den Keller), sonst 0
+    const floor = this.world.floorAt ? this.world.floorAt(this.pos.x, this.pos.z) : 0;
     this.camera.position.set(
       this.pos.x + Math.cos(this.yaw) * sway + sh() * 0.05,
-      EYE + c.dy + (Math.abs(Math.sin(ph)) * 0.045 - 0.02) * b + sh() * 0.05,
+      floor + EYE + c.dy + (Math.abs(Math.sin(ph)) * 0.045 - 0.02) * b + sh() * 0.05,
       this.pos.z - Math.sin(this.yaw) * sway,
     );
     this.camera.rotation.set(this.pitch + sh() * 0.03, this.yaw + sh() * 0.03, Math.sin(ph) * 0.004 * b + c.roll);
