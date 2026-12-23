@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="de">
+<head><meta charset="utf-8"><title>MISSING AFK-Test</title>
+<style>body{margin:0;background:#222;color:#eee;font:14px monospace}iframe{width:640px;height:360px;border:0;display:inline-block}#out{padding:8px;white-space:pre}</style>
+</head>
+<body>
+<!-- Steht man lange still, kommt der Mann und holt einen (Sack). Bewegt man sich früh genug, rennt er weg. -->
+<iframe id="a" src="../index.html?test"></iframe>
+<iframe id="b" src="../index.html?test"></iframe>
+<pre id="out">läuft …</pre>
+<script>
+const out = document.getElementById('out');
+const results = [];
+const check = (name, ok, info = '') => results.push(`${ok ? 'OK  ' : 'FEHLER'} ${name} ${info}`);
+const wait = (ms) => new Promise(r => setTimeout(r, ms));
+const frame = (id) => { const w = document.getElementById(id).contentWindow; return { win: w, doc: w.document, g: w.__missing }; };
+
+async function run() {
+  await wait(3500);
+  const dt = 1 / 60;
+
+  // --- 1. still stehen (auch wenn man ihn anschaut) -> er kommt und holt dich ---
+  {
+    const { g } = frame('a');
+    const { player, watcher, camera, roadEvents, kidnapping } = g;
+    roadEvents.phone = 'done';      // das Telefon hat schon geklingelt
+    let sawStalk = false, minD = 99, grabbed = false;
+    for (let i = 0; i < 90 * 60; i++) {
+      player.update(dt);
+      watcher.update(dt, player, camera);
+      // man schaut ihn die ganze Zeit an (wie jemand, der auf den Sack wartet)
+      if (watcher.group.visible) {
+        const p = watcher.group.position;
+        player.yaw = Math.atan2(-(p.x - player.pos.x), -(p.z - player.pos.z));
+        player.placeCamera();
+      }
+      if (watcher.state === 'stalk') { sawStalk = true; minD = Math.min(minD, watcher.distTo(player)); }
+      if (kidnapping.active || watcher.state === 'grab') { grabbed = true; break; }
+    }
+    check('still stehen -> er kommt auf dich zu', sawStalk, `(nächster Abstand ${minD.toFixed(1)} m)`);
+    check('er steckt dich in den Sack', grabbed, `(state ${watcher.state}, Sack ${kidnapping.active})`);
+  }
+
+  // --- 2. er kommt, du bewegst dich, solange er weit weg ist -> er rennt weg ---
+  {
+    const { g } = frame('b');
+    const { player, watcher, camera, roadEvents } = g;
+    roadEvents.phone = 'done';
+    for (let i = 0; i < 60 * 60 && watcher.state !== 'stalk'; i++) { player.update(dt); watcher.update(dt, player, camera); }
+    const d0 = watcher.distTo(player);
+    check('er kommt auf dich zu', watcher.state === 'stalk', `(Abstand ${d0.toFixed(1)} m)`);
+    player.keys.add('KeyS');
+    for (let i = 0; i < 30; i++) { player.update(dt); watcher.update(dt, player, camera); }
+    player.keys.clear();
+    check('du bewegst dich -> er rennt weg', watcher.state === 'leaving' || watcher.state === 'hidden', `(state ${watcher.state})`);
+  }
+
+  out.textContent = results.join('\n');
+}
+run().catch((e) => { out.textContent = 'Absturz: ' + e.stack; });
+</script>
+</body>
+</html>

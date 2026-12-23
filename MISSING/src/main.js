@@ -289,6 +289,12 @@ const kidnapping = new Kidnapping({
   onDone: () => { player.enabled = state === 'playing'; },
 });
 
+// steht man lange still, holt er einen - erst wenn das Telefon geklingelt hat (oder lange klingelt),
+// nicht während Bus, Telefonat oder geheimem Ende
+watcher.canStalk = () => (roadEvents.phone === 'done' || (roadEvents.phone === 'ringing' && roadEvents.rings >= 3))
+  && roadEvents.busT < 0 && roadEvents.hit === -1
+  && roadEvents.home < 0 && !player.frozen && !kidnapping.active;
+
 watcher.onGrab = () => {
   roadEvents.leave();
   player.enabled = false;

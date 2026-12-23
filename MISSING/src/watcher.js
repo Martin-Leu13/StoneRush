@@ -3,12 +3,17 @@
 //  - kommt man ihr zu nah, dreht sie sich um und rennt weg
 //  - nach ein paar Begegnungen steht sie irgendwann unbemerkt hinter dem Spieler
 //    -> dann wird onGrab() aufgerufen (der Sack)
+//  - steht man lange still (AFK), kommt er langsam auf einen zu und holt einen.
+//    Bewegt man sich, solange er noch weit weg ist, rennt er weg. Ist er schon nah: zu spät.
 import * as THREE from 'three';
 import { makeFigure } from './figure.js';
 
 const TOO_CLOSE = 16;       // näher als das -> sie rennt weg
 const GONE_DIST = 48;       // so weit weg -> sie verschwindet im Nebel
 const RUN_SPEED = 7;        // Meter pro Sekunde, schneller als der Spieler rennen kann
+const STALK_AFTER = 15;     // so lange still stehen -> er kommt dich holen
+const STALK_SPEED = 1.15;   // langsames, gruseliges Gehen
+const TOO_LATE = 7;         // näher als das: bewegst du dich jetzt, rennt er auf dich zu
 
 const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -39,6 +44,9 @@ export class Watcher {
     this.grabAfter = 4 + Math.floor(Math.random() * 3);   // nach 4 bis 6 Begegnungen
     this.grabTimer = null;
     this.behind = false;
+    this.idleT = 0;          // wie lange der Spieler schon still steht
+    this.lastPos = null;
+    this.canStalk = () => true;   // wird von main gesetzt (nicht beim Bus, nicht am Telefon)
   }
 
   inView(camera) {
@@ -69,20 +77,22 @@ export class Watcher {
   appear(player) {
     const px = player.pos.x, pz = player.pos.z;
     const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw);
-    const candidates = [];
+    const lit = [], free = [];
     for (const s of this.world.litSpots || []) {
-      const x = s.x + rand(-2.5, 2.5), z = s.z + rand(-3, 3);
-      const d = Math.hypot(x - px, z - pz);
-      const ahead = ((x - px) * fx + (z - pz) * fz) / (d || 1);
-      if (d > 22 && d < 38 && ahead > 0.3) candidates.push([x, z]);
-    }
-    if (candidates.length === 0 || Math.random() < 0.4) {
-      for (let i = 0; i < 25; i++) {
-        const a = player.yaw + (Math.random() < 0.5 ? -1 : 1) * rand(0.3, 0.9);
-        const d = rand(24, 34);
-        candidates.push([px - Math.sin(a) * d, pz - Math.cos(a) * d]);
+      for (let k = 0; k < 3; k++) {
+        const x = s.x + rand(-2.5, 2.5), z = s.z + rand(-3, 3);
+        const d = Math.hypot(x - px, z - pz);
+        const ahead = ((x - px) * fx + (z - pz) * fz) / (d || 1);
+        if (d > 22 && d < 38 && ahead > 0.3) lit.push([x, z]);
       }
     }
+    for (let i = 0; i < 25; i++) {
+      const a = player.yaw + (Math.random() < 0.5 ? -1 : 1) * rand(0.3, 0.9);
+      const d = rand(24, 34);
+      free.push([px - Math.sin(a) * d, pz - Math.cos(a) * d]);
+    }
+    // meistens zuerst im Laternenlicht versuchen, sonst irgendwo - und immer einen Ersatz haben
+    const candidates = lit.length && Math.random() >= 0.4 ? lit.concat(free) : free.concat(lit);
     for (const [x, z] of candidates) {
       if (!this.ok(x, z)) continue;
       this.group.position.set(x, 0, z);
@@ -108,6 +118,30 @@ export class Watcher {
 
   update(dt, player, camera) {
     this.t += dt;
+
+    // steht der Spieler still?
+    const lp = this.lastPos;
+    if (!lp || Math.hypot(player.pos.x - lp.x, player.pos.z - lp.z) > 0.05) {
+      this.lastPos = { x: player.pos.x, z: player.pos.z };
+      this.idleT = 0;
+    } else {
+      this.idleT += dt;
+    }
+    const afk = this.idleT >= STALK_AFTER && this.canStalk();
+
+    if (this.state === 'stalk') {
+      this.updateStalk(dt, player);
+      return;
+    }
+    if (afk && this.state === 'watching') {
+      this.startStalk();
+      return;
+    }
+    if (afk && this.state === 'hidden') {
+      // taucht vor dir auf und kommt dann auf dich zu
+      if (this.appear(player)) this.startStalk();
+      return;
+    }
 
     if (this.state === 'hidden') {
       // genug Begegnungen -> irgendwann, wenn man nicht damit rechnet
@@ -188,12 +222,50 @@ export class Watcher {
     }
   }
 
-  // stellt sich direkt hinter den Spieler (man sieht sie nicht)
+  startStalk() {
+    this.state = 'stalk';
+    this.behind = false;
+    this.t = 0;
+    this.rush = false;
+  }
+
+  // er kommt langsam auf dich zu. Bewegst du dich, solange er weit weg ist: er rennt weg.
+  // Ist er schon nah, rennt er auf dich zu.
+  updateStalk(dt, player) {
+    const p = this.group.position;
+    const d = this.distTo(player);
+    const moving = this.idleT < 0.3;
+    if (moving && !this.rush) {
+      if (d > TOO_LATE) { this.startLeaving(player); return; }
+      this.rush = true;
+      if (this.sound) this.sound.spotted();
+    }
+    if (d < 1.1) { this.grab(player); return; }
+    const speed = this.rush ? 6.5 : STALK_SPEED;
+    const s = Math.min(d - 1.0, speed * dt);
+    p.x += ((player.pos.x - p.x) / d) * s;
+    p.z += ((player.pos.z - p.z) / d) * s;
+    p.y = 0;
+    this.face(player.pos.x, player.pos.z);
+    const before = Math.floor(this.walk / Math.PI);
+    this.walk += dt * (this.rush ? 14 : 5);
+    this.pose(Math.sin(this.walk), this.rush ? 1.7 : 0.8);
+    if (!this.rush && this.fig.idle(dt, this.t) && this.sound) this.sound.crack(Math.max(0, 1 - d / 30));
+    if (this.sound && Math.floor(this.walk / Math.PI) !== before) {
+      const vol = Math.max(0.05, 1 - d / 35) * 0.8;
+      this.sound.step(this.world.surfaceAt(p.x, p.z), this.rush, vol);
+    }
+  }
+
+  // stellt sich direkt hinter den Spieler (man sieht sie nicht).
+  // Ist er schon ganz nah (kam auf dich zu), bleibt er, wo er ist.
   grab(player) {
     this.state = 'grab';
-    const bx = player.pos.x + Math.sin(player.yaw) * 0.9;
-    const bz = player.pos.z + Math.cos(player.yaw) * 0.9;
-    this.group.position.set(bx, 0, bz);
+    if (this.distTo(player) > 1.6) {
+      const bx = player.pos.x + Math.sin(player.yaw) * 0.9;
+      const bz = player.pos.z + Math.cos(player.yaw) * 0.9;
+      this.group.position.set(bx, 0, bz);
+    }
     this.face(player.pos.x, player.pos.z);
     this.pose(0);
     this.group.visible = true;
@@ -211,6 +283,8 @@ export class Watcher {
     this.grabAfter = 4 + Math.floor(Math.random() * 3);
     this.grabTimer = null;
     this.behind = false;
+    this.idleT = 0;
+    this.lastPos = null;
   }
 
   startLeaving(player) {
