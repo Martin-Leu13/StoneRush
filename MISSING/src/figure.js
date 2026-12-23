@@ -73,8 +73,8 @@ export function makeFigure(look) {
     },
     // sich vorbeugen (0 = aufrecht, 1 = tief gebückt, z.B. um in den Schrank zu schauen)
     lean(k) {
-      torso.rotation.x = 0.1 + k * 0.62;
-      headPivot.rotation.x = 0.12 - k * 0.5;     // Kopf bleibt nach vorne gerichtet
+      torso.rotation.x = 0.1 + k * 0.45;
+      headPivot.rotation.x = 0.12 - k * 0.38;     // Kopf bleibt nach vorne gerichtet
     },
     // im Stehen: Kopf pendelt langsam, zuckt manchmal ruckartig auf die andere Seite.
     // Gibt true zurück, wenn er gerade gezuckt hat (für ein Knack-Geräusch).

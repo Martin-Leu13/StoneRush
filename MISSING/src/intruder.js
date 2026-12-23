@@ -44,7 +44,8 @@ export class GarageEvents {
       this.doorPt,
       { x: 1.3, z: -1.5, look: { x: 2.45, z: -2.5 }, wait: 2.2 },
       { x: 0.6, z: 2.0, look: { x: 2.4, z: 2.8 }, wait: 2.0 },
-      { x: cab.outside.x + 0.1, z: cab.outside.z, look: cab.inside, wait: 5.5, cabinet: true },
+      // weit genug weg, dass er beim Vorbeugen nicht mit dem Kopf durch die Schranktür kommt
+      { x: cab.outside.x + 0.45, z: cab.outside.z, look: cab.inside, wait: 5.5, cabinet: true },
       this.doorPt,
       this.outsidePt,
     ];
