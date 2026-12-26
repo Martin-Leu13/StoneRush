@@ -28,8 +28,17 @@ export class Sound {
     for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
   }
 
+  // Ausgang: ohne pan direkt, sonst links (-1) / rechts (+1)
+  out(pan = 0) {
+    if (!pan || !this.ctx.createStereoPanner) return this.master;
+    const p = this.ctx.createStereoPanner();
+    p.pan.value = Math.max(-1, Math.min(1, pan));
+    p.connect(this.master);
+    return p;
+  }
+
   // kurzer gefilterter Rausch-Stoß
-  burst({ type = 'bandpass', freq = 1000, q = 1, dur = 0.08, gain = 0.2, delay = 0 }) {
+  burst({ type = 'bandpass', freq = 1000, q = 1, dur = 0.08, gain = 0.2, delay = 0, pan = 0 }) {
     const c = this.ctx;
     const t = c.currentTime + delay;
     const src = c.createBufferSource();
@@ -42,7 +51,7 @@ export class Sound {
     env.gain.setValueAtTime(0.0001, t);
     env.gain.exponentialRampToValueAtTime(gain, t + 0.006);
     env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(filter).connect(env).connect(this.master);
+    src.connect(filter).connect(env).connect(this.out(pan));
     src.start(t, Math.random() * 1.5, dur + 0.05);
   }
 
@@ -72,7 +81,7 @@ export class Sound {
   }
 
   // Rauschen mit weichem An- und Abschwellen (für Atmen, Schleifen, Motor-Rumpeln)
-  swell({ type = 'bandpass', freq = 800, q = 0.7, attack = 0.1, hold = 0.1, release = 0.3, gain = 0.1, delay = 0 }) {
+  swell({ type = 'bandpass', freq = 800, q = 0.7, attack = 0.1, hold = 0.1, release = 0.3, gain = 0.1, delay = 0, pan = 0 }) {
     const c = this.ctx;
     const t = c.currentTime + delay;
     const src = c.createBufferSource();
@@ -86,7 +95,7 @@ export class Sound {
     env.gain.linearRampToValueAtTime(gain, t + attack);
     env.gain.setValueAtTime(gain, t + attack + hold);
     env.gain.linearRampToValueAtTime(0.0001, t + attack + hold + release);
-    src.connect(filter).connect(env).connect(this.master);
+    src.connect(filter).connect(env).connect(this.out(pan));
     const dur = attack + hold + release + 0.05;
     src.start(t, Math.random() * Math.max(0, this.noise.duration - dur - 0.01), dur);
   }
@@ -954,5 +963,74 @@ export class Sound {
       }
     }
     this.sirenGain.gain.setTargetAtTime(level * 0.12, c.currentTime, 0.4);
+  }
+
+  // ---------- Gruselgeräusche (zufällig, aus einer Richtung) ----------
+
+  // Flüstern: viele kurze, hohe Silben, ganz leise
+  whisper(pan = 0, vol = 1) {
+    if (!this.ctx) return;
+    const n = 8 + ((Math.random() * 8) | 0);
+    let t = 0;
+    for (let i = 0; i < n; i++) {
+      this.swell({ type: 'bandpass', freq: 2600 + Math.random() * 2200, q: 3, attack: 0.03, hold: 0.04 + Math.random() * 0.06, release: 0.08, gain: 0.05 * vol, delay: t, pan });
+      t += 0.09 + Math.random() * (i % 4 === 3 ? 0.4 : 0.12);
+    }
+    this.swell({ type: 'bandpass', freq: 1800, q: 0.7, attack: 0.3, hold: t, release: 0.4, gain: 0.01 * vol, pan });
+  }
+
+  // Ast knackt hinter dir
+  snap(pan = 0, vol = 1) {
+    if (!this.ctx) return;
+    this.burst({ type: 'bandpass', freq: 1900, q: 4, dur: 0.03, gain: 0.3 * vol, pan });
+    this.burst({ type: 'bandpass', freq: 1200, q: 3, dur: 0.05, gain: 0.25 * vol, delay: 0.04, pan });
+    this.burst({ type: 'lowpass', freq: 400, q: 1, dur: 0.08, gain: 0.15 * vol, delay: 0.05, pan });
+  }
+
+  // drei dumpfe Klopfer, weit weg
+  knock(pan = 0, vol = 1) {
+    if (!this.ctx) return;
+    for (let i = 0; i < 3; i++) this.burst({ type: 'lowpass', freq: 160, q: 1.5, dur: 0.18, gain: 0.35 * vol, delay: i * 0.42 + (i === 2 ? 0.25 : 0), pan });
+  }
+
+  // Schritte in der Ferne, die plötzlich aufhören
+  farSteps(pan = 0, vol = 1) {
+    if (!this.ctx) return;
+    const n = 4 + ((Math.random() * 4) | 0);
+    for (let i = 0; i < n; i++) {
+      this.burst({ type: 'lowpass', freq: 300, q: 1, dur: 0.1, gain: 0.12 * vol, delay: i * 0.55, pan });
+      this.burst({ type: 'bandpass', freq: 1600, q: 2, dur: 0.04, gain: 0.03 * vol, delay: i * 0.55 + 0.01, pan });
+    }
+  }
+
+  // tiefes Dröhnen, das langsam anschwillt und wieder weg ist
+  groan(vol = 1) {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime;
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 200;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.1 * vol, t + 2.0);
+    g.gain.linearRampToValueAtTime(0.0001, t + 4.6);
+    lp.connect(g).connect(this.master);
+    for (const [f0, f1] of [[46, 38], [49, 41]]) {
+      const o = c.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f0, t);
+      o.frequency.linearRampToValueAtTime(f1, t + 4.6);
+      o.connect(lp);
+      o.start(t);
+      o.stop(t + 4.7);
+    }
+    this.swell({ type: 'lowpass', freq: 220, attack: 2.0, hold: 0.8, release: 1.8, gain: 0.12 * vol });
+  }
+
+  // Metall kratzt langsam
+  scrape(pan = 0, vol = 1) {
+    if (!this.ctx) return;
+    this.sweep({ type: 'bandpass', f0: 900, f1: 1500, q: 12, dur: 1.6, gain: 0.05 * vol });
+    this.swell({ type: 'bandpass', freq: 1200, q: 8, attack: 0.5, hold: 0.6, release: 0.5, gain: 0.05 * vol, pan });
   }
 }

@@ -17,6 +17,7 @@ import { Hostage } from './hostage.js';
 import { RoadEvents } from './road.js';
 import { Jumpscare } from './jumpscare.js';
 import { runIntro } from './intro.js';
+import { Ambience } from './ambience.js';
 
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');   // nur für mich zum Testen: ?test&x=..&z=..&yaw=..
@@ -148,6 +149,22 @@ function updatePolice(dt) {
   }
 }
 
+// mehr Grusel: Geräusche, flackernde Lampe, jemand am Bildrand
+const ambience = new Ambience({
+  sound, player, look, roadScene: scene,
+  nearMan: () => {
+    const p = player.pos;
+    const far = (g) => (g.visible ? Math.hypot(g.position.x - p.x, g.position.z - p.z) : Infinity);
+    if (activeWorld === world) return far(watcher.group);
+    if (activeWorld === garage) return far(garageEvents.fig.group);
+    if (activeWorld === yard) return yardEvents.isOut() ? yardEvents.dist() : Infinity;
+    if (activeWorld === house) return houseEvents.inside() && houseEvents.levelDiff() < 1.2 ? houseEvents.dist() : Infinity;
+    return Infinity;
+  },
+  canGlimpse: () => activeWorld === world && state === 'playing' && watcher.state === 'hidden' && !kidnapping.active
+    && roadEvents.busT < 0 && roadEvents.hit === -1 && roadEvents.home < 0 && !player.frozen,
+});
+
 function enterHouse(which, info) {
   yardEvents.stop();
   house.scene.add(camera);
@@ -202,6 +219,7 @@ function killed(fig) {
   yardEvents.stop();
   houseEvents.stop();
   stopPolice();
+  ambience.reset();
   setFade(0);
   unsay();
   touch.hide();
@@ -232,6 +250,7 @@ function restart() {
   yardEvents.reset();
   houseEvents.reset();
   stopPolice();
+  ambience.reset();
   setFade(0);
   showCrowbar(false);
   player.frozen = false;
@@ -663,6 +682,9 @@ function frame(now) {
     else if (activeWorld === yard) yardEvents.update(dt);
     else if (activeWorld === house) houseEvents.update(dt);
     if (state === 'playing') updatePolice(dt);
+    if (state === 'playing' && !kidnapping.active) {
+      ambience.update(dt, activeWorld === world ? 'road' : activeWorld === garage ? 'garage' : activeWorld === yard ? 'yard' : 'house');
+    }
     updateMood();
   } else if (state === 'scare') {
     jumpscare.update(dt);
@@ -679,4 +701,4 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
-window.__missing = { getPolice: () => policeT, setPolice: (t) => { policeT = t; }, updatePolice, house, houseEvents, hostage, enterHouse, leaveHouse, roadEvents, jumpscare, scene, world, yard, yardEvents, setFade, held, camera, player, renderer, watcher, kidnapping, garage, sound, garageEvents, getState: () => state };
+window.__missing = { ambience, getPolice: () => policeT, setPolice: (t) => { policeT = t; }, updatePolice, house, houseEvents, hostage, enterHouse, leaveHouse, roadEvents, jumpscare, scene, world, yard, yardEvents, setFade, held, camera, player, renderer, watcher, kidnapping, garage, sound, garageEvents, getState: () => state };

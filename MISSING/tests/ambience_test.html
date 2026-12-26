@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="de">
+<head><meta charset="utf-8"><title>MISSING Grusel-Test</title>
+<style>body{margin:0;background:#222;color:#eee;font:14px monospace}iframe{width:640px;height:360px;border:0;display:inline-block}#out{padding:8px;white-space:pre}</style>
+</head>
+<body>
+<!-- Jemand am Bildrand (verschwindet beim Hinschauen), Taschenlampe setzt aus, Gruselgeräusche. -->
+<iframe id="road" src="../index.html?test"></iframe>
+<pre id="out">läuft …</pre>
+<script>
+const out = document.getElementById('out');
+const results = [];
+const check = (name, ok, info = '') => results.push(`${ok ? 'OK  ' : 'FEHLER'} ${name} ${info}`);
+const wait = (ms) => new Promise(r => setTimeout(r, ms));
+
+async function run() {
+  await wait(3500);
+  for (let i = 0; i < 60 && !document.getElementById('road').contentWindow.__missing; i++) await wait(250);
+  const g = document.getElementById('road').contentWindow.__missing;
+  const { ambience: am, player, roadEvents } = g;
+  roadEvents.update = () => {};
+  roadEvents.busT = -1;
+
+  // --- jemand am Bildrand ---
+  player.pos.set(-3, 0, 40);
+  player.yaw = 0;
+  am.startGlimpse();
+  const fg = am.fig.group;
+  const ang = Math.atan2(-(fg.position.x - player.pos.x), -(fg.position.z - player.pos.z));
+  check('Gestalt taucht am Bildrand auf', fg.visible && Math.abs(ang - player.yaw) > 0.6 && Math.abs(ang - player.yaw) < 0.95,
+    `(Winkel ${(ang - player.yaw).toFixed(2)})`);
+  check('der Mann bleibt schwarz', fg.children.every((m) => !m.material || m.material.color.getHex() === 0x000000));
+  am.update(0.5, 'road');
+  check('bleibt, solange man nicht hinschaut', fg.visible);
+  player.yaw = ang;
+  am.update(0.1, 'road');
+  check('hingeschaut -> weg', !fg.visible && am.glimpse < 0);
+  am.startGlimpse();
+  am.update(2.5, 'road');
+  check('nach kurzer Zeit auch von selbst weg', !fg.visible);
+
+  // --- Taschenlampe setzt aus ---
+  player.flashlightOn = true;
+  check('Aussetzer startet', player.flickerOut(1.5));
+  let dark = 0, lit = 0;
+  for (let i = 0; i < 80; i++) { player.updateFlashlight(1 / 60); if (player.light.intensity === 0) dark++; else lit++; }
+  check('Lampe flackert (mal aus, mal an)', dark > 3 && lit > 3, `(aus ${dark}, an ${lit})`);
+  for (let i = 0; i < 120; i++) player.updateFlashlight(1 / 60);
+  check('danach wieder normal hell', player.light.intensity > 100, `(${player.light.intensity.toFixed(0)})`);
+  check('Lampe bleibt eingeschaltet', player.flashlightOn);
+
+  // --- Geräusche (ohne Ton: dürfen nicht abstürzen) ---
+  let ok = true;
+  try { for (const w of ['road', 'garage', 'yard', 'house']) for (let i = 0; i < 12; i++) am.playSound(w); } catch (e) { ok = false; check('Geräusche', false, e.message); }
+  if (ok) check('Gruselgeräusche in allen Bereichen', true);
+
+  out.textContent = results.join('\n');
+}
+run().catch((e) => { out.textContent = 'Absturz: ' + e.stack; });
+</script>
+</body>
+</html>

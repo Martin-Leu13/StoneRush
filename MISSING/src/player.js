@@ -165,6 +165,27 @@ export class Player {
     // ganz leichtes Flackern, wie eine alte Batterie
     this.flicker += dt;
     const wobble = 0.96 + Math.sin(this.flicker * 23) * 0.015 + Math.sin(this.flicker * 7.3) * 0.025;
-    this.light.intensity = this.flashlightOn ? 120 * wobble : 0;
+    let k = 1;
+    // Aussetzer: die Lampe flackert ein paar Mal stark und geht kurz ganz aus
+    if (this.outT > 0) {
+      this.outT -= dt;
+      this.outFlip -= dt;
+      if (this.outFlip <= 0) {
+        this.outOn = !this.outOn;
+        this.outFlip = this.outOn ? 0.03 + Math.random() * 0.12 : 0.04 + Math.random() * (this.outT < 0.5 ? 0.4 : 0.15);
+      }
+      k = this.outOn ? 0.35 + Math.random() * 0.5 : 0.0;
+      if (this.outT <= 0) k = 1;
+    }
+    this.light.intensity = this.flashlightOn ? 120 * wobble * k : 0;
+  }
+
+  // Taschenlampe setzt eine Weile aus (Sekunden)
+  flickerOut(sec = 1.2) {
+    if (!this.flashlightOn || this.outT > 0) return false;
+    this.outT = sec;
+    this.outFlip = 0;
+    this.outOn = true;
+    return true;
   }
 }
