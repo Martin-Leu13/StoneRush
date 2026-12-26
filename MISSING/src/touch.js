@@ -5,7 +5,7 @@
 
 const STICK_RADIUS = 60;     // Pixel, so weit lässt sich der Knopf schieben
 const RUN_AT = 0.92;         // ab hier wird gerannt
-const LOOK_SPEED = 1.7;      // wie schnell man sich mit dem Finger umschaut
+const LOOK_SPEED = 3.0;     // wie schnell man sich mit dem Finger umschaut
 
 export class TouchControls {
   constructor({ onLook, onFlashlight, onPause, onAction }) {
