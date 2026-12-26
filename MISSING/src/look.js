@@ -54,7 +54,7 @@ const postFragment = /* glsl */`
     // düster: Farben blasser und etwas kalt, Schatten tiefer (Helles bleibt hell)
     float lum = dot(c, vec3(0.299, 0.587, 0.114));
     c = mix(vec3(lum), c, 0.8) * vec3(0.93, 0.97, 1.0);
-    c = pow(c, vec3(1.15));
+    c = pow(max(c, vec3(0.0)), vec3(1.15));   // nie unter 0 (sonst bunte Fehlpixel)
 
     // dunkle Ränder
     vec2 q = vUv - 0.5;
