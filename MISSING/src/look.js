@@ -2,6 +2,8 @@
 //  - Das Bild wird in kleiner Auflösung (240 Zeilen) gerendert und grob hochskaliert.
 //  - Ecken von Objekten rasten auf ein grobes Pixelraster ein -> alles wackelt leicht.
 //  - Wenige Farben mit Dithering, dazu Rauschen und dunkle Ränder.
+//  - Düster: Schatten werden tiefer, Farben blasser und kalt, die Ränder sehr dunkel.
+//    Helles (Taschenlampe, Laternen) bleibt hell -> starker Kontrast.
 import * as THREE from 'three';
 
 const LINES = 240;          // Höhe des kleinen Bildes in Pixeln
@@ -49,9 +51,14 @@ const postFragment = /* glsl */`
     float n = hash(px + frame * vec2(17.0, 31.0));
     c += (n - 0.5) * uGrain;
 
+    // düster: Farben blasser und etwas kalt, Schatten tiefer (Helles bleibt hell)
+    float lum = dot(c, vec3(0.299, 0.587, 0.114));
+    c = mix(vec3(lum), c, 0.8) * vec3(0.93, 0.97, 1.0);
+    c = pow(c, vec3(1.15));
+
     // dunkle Ränder
     vec2 q = vUv - 0.5;
-    c *= 1.0 - dot(q, q) * 1.1;
+    c *= clamp(1.0 - dot(q, q) * 1.6, 0.0, 1.0);
 
     // wenige Farben + Dithering
     int i = int(mod(px.x, 4.0)) + int(mod(px.y, 4.0)) * 4;

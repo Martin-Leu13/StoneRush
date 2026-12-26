@@ -33,7 +33,7 @@ export function buildGarage(look) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x000000);
   scene.fog = new THREE.FogExp2(0x030303, 0.09);
-  scene.add(new THREE.HemisphereLight(0x2a2c34, 0x0b0a08, 1.6));
+  scene.add(new THREE.HemisphereLight(0x2a2c34, 0x0b0a08, 1.2));
 
   const M = (o) => look.applyTo(new THREE.MeshLambertMaterial(o));
   const B = (o) => look.applyTo(new THREE.MeshBasicMaterial(o));

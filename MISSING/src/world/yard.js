@@ -20,8 +20,8 @@ const BOUNDS = { minX: -23, maxX: 21, minZ: -100, maxZ: 8 };
 export function buildYard(look) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(NIGHT);
-  scene.fog = new THREE.FogExp2(NIGHT, 0.05);
-  scene.add(new THREE.HemisphereLight(0x3a4a70, 0x0b0a08, 7.5));
+  scene.fog = new THREE.FogExp2(NIGHT, 0.055);
+  scene.add(new THREE.HemisphereLight(0x3a4a70, 0x0b0a08, 6.5));
   const moon = new THREE.DirectionalLight(0x8090c0, 0.45);
   moon.position.set(-40, 80, -60);
   scene.add(moon);

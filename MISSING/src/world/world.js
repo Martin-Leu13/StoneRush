@@ -7,7 +7,7 @@ import { addProps } from './props.js';
 export const ROAD_HALF = 7;      // Asphalt geht von x = -7 bis 7
 export const SHOULDER = 9.5;     // danach Schotter bis 9.5, dann Gras
 const LENGTH = 600;
-const NIGHT = 0x0c1016;    // Nebelfarbe: Bäume heben sich als Schatten davon ab
+const NIGHT = 0x121822;    // Nebelfarbe: Bäume heben sich als Schatten davon ab
 
 export function buildWorld(scene, look) {
   const colliders = [];
@@ -31,8 +31,8 @@ export function buildWorld(scene, look) {
   };
 
   scene.background = new THREE.Color(NIGHT);
-  scene.fog = new THREE.FogExp2(NIGHT, 0.045);
-  scene.add(new THREE.HemisphereLight(0x3a4a70, 0x0b0a08, 9.0));
+  scene.fog = new THREE.FogExp2(NIGHT, 0.05);
+  scene.add(new THREE.HemisphereLight(0x3a4a70, 0x0b0a08, 8.0));
   const moon = new THREE.DirectionalLight(0x8090c0, 0.4);
   moon.position.set(-40, 80, -60);
   scene.add(moon);

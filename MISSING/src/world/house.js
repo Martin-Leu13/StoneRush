@@ -26,7 +26,7 @@ export function buildHouse(look) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x000000);
   scene.fog = new THREE.FogExp2(0x020203, 0.09);
-  scene.add(new THREE.HemisphereLight(0x262a34, 0x0a0908, 1.5));
+  scene.add(new THREE.HemisphereLight(0x262a34, 0x0a0908, 1.1));
 
   const M = (o) => look.applyTo(new THREE.MeshLambertMaterial(o));
   const B = (o) => look.applyTo(new THREE.MeshBasicMaterial(o));
