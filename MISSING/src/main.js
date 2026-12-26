@@ -149,6 +149,20 @@ function updatePolice(dt) {
   }
 }
 
+// geheimes Ende DON'T TURN AROUND: nach dem Anruf steht er hinter dir - nicht umdrehen
+let turnT = -1;
+watcher.onNeverTurned = () => {
+  turnT = 0;
+  player.frozen = true;
+  say('...He\'s gone. I never turned around.', 3.5);
+};
+function updateTurn(dt) {
+  if (turnT < 0) return;
+  turnT += dt;
+  if (turnT > 2) setFade(Math.min(1, (turnT - 2) / 2.5));
+  if (turnT >= 5) { turnT = -1; ended('turn'); }
+}
+
 // mehr Grusel: Geräusche, flackernde Lampe, jemand am Bildrand
 const ambience = new Ambience({
   sound, player, look, roadScene: scene,
@@ -251,6 +265,7 @@ function restart() {
   houseEvents.reset();
   stopPolice();
   ambience.reset();
+  turnT = -1;
   setFade(0);
   showCrowbar(false);
   player.frozen = false;
@@ -278,6 +293,9 @@ const ENDINGS = {
   ride: { kind: 'SECRET ENDING', title: 'STOLEN RIDE', sub: 'His own car took you home. The police found it parked outside your house.' },
   locked: { kind: 'SECRET ENDING', title: 'LOCKED IN', sub: 'You locked him in with what he had done. The police found him there at dawn.' },
   police: { kind: 'SECRET ENDING', title: 'SIRENS', sub: 'You called for help and stayed alive until they came. Five families finally got answers.' },
+  turn: { kind: 'SECRET ENDING', title: 'DON\'T TURN AROUND', sub: 'You never turned around. At sunrise he was gone. Only his footprints were left, right behind yours.' },
+  tv: { kind: 'SECRET ENDING', title: 'LATE NIGHT NEWS', sub: 'The news was about the missing children. The reflection in the screen was the last thing you saw.' },
+  bed: { kind: 'SECRET ENDING', title: 'SWEET DREAMS', sub: 'You fell asleep in his bed. You never woke up in your own again.' },
 };
 
 const SECRET_COUNT = Object.values(ENDINGS).filter((e) => e.kind).length;
@@ -682,6 +700,7 @@ function frame(now) {
     else if (activeWorld === yard) yardEvents.update(dt);
     else if (activeWorld === house) houseEvents.update(dt);
     if (state === 'playing') updatePolice(dt);
+    if (state === 'playing') updateTurn(dt);
     if (state === 'playing' && !kidnapping.active) {
       ambience.update(dt, activeWorld === world ? 'road' : activeWorld === garage ? 'garage' : activeWorld === yard ? 'yard' : 'house');
     }
@@ -701,4 +720,4 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
-window.__missing = { ambience, getPolice: () => policeT, setPolice: (t) => { policeT = t; }, updatePolice, house, houseEvents, hostage, enterHouse, leaveHouse, roadEvents, jumpscare, scene, world, yard, yardEvents, setFade, held, camera, player, renderer, watcher, kidnapping, garage, sound, garageEvents, getState: () => state };
+window.__missing = { ambience, updateTurn, getPolice: () => policeT, setPolice: (t) => { policeT = t; }, updatePolice, house, houseEvents, hostage, enterHouse, leaveHouse, roadEvents, jumpscare, scene, world, yard, yardEvents, setFade, held, camera, player, renderer, watcher, kidnapping, garage, sound, garageEvents, getState: () => state };

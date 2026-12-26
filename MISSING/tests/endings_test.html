@@ -4,10 +4,14 @@
 <style>body{margin:0;background:#222;color:#eee;font:14px monospace}iframe{width:640px;height:360px;border:0;display:inline-block}#out{padding:8px;white-space:pre}</style>
 </head>
 <body>
-<!-- Die drei neuen geheimen Enden: STOLEN RIDE (Autoschlüssel), LOCKED IN (Kellertür), SIRENS (Notruf). -->
+<!-- Neue geheime Enden: STOLEN RIDE (Autoschlüssel), LOCKED IN (Kellertür), SIRENS (Notruf),
+     LATE NIGHT NEWS (Fernseher), SWEET DREAMS (Bett), DON'T TURN AROUND (nach dem Anruf nicht umdrehen). -->
 <iframe id="keys" src="../index.html?test&house&light=0"></iframe>
 <iframe id="lock" src="../index.html?test&house&manin=0&light=0"></iframe>
 <iframe id="call" src="../index.html?test&house&light=0"></iframe>
+<iframe id="tv" src="../index.html?test&house&light=0"></iframe>
+<iframe id="bed" src="../index.html?test&house&light=0"></iframe>
+<iframe id="road" src="../index.html?test"></iframe>
 <pre id="out">läuft …</pre>
 <script>
 const out = document.getElementById('out');
@@ -56,7 +60,7 @@ async function run() {
     ye.action();
     step(7);
     check('weggefahren -> STOLEN RIDE', g.getState() === 'ended' && title(doc) === 'STOLEN RIDE', `(${g.getState()}, "${title(doc)}")`);
-    check('auf dem Titelbild gezählt (x/8)', /STOLEN RIDE/.test(doc.getElementById('secrets').textContent) && /\/8\)/.test(doc.getElementById('secrets').textContent),
+    check('auf dem Titelbild gezählt (x/11)', /STOLEN RIDE/.test(doc.getElementById('secrets').textContent) && /\/11\)/.test(doc.getElementById('secrets').textContent),
       doc.getElementById('secrets').textContent);
   }
 
@@ -101,6 +105,52 @@ async function run() {
     g.updatePolice(0.1);
     check('durchgehalten -> SIRENS', g.getState() === 'ended' && title(doc) === 'SIRENS', `(${g.getState()}, "${title(doc)}")`);
     check('Blaulicht wieder aus', doc.getElementById('police').style.display === 'none');
+  }
+
+  // --- 4. LATE NIGHT NEWS: Fernseher einschalten ---
+  {
+    const { doc, g } = frame('tv');
+    const { player, house, houseEvents: he } = g;
+    const step = stepper(g);
+    player.pos.set(house.tvPoint.x, 0, house.tvPoint.z);
+    check('Label "turn on the TV"', he.actionLabel() === 'turn on the TV', `"${he.actionLabel()}"`);
+    he.action();
+    step(2);
+    check('Fernseher rauscht', house.tvMode === 'static');
+    let news = false;
+    step(14, () => { if (/missing children/.test(doc.getElementById('subtitle').textContent)) news = true; return false; });
+    check('Nachrichten über die Vermissten', news);
+    check('Fernseher -> LATE NIGHT NEWS', g.getState() === 'ended' && title(doc) === 'LATE NIGHT NEWS', `(${g.getState()}, "${title(doc)}")`);
+  }
+
+  // --- 5. SWEET DREAMS: ins Bett legen ---
+  {
+    const { doc, g } = frame('bed');
+    const { player, house, houseEvents: he } = g;
+    const step = stepper(g);
+    player.pos.set(house.bedPoint.x, 0, house.bedPoint.z);
+    check('Label "lie down in the bed"', he.actionLabel() === 'lie down in the bed', `"${he.actionLabel()}"`);
+    he.action();
+    step(1.5);
+    check('hingelegt (Kamera tief)', player.camera.position.y < 0.8, `(y ${player.camera.position.y.toFixed(2)})`);
+    step(6);
+    check('Bett -> SWEET DREAMS', g.getState() === 'ended' && title(doc) === 'SWEET DREAMS', `(${g.getState()}, "${title(doc)}")`);
+  }
+
+  // --- 6. DON'T TURN AROUND: nach dem Anruf steht er hinter dir, man dreht sich nicht um ---
+  {
+    const { doc, g } = frame('road');
+    const { player, watcher, roadEvents, camera } = g;
+    roadEvents.update = () => {};
+    player.pos.set(-3, 0, 20);
+    player.yaw = 0;
+    player.placeCamera();
+    check('er steht hinter dir', watcher.forceBehind(player) && watcher.behind);
+    for (let i = 0; i < 15 * 60; i++) watcher.update(1 / 60, player, camera);
+    check('nicht umgedreht: er ist weg', !watcher.group.visible && !watcher.behind && watcher.state === 'gone', `(state ${watcher.state})`);
+    for (let i = 0; i < 60 && g.getState() === 'playing'; i++) g.updateTurn(0.1);
+    check('-> DON\'T TURN AROUND', g.getState() === 'ended' && title(doc) === 'DON\'T TURN AROUND', `(${g.getState()}, "${title(doc)}")`);
+    check('alle 11 gezählt', /\/11\)/.test(doc.getElementById('secrets').textContent), doc.getElementById('secrets').textContent);
   }
 
   out.textContent = results.join('\n');

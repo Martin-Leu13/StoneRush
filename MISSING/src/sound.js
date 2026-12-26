@@ -1027,6 +1027,12 @@ export class Sound {
     this.swell({ type: 'lowpass', freq: 220, attack: 2.0, hold: 0.8, release: 1.8, gain: 0.12 * vol });
   }
 
+  // Fernseher rauscht
+  tvStatic(sec = 8) {
+    if (!this.ctx) return;
+    this.swell({ type: 'highpass', freq: 2500, q: 0.5, attack: 0.05, hold: sec, release: 0.1, gain: 0.05 });
+  }
+
   // Metall kratzt langsam
   scrape(pan = 0, vol = 1) {
     if (!this.ctx) return;

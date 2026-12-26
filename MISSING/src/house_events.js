@@ -80,6 +80,8 @@ export class HouseEvents {
     this.phoneUsed = false;
     this.callT = -1;
     this.lockT = -1;
+    this.seq = null;             // laufende Szene für ein geheimes Ende (Fernseher, Bett)
+    this.house.setTV('off');
     this.hostage.reset(this.house);
     this.setPrompt('');
   }
@@ -191,11 +193,13 @@ export class HouseEvents {
   }
 
   actionLabel() {
-    if (!this.running || this.exitT >= 0 || this.untieT >= 0 || this.lockT >= 0 || this.state === 'caught') return '';
+    if (!this.running || this.exitT >= 0 || this.untieT >= 0 || this.lockT >= 0 || this.seq || this.state === 'caught') return '';
     if (this.hostage.state === 'tied' && this.nearHostage()) return 'untie him';
     if (this.canLock()) return 'slam the cellar door';
     if (!this.hasKeys && this.near(this.house.keyRack, 0.75)) return 'take the car keys';
     if (!this.phoneUsed && this.callT < 0 && this.near(this.house.phone, 0.8)) return 'call for help';
+    if (this.house.tvMode === 'off' && this.near(this.house.tvPoint, 0.75)) return 'turn on the TV';
+    if (this.near(this.house.bedPoint, 0.85)) return 'lie down in the bed';
     const e = this.nearExit();
     return e ? e.label : '';
   }
@@ -223,6 +227,20 @@ export class HouseEvents {
       this.sound.keys();
       this.makeNoise(0.08);
       this.say('His car keys. The car is parked right outside...', 4);
+      return;
+    }
+    if (label === 'turn on the TV' || label === 'lie down in the bed') {
+      this.seq = { kind: label === 'turn on the TV' ? 'tv' : 'bed', t: 0, step: 0, yaw: this.player.yaw, pitch: this.player.pitch };
+      this.player.frozen = true;
+      this.setPrompt('');
+      if (this.seq.kind === 'tv') {
+        this.house.setTV('static');
+        this.sound.click();
+        this.sound.tvStatic(8.5);
+        this.makeNoise(0.35);
+      } else {
+        this.sound.drag(0, 0.8);
+      }
       return;
     }
     if (label === 'call for help') {
@@ -413,6 +431,37 @@ export class HouseEvents {
         this.onSecret('locked');
       }
       return;
+    }
+
+    // geheime Enden: Fernseher (LATE NIGHT NEWS) und Bett (SWEET DREAMS)
+    if (this.seq) {
+      const q = this.seq;
+      q.t += dt;
+      const lines = q.kind === 'tv' ? [
+        [1.2, '"...the five missing children of Vextown. Police still have no suspect..."', 4],
+        [5.4, '"...if you see this man, do not approach him. Do not let him see you..."', 3.6],
+        [8.6, 'The screen goes black. In the reflection... someone is standing right behind me.', 4],
+      ] : [
+        [0.3, 'Just for a second... I\'m so tired.', 3],
+        [3.2, 'The bed smells like him.', 2.5],
+      ];
+      while (q.step < lines.length && q.t >= lines[q.step][0]) {
+        this.say(lines[q.step][1], lines[q.step][2]);
+        if (q.kind === 'tv' && q.step === 2) { this.house.setTV('black'); this.sound.sting(1); }
+        q.step++;
+      }
+      if (q.kind === 'bed') {
+        // hinlegen: tiefer, an die Decke schauen, Augen fallen zu
+        const k = Math.min(1, q.t / 1.2);
+        p.cam.dy = -1.15 * k;
+        p.pitch = q.pitch + (1.25 - q.pitch) * k;
+        p.placeCamera();
+        if (q.t > 2.2) this.setFade(Math.min(1, (q.t - 2.2) / 3));
+        if (q.t >= 6.2) { this.seq = null; this.running = false; this.onSecret('bed'); return; }
+      } else {
+        if (q.t > 11) this.setFade(Math.min(1, (q.t - 11) / 1.5));
+        if (q.t >= 12.8) { this.seq = null; this.running = false; this.onSecret('tv'); return; }
+      }
     }
 
     // am Telefon: Notruf

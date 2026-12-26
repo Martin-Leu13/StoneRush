@@ -156,7 +156,23 @@ export function buildHouse(look) {
   // Wohnzimmer: Fernseher, Sessel davor, Sofa, Stehlampe (die sieht man von außen im Fenster)
   solid(0.55, 0.55, 0.9, darkWood, -11.6, 0.275, -12.6);
   const tv = box(0.5, 0.45, 0.6, M({ color: 0x1a1a18 }), -11.55, 0.78, -12.6);
-  plane(0.46, 0.34, B({ color: 0x1c2a2a }), -11.29, 0.8, -12.6, 0, Math.PI / 2, scene);
+  // Bildschirm: aus (dunkel), Rauschen oder schwarz
+  const tvOff = B({ color: 0x1c2a2a });
+  const tvCanvas = document.createElement('canvas');
+  tvCanvas.width = 32;
+  tvCanvas.height = 24;
+  const tvCtx = tvCanvas.getContext('2d');
+  const tvTex = new THREE.CanvasTexture(tvCanvas);
+  tvTex.magFilter = THREE.NearestFilter;
+  tvTex.minFilter = THREE.NearestFilter;
+  tvTex.colorSpace = THREE.SRGBColorSpace;
+  const tvOn = B({ map: tvTex, fog: false });
+  const tvBlack = B({ color: 0x030303 });
+  const tvScreen = plane(0.46, 0.34, tvOff, -11.29, 0.8, -12.6, 0, Math.PI / 2, scene);
+  const tvLight = new THREE.PointLight(0x9ab0d0, 0, 5, 1.6);
+  tvLight.position.set(-10.9, 0.9, -12.6);
+  scene.add(tvLight);
+  let tvMode = 'off';
   tv.userData.tv = true;
   solid(0.85, 0.5, 0.85, fabric, -10.0, 0.25, -12.6);
   box(0.2, 0.55, 0.85, fabric, -9.65, 0.75, -12.6);                     // Rückenlehne
@@ -443,6 +459,15 @@ export function buildHouse(look) {
     rooms: ['living', 'kitchen', 'store', 'bedroom', 'hall', 'hallW', 'cellar', 'cellarE', 'cellarW', 'livWin', 'bedWin'],
     hostage: hostageFace,
     keyRack: KEYS,
+    tvPoint: { x: -10.85, z: -12.6 },
+    bedPoint: { x: -14.6, z: -19.4 },
+    get tvMode() { return tvMode; },
+    // Fernseher: 'off' | 'static' | 'black'
+    setTV(mode) {
+      tvMode = mode;
+      tvScreen.material = mode === 'static' ? tvOn : mode === 'black' ? tvBlack : tvOff;
+      tvLight.intensity = mode === 'static' ? 2.5 : 0;
+    },
     phone: PHONE,
     cellarDoor: CDOOR,
     cellarDoorOpen: true,
@@ -504,6 +529,17 @@ export function buildHouse(look) {
       backHinge.rotation.y = open * 1.5;
     },
     update(dt) {
+      // Rauschen im Fernseher
+      if (tvMode === 'static') {
+        const img = tvCtx.createImageData(32, 24);
+        for (let i = 0; i < img.data.length; i += 4) {
+          const v = 40 + Math.random() * 200;
+          img.data[i] = v; img.data[i + 1] = v; img.data[i + 2] = v * 1.05; img.data[i + 3] = 255;
+        }
+        tvCtx.putImageData(img, 0, 0);
+        tvTex.needsUpdate = true;
+        tvLight.intensity = 1.8 + Math.random() * 1.4;
+      }
       // die Kellerbirne flackert
       flick -= dt;
       if (flick <= 0) {

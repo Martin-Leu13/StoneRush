@@ -127,7 +127,8 @@ export class Watcher {
     } else {
       this.idleT += dt;
     }
-    const afk = this.idleT >= STALK_AFTER && this.canStalk();
+    // (steht er nach dem Telefon hinter dir, zählt Stillstehen nicht)
+    const afk = this.idleT >= STALK_AFTER && this.canStalk() && !this.behind;
 
     if (this.state === 'stalk') {
       this.updateStalk(dt, player);
@@ -165,8 +166,13 @@ export class Watcher {
         if (this.sound) this.sound.sting(1);
         this.startLeaving(player);
       } else if (this.t > 14) {
+        // nicht umgedreht: geheimes Ende DON'T TURN AROUND (wenn main es will)
         this.behind = false;
-        this.hide(rand(12, 24));
+        if (this.onNeverTurned) {
+          this.group.visible = false;
+          this.state = 'gone';
+          this.onNeverTurned();
+        } else this.hide(rand(12, 24));
       }
       return;
     }
